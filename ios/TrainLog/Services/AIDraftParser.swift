@@ -20,6 +20,20 @@ enum AIDraftParser {
         let reps: Int?
     }
 
+    private struct RawTemplatePayload: Decodable {
+        let name: String?
+        let notes: String?
+        let exercises: [RawTemplateExercise]?
+        let uncertainties: [String]?
+    }
+
+    private struct RawTemplateExercise: Decodable {
+        let name: String?
+        let default_rest_seconds: Int?
+        let notes: String?
+        let sets: [RawWorkoutSet]?
+    }
+
     private struct RawMealPayload: Decodable {
         let meal_type: String?
         let items: [RawMealItem]?
@@ -103,6 +117,99 @@ enum AIDraftParser {
             uncertainties: (decoded.uncertainties ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty },
             rawInput: rawInput
         )
+    }
+
+    static func parseTemplateDraft(from content: String, rawInput: String) throws -> TemplateDraft {
+        let jsonString = extractJSONString(from: content)
+        guard let data = jsonString.data(using: .utf8) else {
+            throw AIError.invalidResponse("响应不是有效 UTF-8 文本")
+        }
+
+        let decoded: RawTemplatePayload
+        do {
+            decoded = try JSONDecoder().decode(RawTemplatePayload.self, from: data)
+        } catch {
+            throw AIError.invalidResponse("无法解析训练模板 JSON 结构")
+        }
+
+        guard let rawExercises = decoded.exercises, !rawExercises.isEmpty else {
+            throw AIError.invalidResponse("未生成任何训练动作")
+        }
+
+        var exercises: [TemplateDraftExercise] = []
+        for rawEx in rawExercises {
+            let exName = (rawEx.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !exName.isEmpty else {
+                throw AIError.invalidResponse("存在空动作名称")
+            }
+
+            let rawSets = rawEx.sets ?? []
+            guard !rawSets.isEmpty else {
+                throw AIError.invalidResponse("动作「\(exName)」缺少组配置")
+            }
+
+            var sets: [WorkoutDraftSet] = []
+            for rawSet in rawSets {
+                if let w = rawSet.weight_kg, (!w.isFinite || w < 0) {
+                    throw AIError.invalidResponse("动作「\(exName)」存在非法重量")
+                }
+                if let r = rawSet.reps, r < 0 {
+                    throw AIError.invalidResponse("动作「\(exName)」存在非法次数")
+                }
+                sets.append(WorkoutDraftSet(
+                    type: mapSetType(rawSet.type),
+                    weightKg: rawSet.weight_kg,
+                    reps: rawSet.reps
+                ))
+            }
+
+            let rest = max(0, min(600, rawEx.default_rest_seconds ?? 90))
+            exercises.append(TemplateDraftExercise(
+                name: exName,
+                defaultRestSeconds: rest,
+                notes: (rawEx.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                sets: sets
+            ))
+        }
+
+        let templateName = (decoded.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return TemplateDraft(
+            name: templateName.isEmpty ? "AI 训练模板" : templateName,
+            notes: (decoded.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            exercises: exercises,
+            uncertainties: (decoded.uncertainties ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty },
+            rawInput: rawInput
+        )
+    }
+
+    static func makeWorkoutTemplate(from draft: TemplateDraft, now: Date = Date()) -> WorkoutTemplate {
+        let template = WorkoutTemplate(
+            name: draft.name.isEmpty ? "AI 训练模板" : draft.name,
+            notes: draft.notes,
+            createdAt: now,
+            updatedAt: now
+        )
+        template.exercises = draft.exercises.enumerated().map { exIdx, draftEx in
+            let ex = TemplateExercise(
+                order: exIdx,
+                name: draftEx.name,
+                defaultRestSeconds: draftEx.defaultRestSeconds,
+                notes: draftEx.notes
+            )
+            ex.template = template
+            ex.sets = draftEx.sets.enumerated().map { setIdx, draftSet in
+                let set = TemplateSet(
+                    order: setIdx,
+                    type: draftSet.type,
+                    targetWeightKg: draftSet.weightKg,
+                    targetReps: draftSet.reps
+                )
+                set.exercise = ex
+                return set
+            }
+            return ex
+        }
+        return template
     }
 
     static func parseMealDraft(from content: String, rawInput: String) throws -> MealDraft {

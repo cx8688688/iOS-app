@@ -56,6 +56,17 @@ enum AIProviderPreset: String, CaseIterable, Identifiable {
         case .custom: return ""
         }
     }
+
+    var suggestedVisionModel: String {
+        switch self {
+        case .siliconflow: return "Qwen/Qwen2.5-VL-72B-Instruct"
+        case .qwen: return "qwen-vl-max"
+        case .doubao: return ""
+        case .deepseek: return ""
+        case .openai: return "gpt-4o-mini"
+        case .custom: return ""
+        }
+    }
 }
 
 enum AIError: LocalizedError, Equatable {
@@ -139,8 +150,25 @@ struct MealDraft: Equatable {
     }
 }
 
+struct TemplateDraftExercise: Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var defaultRestSeconds: Int
+    var notes: String
+    var sets: [WorkoutDraftSet]
+}
+
+struct TemplateDraft: Equatable {
+    var name: String
+    var notes: String
+    var exercises: [TemplateDraftExercise]
+    var uncertainties: [String]
+    var rawInput: String
+}
+
 protocol AIProvider {
     func parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft
+    func generateTemplate(prompt: String) async throws -> TemplateDraft
     func estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft
 }
 
@@ -185,13 +213,13 @@ final class AIConfigurationStore: ObservableObject {
             .flatMap(AIProviderPreset.init(rawValue:)) ?? .siliconflow
         let savedURL = UserDefaults.standard.string(forKey: Keys.baseURL) ?? savedPreset.defaultBaseURL
         let savedTextModel = UserDefaults.standard.string(forKey: Keys.textModel) ?? savedPreset.suggestedTextModel
-        let savedVisionModel = UserDefaults.standard.string(forKey: Keys.visionModel) ?? ""
+        let savedVisionModel = UserDefaults.standard.string(forKey: Keys.visionModel) ?? savedPreset.suggestedVisionModel
 
         self.engineMode = savedEngine
         self.preset = savedPreset
         self.baseURL = savedURL
         self.textModel = savedTextModel
-        self.visionModel = savedVisionModel
+        self.visionModel = savedVisionModel.isEmpty ? savedPreset.suggestedVisionModel : savedVisionModel
         self.apiKey = KeychainService.read(for: Keys.keychainAccount)
     }
 
@@ -202,6 +230,9 @@ final class AIConfigurationStore: ObservableObject {
         }
         if !newPreset.suggestedTextModel.isEmpty {
             textModel = newPreset.suggestedTextModel
+        }
+        if !newPreset.suggestedVisionModel.isEmpty {
+            visionModel = newPreset.suggestedVisionModel
         }
     }
 

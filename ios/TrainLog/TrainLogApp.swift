@@ -13,7 +13,7 @@ struct TrainLogApp: App {
                 .environmentObject(audioCueService)
                 .environmentObject(restTimer)
                 .environmentObject(aiConfig)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
         }
         .modelContainer(for: [
             WorkoutTemplate.self,

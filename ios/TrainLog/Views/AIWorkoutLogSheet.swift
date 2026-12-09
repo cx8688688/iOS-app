@@ -90,7 +90,7 @@ struct AIWorkoutLogSheet: View {
                 HStack {
                     if isLoading {
                         ProgressView()
-                            .tint(.black)
+                            .tint(.white)
                     } else {
                         Image(systemName: "sparkles")
                     }
@@ -184,7 +184,7 @@ struct AIWorkoutLogSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(AppTheme.primaryAccent)
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)

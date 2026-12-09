@@ -13,6 +13,7 @@ struct TemplatesView: View {
     @State private var editingTemplate: WorkoutTemplate?
     @State private var templateToDelete: WorkoutTemplate?
     @State private var showConflictAlert = false
+    @State private var showAITemplateGenerator = false
 
     var body: some View {
         NavigationStack {
@@ -34,21 +35,21 @@ struct TemplatesView: View {
                             .padding(.horizontal, 32)
 
                         HStack(spacing: 12) {
-                            Button("载入示例模板") {
-                                for sample in WorkoutEngine.sampleTemplates() {
-                                    modelContext.insert(sample)
-                                }
-                                try? modelContext.save()
+                            Button("AI 生成模板") {
+                                showAITemplateGenerator = true
                             }
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.black)
+                            .foregroundStyle(.white)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                             .background(AppTheme.primaryAccent)
                             .clipShape(Capsule())
 
-                            Button("新建模板") {
-                                createNewTemplate()
+                            Button("载入示例") {
+                                for sample in WorkoutEngine.sampleTemplates() {
+                                    modelContext.insert(sample)
+                                }
+                                try? modelContext.save()
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(AppTheme.textPrimary)
@@ -72,17 +73,30 @@ struct TemplatesView: View {
             .navigationTitle("训练模板")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        createNewTemplate()
-                    } label: {
-                        Image(systemName: "plus")
-                            .foregroundStyle(AppTheme.primaryAccent)
+                    HStack(spacing: 14) {
+                        Button {
+                            showAITemplateGenerator = true
+                        } label: {
+                            Image(systemName: "sparkles")
+                                .foregroundStyle(AppTheme.workingBlue)
+                        }
+                        .accessibilityLabel("AI 语音或文字生成训练模板")
+
+                        Button {
+                            createNewTemplate()
+                        } label: {
+                            Image(systemName: "plus")
+                                .foregroundStyle(AppTheme.primaryAccent)
+                        }
+                        .accessibilityLabel("新建训练模板")
                     }
-                    .accessibilityLabel("新建训练模板")
                 }
             }
             .sheet(item: $editingTemplate) { template in
                 TemplateEditorView(template: template)
+            }
+            .sheet(isPresented: $showAITemplateGenerator) {
+                AITemplateGeneratorSheet()
             }
             .alert("确认删除模板？", isPresented: Binding(
                 get: { templateToDelete != nil },
@@ -179,7 +193,7 @@ struct TemplatesView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background(AppTheme.primaryAccent)
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)

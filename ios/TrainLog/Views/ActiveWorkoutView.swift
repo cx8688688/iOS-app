@@ -187,7 +187,7 @@ struct ActiveWorkoutView: View {
                         restTimer.skip()
                     }
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(AppTheme.primaryAccent)
@@ -505,7 +505,7 @@ private struct FinishWorkoutSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 14)
                                 .background(AppTheme.primaryAccent)
-                                .foregroundStyle(.black)
+                                .foregroundStyle(.white)
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)

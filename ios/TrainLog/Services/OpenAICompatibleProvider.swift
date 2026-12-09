@@ -43,6 +43,28 @@ final class OpenAICompatibleProvider: AIProvider {
         return try AIDraftParser.parseWorkoutDraft(from: content, rawInput: trimmed)
     }
 
+    func generateTemplate(prompt: String) async throws -> TemplateDraft {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw AIError.emptyInput }
+        guard !textModel.isEmpty else { throw AIError.missingTextModel }
+
+        let systemPrompt = """
+        你是力量训练计划模板设计助手。根据用户的文字或语音描述，生成结构化训练模板。
+        支持为每个动作配置 warmup（热身组）、working（正式组）、dropset（递减组）、failure（力竭组）及组间休息秒数 default_rest_seconds（默认90）。
+        若用户未指定具体重量则填 null，不胡乱编造。
+        仅输出严格 JSON，不要额外说明，格式如下：
+        {"name":"胸肩三头模板","notes":"","exercises":[{"name":"杠铃平板卧推","default_rest_seconds":120,"notes":"","sets":[{"type":"warmup","weight_kg":20,"reps":15},{"type":"working","weight_kg":60,"reps":8}]}],"uncertainties":[]}
+        """
+
+        let messages: [[String: Any]] = [
+            ["role": "system", "content": systemPrompt],
+            ["role": "user", "content": trimmed]
+        ]
+
+        let content = try await sendChatCompletion(model: textModel, messages: messages)
+        return try AIDraftParser.parseTemplateDraft(from: content, rawInput: trimmed)
+    }
+
     func estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft {
         let trimmedText = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let hasImage = imageJPEGData != nil
@@ -158,6 +180,10 @@ final class OpenAICompatibleProvider: AIProvider {
 
 final class LocalAIProvider: AIProvider {
     func parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft {
+        throw AIError.localModelUnavailable
+    }
+
+    func generateTemplate(prompt: String) async throws -> TemplateDraft {
         throw AIError.localModelUnavailable
     }
 

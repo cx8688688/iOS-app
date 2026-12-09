@@ -134,6 +134,34 @@ final class M2CoreTests: XCTestCase {
         XCTAssertThrowsError(try AIDraftParser.parseMealDraft(from: badMealJSON, rawInput: "晚餐"))
     }
 
+    func testParseTemplateDraftAndBuildWorkoutTemplate() throws {
+        let json = """
+        {
+          "name": "胸肩三头模板",
+          "notes": "热身充分",
+          "exercises": [
+            {
+              "name": "杠铃平板卧推",
+              "default_rest_seconds": 120,
+              "sets": [
+                {"type": "warmup", "weight_kg": 20, "reps": 15},
+                {"type": "working", "weight_kg": 60, "reps": 8}
+              ]
+            }
+          ]
+        }
+        """
+
+        let draft = try AIDraftParser.parseTemplateDraft(from: json, rawInput: "练胸模板")
+        XCTAssertEqual(draft.name, "胸肩三头模板")
+        XCTAssertEqual(draft.exercises[0].defaultRestSeconds, 120)
+        XCTAssertEqual(draft.exercises[0].sets[0].type, .warmup)
+
+        let template = AIDraftParser.makeWorkoutTemplate(from: draft)
+        XCTAssertEqual(template.sortedExercises.count, 1)
+        XCTAssertEqual(template.sortedExercises[0].sortedSets.count, 2)
+    }
+
     func testLocalAIProviderReturnsUnavailableError() async {
         let local = LocalAIProvider()
         do {

@@ -133,7 +133,7 @@ struct HomeWorkoutView: View {
 
                 Text("继续")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(AppTheme.primaryAccent)
@@ -277,7 +277,7 @@ struct HomeWorkoutView: View {
             } label: {
                 Text("开练")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 9)
                     .background(AppTheme.primaryAccent)

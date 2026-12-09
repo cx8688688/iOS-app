@@ -218,7 +218,7 @@ struct DietView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
                     .background(AppTheme.primaryAccent)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -388,7 +388,7 @@ private struct AIMealEstimatorSheet: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
                                 .background(AppTheme.primaryAccent)
-                                .foregroundStyle(.black)
+                                .foregroundStyle(.white)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .disabled(isLoading || (descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedImageData == nil))
@@ -478,7 +478,7 @@ private struct AIMealEstimatorSheet: View {
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 13)
                                         .background(AppTheme.primaryAccent)
-                                        .foregroundStyle(.black)
+                                        .foregroundStyle(.white)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
@@ -602,7 +602,7 @@ private struct ManualMealSheet: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                             .background(AppTheme.primaryAccent)
-                            .foregroundStyle(.black)
+                            .foregroundStyle(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .disabled(foodName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (Double(kcalText) ?? -1) < 0)

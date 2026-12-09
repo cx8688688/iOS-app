@@ -5,12 +5,14 @@ import SwiftUI
 struct TrainLogApp: App {
     @StateObject private var audioCueService = AudioCueService()
     @StateObject private var restTimer = RestTimerManager()
+    @StateObject private var aiConfig = AIConfigurationStore()
 
     var body: some Scene {
         WindowGroup {
             RootTabView()
                 .environmentObject(audioCueService)
                 .environmentObject(restTimer)
+                .environmentObject(aiConfig)
                 .preferredColorScheme(.dark)
         }
         .modelContainer(for: [
@@ -19,7 +21,9 @@ struct TrainLogApp: App {
             TemplateSet.self,
             WorkoutSession.self,
             ExerciseEntry.self,
-            SetEntry.self
+            SetEntry.self,
+            MealEntry.self,
+            FoodItem.self
         ])
     }
 }

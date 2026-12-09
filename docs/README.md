@@ -1,0 +1,8 @@
+# 项目文档索引
+
+- [design.md](design.md)：原生 iOS / watchOS 应用总体架构、核心数据模型与子系统设计。
+- [plan.md](plan.md)：M0–M3 分阶段研发计划与验收清单。
+- [m1-spec.md](m1-spec.md)：M1 阶段详细页面流、SwiftData 字段、动态调整与 AirPods 播报规格。
+- [progress.md](progress.md)：当前阶段进度、已完成里程碑与下一步行动。
+- [references.md](references.md)：开源参考与许可证说明。
+- [notes-shortcut-ai-mvp.md](notes-shortcut-ai-mvp.md)：过渡期参考文档（快捷指令 + 硅基流动 AI + 备忘录方案，与 `shortcuts/training-ai-v1/` 配合作为 M2 阶段 AI 提示词与样例参考）。

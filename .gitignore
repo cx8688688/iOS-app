@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.local-*
+.tmp_*
+.server-*
+output/
+.playwright-cli/
+*.log
+.DS_Store
+DerivedData/
+*.p12
+*.mobileprovision
+*.cer

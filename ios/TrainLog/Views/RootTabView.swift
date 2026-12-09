@@ -28,11 +28,17 @@ struct RootTabView: View {
             }
             .tag(1)
 
+            DietView()
+                .tabItem {
+                    Label("饮食", systemImage: "fork.knife")
+                }
+                .tag(2)
+
             HistoryView()
                 .tabItem {
                     Label("历史", systemImage: "clock.arrow.circlepath")
                 }
-                .tag(2)
+                .tag(3)
         }
         .tint(AppTheme.primaryAccent)
         .fullScreenCover(item: $activeSession) { session in

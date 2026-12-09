@@ -25,12 +25,13 @@
 
 ## M2：可插拔 AI 引擎 + 饮食热量记录
 
-**目标**：用 AI 降低训练补充记录与饮食热量录入摩擦。
+**目标**：用 AI 降低训练补充记录与饮食热量录入摩擦，并结合个人身体档案、当日运动消耗与增肌/减脂/维持模式动态计算每日最多建议摄入大卡。
 
-- [ ] 实现 `AIProvider` 协议、`OpenAICompatibleProvider`（兼容千问/豆包/硅基流动/ChatGPT）及 `LocalAIProvider` 预留占位。
-- [ ] Keychain 凭据管理与多服务商配置页（Base URL、API Key、文本模型、视觉模型）。
-- [ ] AI 训练整理与练中语音微调：复用并升级既有提示词与校验规则，所有解析结果先预览确认再入库。
-- [ ] 饮食热量模块：`MealEntry` 存储、文字/拍照 AI 估算热量与蛋白质、人工微调确认、每日热量汇总与 HealthKit 膳食数据写入。
+- [x] 实现 `AIProvider` 协议、`OpenAICompatibleProvider`（兼容千问/豆包/硅基流动/DeepSeek/ChatGPT）及 `LocalAIProvider` 预留占位。
+- [x] Keychain 凭据管理与多服务商配置页（Base URL、API Key、文本模型、视觉模型）。
+- [x] AI 训练随手记整理与可编辑草稿确认入库。
+- [x] 饮食热量模块：`MealEntry` 存储、个人身体档案 + 增肌/减脂/维持模式 + 当日训练消耗联动预算、AI 文字/拍照识热量与手动录入。
+- [ ] 在 GitHub Actions `macos-15` 通过 M2 完整编译与测试，并在云 Mac 模拟器联合验收 M1 + M2。
 
 ## M3：Apple Watch 伴随端 + HealthKit 完整闭环
 

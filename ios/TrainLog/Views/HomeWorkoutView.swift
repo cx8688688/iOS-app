@@ -14,6 +14,8 @@ struct HomeWorkoutView: View {
     let onSwitchToTemplates: () -> Void
 
     @State private var showAudioSettings = false
+    @State private var showAISettings = false
+    @State private var showAIWorkoutLog = false
     @State private var pendingTemplateToStart: WorkoutTemplate?
     @State private var showConflictAlert = false
 
@@ -33,6 +35,8 @@ struct HomeWorkoutView: View {
                         }
 
                         quickBlankStartCard
+
+                        aiQuickLogCard
 
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
@@ -62,17 +66,33 @@ struct HomeWorkoutView: View {
             .navigationTitle("训练随手记")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showAudioSettings = true
-                    } label: {
-                        Image(systemName: "airpodspro")
-                            .foregroundStyle(AppTheme.primaryAccent)
+                    HStack(spacing: 14) {
+                        Button {
+                            showAISettings = true
+                        } label: {
+                            Image(systemName: "sparkles")
+                                .foregroundStyle(AppTheme.workingBlue)
+                        }
+                        .accessibilityLabel("AI 引擎设置")
+
+                        Button {
+                            showAudioSettings = true
+                        } label: {
+                            Image(systemName: "airpodspro")
+                                .foregroundStyle(AppTheme.primaryAccent)
+                        }
+                        .accessibilityLabel("AirPods 播报设置")
                     }
-                    .accessibilityLabel("AirPods 播报设置")
                 }
             }
             .sheet(isPresented: $showAudioSettings) {
                 AudioSettingsSheet()
+            }
+            .sheet(isPresented: $showAISettings) {
+                AISettingsSheet()
+            }
+            .sheet(isPresented: $showAIWorkoutLog) {
+                AIWorkoutLogSheet()
             }
             .alert("已有进行中的训练", isPresented: $showConflictAlert) {
                 Button("继续当前训练") {
@@ -152,6 +172,29 @@ struct HomeWorkoutView: View {
                 Image(systemName: "plus.circle.fill")
                     .font(.title2)
                     .foregroundStyle(AppTheme.primaryAccent)
+            }
+            .glassCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var aiQuickLogCard: some View {
+        Button {
+            showAIWorkoutLog = true
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("AI 随手记训练")
+                        .font(.headline)
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Text("文字或听写练完内容，AI 自动拆分热身/正式组供确认")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "sparkles")
+                    .font(.title2)
+                    .foregroundStyle(AppTheme.workingBlue)
             }
             .glassCard()
         }

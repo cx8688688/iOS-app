@@ -170,6 +170,7 @@ protocol AIProvider {
     func parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft
     func generateTemplate(prompt: String) async throws -> TemplateDraft
     func estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft
+    func generatePersonalAdvice(context: String) async throws -> String
 }
 
 final class AIConfigurationStore: ObservableObject {

@@ -5,6 +5,7 @@ import UIKit
 
 struct DietView: View {
     @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var healthKit: HealthKitService
     @Query(sort: \MealEntry.loggedAt, order: .reverse) private var allMeals: [MealEntry]
     @Query(
         filter: #Predicate<WorkoutSession> { $0.statusRaw == "completed" },
@@ -28,12 +29,20 @@ struct DietView: View {
         completedSessions.filter { Calendar.current.isDate($0.startedAt, inSameDayAs: selectedDate) }
     }
 
+    private var effectiveBurnInfo: (kcal: Double, sourceLabel: String) {
+        let estimated = NutritionCalculator.estimateWorkoutBurnKcal(sessions: daySessions, bodyWeightKg: profile.weightKg)
+        let hkBurn = Calendar.current.isDateInToday(selectedDate) ? healthKit.todayActiveBurnKcal : nil
+        return HealthKitService.effectiveWorkoutBurnKcal(
+            healthKitActiveBurn: hkBurn,
+            estimatedSessionBurn: estimated
+        )
+    }
+
     private var budget: DailyCalorieBudget {
-        let burn = NutritionCalculator.estimateWorkoutBurnKcal(sessions: daySessions, bodyWeightKg: profile.weightKg)
         let consumed = dayMeals.reduce(0) { $0 + $1.totalKcal }
         return NutritionCalculator.calculateDailyBudget(
             profile: profile,
-            todayWorkoutBurnKcal: burn,
+            todayWorkoutBurnKcal: effectiveBurnInfo.kcal,
             todayConsumedKcal: consumed
         )
     }
@@ -59,9 +68,24 @@ struct DietView: View {
                 }
             }
             .navigationTitle("饮食热量")
+            .task {
+                if healthKit.isAuthorized {
+                    await healthKit.refreshActiveBurn(for: selectedDate)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 14) {
+                        if healthKit.isAvailable {
+                            Button {
+                                Task { await healthKit.requestAuthorization() }
+                            } label: {
+                                Image(systemName: healthKit.isAuthorized ? "heart.fill" : "heart")
+                                    .foregroundStyle(healthKit.isAuthorized ? AppTheme.failureRed : AppTheme.textSecondary)
+                            }
+                            .accessibilityLabel(healthKit.isAuthorized ? "已连接苹果健康" : "连接苹果健康")
+                        }
+
                         Button {
                             showBodyProfile = true
                         } label: {
@@ -178,7 +202,7 @@ struct DietView: View {
                 Divider().frame(height: 26).overlay(AppTheme.cardBorder)
                 budgetMetric("已摄入", "\(Int(budget.consumedKcal))", AppTheme.workingBlue)
                 Divider().frame(height: 26).overlay(AppTheme.cardBorder)
-                budgetMetric("运动加成", "+\(Int(budget.workoutBonusKcal))", AppTheme.warmupAmber)
+                budgetMetric("运动加成(\(effectiveBurnInfo.sourceLabel))", "+\(Int(budget.workoutBonusKcal))", AppTheme.warmupAmber)
             }
 
             Button {
@@ -324,6 +348,7 @@ private struct AIMealEstimatorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var aiConfig: AIConfigurationStore
+    @EnvironmentObject private var healthKit: HealthKitService
 
     let targetDate: Date
 
@@ -547,6 +572,8 @@ private struct AIMealEstimatorSheet: View {
         let entry = AIDraftParser.makeMealEntry(from: currentDraft, now: targetDate)
         modelContext.insert(entry)
         try? modelContext.save()
+        let kcal = entry.totalKcal
+        Task { await healthKit.saveDietaryEnergy(kcal: kcal, date: targetDate) }
         dismiss()
     }
 }
@@ -554,6 +581,7 @@ private struct AIMealEstimatorSheet: View {
 private struct ManualMealSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var healthKit: HealthKitService
 
     let targetDate: Date
 
@@ -635,6 +663,8 @@ private struct ManualMealSheet: View {
 
         modelContext.insert(entry)
         try? modelContext.save()
+        let savedKcal = entry.totalKcal
+        Task { await healthKit.saveDietaryEnergy(kcal: savedKcal, date: targetDate) }
         dismiss()
     }
 }

@@ -14,6 +14,7 @@ struct TemplatesView: View {
     @State private var templateToDelete: WorkoutTemplate?
     @State private var showConflictAlert = false
     @State private var showAITemplateGenerator = false
+    @State private var showTemplateLibrary = false
 
     var body: some View {
         NavigationStack {
@@ -45,11 +46,8 @@ struct TemplatesView: View {
                             .background(AppTheme.primaryAccent)
                             .clipShape(Capsule())
 
-                            Button("载入示例") {
-                                for sample in WorkoutEngine.sampleTemplates() {
-                                    modelContext.insert(sample)
-                                }
-                                try? modelContext.save()
+                            Button("浏览模板库") {
+                                showTemplateLibrary = true
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(AppTheme.textPrimary)
@@ -75,6 +73,14 @@ struct TemplatesView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 14) {
                         Button {
+                            showTemplateLibrary = true
+                        } label: {
+                            Image(systemName: "books.vertical")
+                                .foregroundStyle(AppTheme.warmupAmber)
+                        }
+                        .accessibilityLabel("浏览多场景模板库")
+
+                        Button {
                             showAITemplateGenerator = true
                         } label: {
                             Image(systemName: "sparkles")
@@ -97,6 +103,9 @@ struct TemplatesView: View {
             }
             .sheet(isPresented: $showAITemplateGenerator) {
                 AITemplateGeneratorSheet()
+            }
+            .sheet(isPresented: $showTemplateLibrary) {
+                TemplateLibrarySheet()
             }
             .alert("确认删除模板？", isPresented: Binding(
                 get: { templateToDelete != nil },

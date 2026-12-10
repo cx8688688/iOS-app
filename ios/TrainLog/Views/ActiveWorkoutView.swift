@@ -5,6 +5,7 @@ struct ActiveWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var audioCueService: AudioCueService
     @EnvironmentObject private var restTimer: RestTimerManager
+    @EnvironmentObject private var watchSync: WatchSyncManager
 
     @Bindable var session: WorkoutSession
     let onClose: () -> Void
@@ -75,6 +76,9 @@ struct ActiveWorkoutView: View {
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: restTimer.isRunning)
             .navigationTitle(session.title)
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                watchSync.syncActiveSession(session, restEndDate: restTimer.endDateSnapshot)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("收起") {
@@ -127,6 +131,7 @@ struct ActiveWorkoutView: View {
                     linkedTemplate: linkedTemplate,
                     onConfirmedFinish: {
                         restTimer.skip()
+                        watchSync.syncActiveSession(nil, restEndDate: nil)
                         onClose()
                     }
                 )
@@ -216,12 +221,12 @@ struct ActiveWorkoutView: View {
 
     private func handleSetCompleted(restSeconds: Int) {
         try? modelContext.save()
-        guard restSeconds > 0 else { return }
-        if let nextSet = WorkoutEngine.nextIncompleteSet(in: session) {
+        if restSeconds > 0, let nextSet = WorkoutEngine.nextIncompleteSet(in: session) {
             restTimer.start(seconds: restSeconds, nextSet: nextSet, audioCue: audioCueService)
         } else {
             restTimer.skip()
         }
+        watchSync.syncActiveSession(session, restEndDate: restTimer.endDateSnapshot)
     }
 
     private func deleteExercise(_ exercise: ExerciseEntry) {

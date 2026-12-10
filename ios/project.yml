@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.trainlog
   deploymentTarget:
     iOS: "17.0"
+    watchOS: "10.0"
   xcodeVersion: "16.0"
 settings:
   base:
@@ -14,6 +15,7 @@ targets:
     platform: iOS
     sources:
       - path: TrainLog
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.trainlog.app
@@ -28,6 +30,31 @@ targets:
       properties:
         UIBackgroundModes:
           - audio
+        NSHealthShareUsageDescription: 用于读取当日活动热量、睡眠、静息心率与体重，动态计算饮食上限并提供个性化评估。
+        NSHealthUpdateUsageDescription: 用于将训练记录与饮食热量同步保存到苹果健康。
+        NSSpeechRecognitionUsageDescription: 用于将你的语音描述转为文字，交给 AI 自动整理训练记录或制作训练模板。
+        NSMicrophoneUsageDescription: 用于采集语音以转写训练内容或制作训练模板。
+  TrainLogWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: TrainLogWatch
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trainlog.app.watchkitapp
+        INFOPLIST_KEY_CFBundleDisplayName: 训练随手记
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.trainlog.app
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
+        GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: TrainLogWatch/Info.plist
+      properties:
+        NSHealthShareUsageDescription: 用于在力量训练中实时读取心率与活动热量消耗。
+        NSHealthUpdateUsageDescription: 用于将力量训练记录与消耗写入苹果健康。
+        WKBackgroundModes:
+          - workout-processing
   TrainLogTests:
     type: bundle.unit-test
     platform: iOS

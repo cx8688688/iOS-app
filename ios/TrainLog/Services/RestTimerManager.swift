@@ -7,6 +7,8 @@ final class RestTimerManager: ObservableObject {
     @Published private(set) var remainingSeconds = 0
     @Published private(set) var nextSet: NextSetInfo?
 
+    var endDateSnapshot: Date? { endDate }
+
     private var endDate: Date?
     private var timer: Timer?
     private var didAnnounceFiveSeconds = false

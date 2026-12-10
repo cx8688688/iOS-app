@@ -6,6 +6,8 @@ struct TrainLogApp: App {
     @StateObject private var audioCueService = AudioCueService()
     @StateObject private var restTimer = RestTimerManager()
     @StateObject private var aiConfig = AIConfigurationStore()
+    @StateObject private var watchSync = WatchSyncManager()
+    @StateObject private var healthKit = HealthKitService()
 
     var body: some Scene {
         WindowGroup {
@@ -13,6 +15,8 @@ struct TrainLogApp: App {
                 .environmentObject(audioCueService)
                 .environmentObject(restTimer)
                 .environmentObject(aiConfig)
+                .environmentObject(watchSync)
+                .environmentObject(healthKit)
                 .preferredColorScheme(.light)
         }
         .modelContainer(for: [

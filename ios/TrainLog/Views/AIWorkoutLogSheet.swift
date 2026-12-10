@@ -11,6 +11,7 @@ struct AIWorkoutLogSheet: View {
     @State private var errorMessage: String?
     @State private var draft: WorkoutDraft?
     @State private var showAISettings = false
+    @StateObject private var speechRecognizer = SpeechRecognizerService()
 
     var body: some View {
         NavigationStack {
@@ -59,6 +60,9 @@ struct AIWorkoutLogSheet: View {
             .sheet(isPresented: $showAISettings) {
                 AISettingsSheet()
             }
+            .onDisappear {
+                speechRecognizer.stopRecording()
+            }
         }
     }
 
@@ -84,27 +88,51 @@ struct AIWorkoutLogSheet: View {
                 .foregroundStyle(AppTheme.textPrimary)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            Button {
-                Task { await runParse() }
-            } label: {
-                HStack {
-                    if isLoading {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Image(systemName: "sparkles")
+            HStack(spacing: 10) {
+                Button {
+                    speechRecognizer.toggleRecording { transcript in
+                        rawText = transcript
                     }
-                    Text(isLoading ? "AI 整理中..." : "AI 整理为结构化草稿")
+                } label: {
+                    Label(speechRecognizer.isRecording ? "停止语音" : "语音输入", systemImage: speechRecognizer.isRecording ? "stop.circle.fill" : "mic.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(speechRecognizer.isRecording ? AppTheme.failureRed : AppTheme.elevatedSurface)
+                        .foregroundStyle(speechRecognizer.isRecording ? .white : AppTheme.workingBlue)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(AppTheme.primaryAccent)
-                .foregroundStyle(.black)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .buttonStyle(.plain)
+
+                Button {
+                    speechRecognizer.stopRecording()
+                    Task { await runParse() }
+                } label: {
+                    HStack {
+                        if isLoading {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "sparkles")
+                        }
+                        Text(isLoading ? "整理中..." : "AI 整理草稿")
+                    }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(AppTheme.primaryAccent)
+                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .disabled(isLoading || rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(.plain)
             }
-            .disabled(isLoading || rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .buttonStyle(.plain)
+
+            if let speechErr = speechRecognizer.errorMessage {
+                Text(speechErr)
+                    .font(.caption2)
+                    .foregroundStyle(AppTheme.warmupAmber)
+            }
         }
         .glassCard()
     }

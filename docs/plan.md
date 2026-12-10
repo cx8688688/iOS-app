@@ -31,13 +31,16 @@
 - [x] Keychain 凭据管理与多服务商配置页（Base URL、API Key、文本模型、视觉模型）。
 - [x] AI 训练随手记整理与可编辑草稿确认入库。
 - [x] 饮食热量模块：`MealEntry` 存储、个人身体档案 + 增肌/减脂/维持模式 + 当日训练消耗联动预算、AI 文字/拍照识热量与手动录入。
-- [ ] 在 GitHub Actions `macos-15` 通过 M2 完整编译与测试，并在云 Mac 模拟器联合验收 M1 + M2。
+- [x] 在 GitHub Actions `macos-15` 通过 M2 完整编译与测试（`6310e44`，绿勾通过）。
+- [ ] 在云 Mac 模拟器联合验收 M1 + M2 界面交互。
 
-## M3：Apple Watch 伴随端 + HealthKit 完整闭环
+## M3：Apple Watch 伴随端 + HealthKit 完整闭环 + 体验补强
 
-**目标**：训练中减少掏手机，实现手表抬腕打卡与健康数据闭环。
+**目标**：训练中减少掏手机，实现手表抬腕打卡与健康数据闭环，并补齐原生语音录入、多场景模板库与个性化恢复评估。
 
-- [ ] 新建 watchOS Companion Target，接入 `HKWorkoutSession` 记录实时心率与训练消耗并写入 HealthKit。
-- [ ] 接入 `WatchConnectivity`，实现 iPhone ↔ Apple Watch 当前训练状态、组完成与临时修改的双向同步。
-- [ ] 手表高频交互：清晰标识热身/正式组、数码表冠快调重量与次数、一键完成触发震动倒计时、一键临时加组。
-- [ ] 手机 + 手表 + AirPods 联合真机验收。
+- [x] 首页升级为浅色液态玻璃多卡片仪表盘（今日热量 / 本周训练 / 今日个性化评估 / 快捷操作 / 模板）。
+- [x] 新增原生 `SpeechRecognizerService` 一键语音转文字（接入 AI 制作模板与 AI 随手记训练）。
+- [x] 新增多场景内置模板库 `TemplateLibrary`（5 个健身房器械分化 + 3 个居家/徒手模板，均含热身/正式组）。
+- [x] 扩展 `HealthKitService` 读取活动热量、睡眠、静息心率、体重并实现 `PersonalAssessmentEngine` 个性化恢复评估（支持离线评估 + AI 深度建议）。
+- [x] 新建 `TrainLogWatch` watchOS 10+ 伴随端 Target，接入 `HKWorkoutSession` 心率/消耗、`WatchConnectivity` 双向同步、数码表冠调重与震动倒计时。
+- [ ] 通过 GitHub Actions iOS + watchOS 双端 CI 编译与单元测试，并择机在云 Mac 模拟器验收。

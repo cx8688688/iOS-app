@@ -108,6 +108,23 @@ final class OpenAICompatibleProvider: AIProvider {
         return try AIDraftParser.parseMealDraft(from: content, rawInput: trimmedText)
     }
 
+    func generatePersonalAdvice(context: String) async throws -> String {
+        let trimmed = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw AIError.emptyInput }
+        guard !textModel.isEmpty else { throw AIError.missingTextModel }
+
+        let systemPrompt = """
+        你是专业体能与营养教练。根据用户的苹果健康数据、训练频次和热量预算，用简洁中文给出今天具体的训练强度建议与饮食安排（3-4条要点，总字数不超过180字，不做医疗诊断）。
+        """
+
+        let messages: [[String: Any]] = [
+            ["role": "system", "content": systemPrompt],
+            ["role": "user", "content": trimmed]
+        ]
+
+        return try await sendChatCompletion(model: textModel, messages: messages)
+    }
+
     private func sendChatCompletion(model: String, messages: [[String: Any]]) async throws -> String {
         guard !apiKey.isEmpty else { throw AIError.missingAPIKey }
         guard !baseURL.isEmpty else { throw AIError.missingBaseURL }
@@ -188,6 +205,10 @@ final class LocalAIProvider: AIProvider {
     }
 
     func estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft {
+        throw AIError.localModelUnavailable
+    }
+
+    func generatePersonalAdvice(context: String) async throws -> String {
         throw AIError.localModelUnavailable
     }
 }

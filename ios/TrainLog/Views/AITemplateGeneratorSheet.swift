@@ -11,6 +11,7 @@ struct AITemplateGeneratorSheet: View {
     @State private var errorMessage: String?
     @State private var draft: TemplateDraft?
     @State private var showAISettings = false
+    @StateObject private var speechRecognizer = SpeechRecognizerService()
 
     var body: some View {
         NavigationStack {
@@ -40,26 +41,50 @@ struct AITemplateGeneratorSheet: View {
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                            Button {
-                                Task { await generate() }
-                            } label: {
-                                HStack {
-                                    if isLoading {
-                                        ProgressView().tint(.white)
-                                    } else {
-                                        Image(systemName: "sparkles")
+                            HStack(spacing: 10) {
+                                Button {
+                                    speechRecognizer.toggleRecording { transcript in
+                                        promptText = transcript
                                     }
-                                    Text(isLoading ? "AI 生成模板中..." : "AI 生成训练模板")
+                                } label: {
+                                    Label(speechRecognizer.isRecording ? "停止语音" : "语音输入", systemImage: speechRecognizer.isRecording ? "stop.circle.fill" : "mic.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 12)
+                                        .background(speechRecognizer.isRecording ? AppTheme.failureRed : AppTheme.elevatedSurface)
+                                        .foregroundStyle(speechRecognizer.isRecording ? .white : AppTheme.workingBlue)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(AppTheme.primaryAccent)
-                                .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    speechRecognizer.stopRecording()
+                                    Task { await generate() }
+                                } label: {
+                                    HStack {
+                                        if isLoading {
+                                            ProgressView().tint(.white)
+                                        } else {
+                                            Image(systemName: "sparkles")
+                                        }
+                                        Text(isLoading ? "生成中..." : "AI 生成模板")
+                                    }
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(AppTheme.primaryAccent)
+                                    .foregroundStyle(.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .disabled(isLoading || promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .buttonStyle(.plain)
                             }
-                            .disabled(isLoading || promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            .buttonStyle(.plain)
+
+                            if let speechErr = speechRecognizer.errorMessage {
+                                Text(speechErr)
+                                    .font(.caption2)
+                                    .foregroundStyle(AppTheme.warmupAmber)
+                            }
                         }
                         .glassCard()
 
@@ -163,6 +188,9 @@ struct AITemplateGeneratorSheet: View {
             }
             .sheet(isPresented: $showAISettings) {
                 AISettingsSheet()
+            }
+            .onDisappear {
+                speechRecognizer.stopRecording()
             }
         }
     }

@@ -34,6 +34,20 @@ enum AIDraftParser {
         let sets: [RawWorkoutSet]?
     }
 
+    private struct RawWeeklyPlanPayload: Decodable {
+        let name: String?
+        let goal_summary: String?
+        let days: [RawWeeklyPlanDay]?
+        let uncertainties: [String]?
+    }
+
+    private struct RawWeeklyPlanDay: Decodable {
+        let weekday: Int?
+        let is_rest_day: Bool?
+        let label: String?
+        let exercises: [RawTemplateExercise]?
+    }
+
     private struct RawMealPayload: Decodable {
         let meal_type: String?
         let items: [RawMealItem]?
@@ -210,6 +224,154 @@ enum AIDraftParser {
             return ex
         }
         return template
+    }
+
+    static func parseWeeklyPlanDraft(from content: String, rawInput: String) throws -> WeeklyPlanDraft {
+        let jsonString = extractJSONString(from: content)
+        guard let data = jsonString.data(using: .utf8) else {
+            throw AIError.invalidResponse("响应不是有效 UTF-8 文本")
+        }
+
+        let decoded: RawWeeklyPlanPayload
+        do {
+            decoded = try JSONDecoder().decode(RawWeeklyPlanPayload.self, from: data)
+        } catch {
+            throw AIError.invalidResponse("无法解析周计划 JSON 结构")
+        }
+
+        guard let rawDays = decoded.days, !rawDays.isEmpty else {
+            throw AIError.invalidResponse("未生成任何周计划日程")
+        }
+
+        var mappedByDay: [Weekday: WeeklyPlanDayDraft] = [:]
+        for rawDay in rawDays {
+            guard let wInt = rawDay.weekday, let weekday = Weekday(rawValue: wInt) else { continue }
+            let isRest = rawDay.is_rest_day ?? ((rawDay.exercises ?? []).isEmpty)
+            let label = (rawDay.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if isRest {
+                mappedByDay[weekday] = WeeklyPlanDayDraft(
+                    weekday: weekday,
+                    isRestDay: true,
+                    label: label.isEmpty ? "休息日" : label,
+                    templateDraft: nil
+                )
+            } else {
+                let rawExercises = rawDay.exercises ?? []
+                guard !rawExercises.isEmpty else {
+                    mappedByDay[weekday] = WeeklyPlanDayDraft(
+                        weekday: weekday,
+                        isRestDay: true,
+                        label: label.isEmpty ? "休息日" : label,
+                        templateDraft: nil
+                    )
+                    continue
+                }
+
+                var parsedExercises: [TemplateDraftExercise] = []
+                for rawEx in rawExercises {
+                    let exName = (rawEx.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !exName.isEmpty else { continue }
+                    let rawSets = rawEx.sets ?? []
+                    guard !rawSets.isEmpty else { continue }
+
+                    var sets: [WorkoutDraftSet] = []
+                    for rawSet in rawSets {
+                        if let w = rawSet.weight_kg, (!w.isFinite || w < 0) {
+                            throw AIError.invalidResponse("周计划动作「\(exName)」存在非法重量")
+                        }
+                        if let r = rawSet.reps, r < 0 {
+                            throw AIError.invalidResponse("周计划动作「\(exName)」存在非法次数")
+                        }
+                        sets.append(WorkoutDraftSet(
+                            type: mapSetType(rawSet.type),
+                            weightKg: rawSet.weight_kg,
+                            reps: rawSet.reps
+                        ))
+                    }
+                    let rest = max(0, min(600, rawEx.default_rest_seconds ?? 90))
+                    parsedExercises.append(TemplateDraftExercise(
+                        name: exName,
+                        defaultRestSeconds: rest,
+                        notes: (rawEx.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                        sets: sets
+                    ))
+                }
+
+                let finalLabel = label.isEmpty ? "\(weekday.fullLabel)训练" : label
+                let templateDraft = TemplateDraft(
+                    name: finalLabel,
+                    notes: decoded.goal_summary ?? "",
+                    exercises: parsedExercises,
+                    uncertainties: [],
+                    rawInput: rawInput
+                )
+                mappedByDay[weekday] = WeeklyPlanDayDraft(
+                    weekday: weekday,
+                    isRestDay: parsedExercises.isEmpty,
+                    label: finalLabel,
+                    templateDraft: parsedExercises.isEmpty ? nil : templateDraft
+                )
+            }
+        }
+
+        let orderedDays: [WeeklyPlanDayDraft] = Weekday.allCases.map { day in
+            mappedByDay[day] ?? WeeklyPlanDayDraft(weekday: day, isRestDay: true, label: "休息日", templateDraft: nil)
+        }
+
+        let hasTrainingDay = orderedDays.contains { !$0.isRestDay && $0.templateDraft != nil }
+        guard hasTrainingDay else {
+            throw AIError.invalidResponse("周计划中未包含有效训练日")
+        }
+
+        let planName = (decoded.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return WeeklyPlanDraft(
+            name: planName.isEmpty ? "AI 个性化周计划" : planName,
+            goalSummary: (decoded.goal_summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            days: orderedDays,
+            uncertainties: (decoded.uncertainties ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        )
+    }
+
+    static func materializeWeeklyPlan(
+        from draft: WeeklyPlanDraft,
+        now: Date = Date()
+    ) -> (plan: WeeklyPlan, templates: [WorkoutTemplate]) {
+        let plan = WeeklyPlan(
+            name: draft.name,
+            goalSummary: draft.goalSummary,
+            createdAt: now,
+            updatedAt: now
+        )
+        var createdTemplates: [WorkoutTemplate] = []
+        var planItems: [WeeklyPlanItem] = []
+
+        for dayDraft in draft.days {
+            if !dayDraft.isRestDay, let tplDraft = dayDraft.templateDraft {
+                let template = makeWorkoutTemplate(from: tplDraft, now: now)
+                createdTemplates.append(template)
+                let item = WeeklyPlanItem(
+                    weekday: dayDraft.weekday,
+                    label: dayDraft.label,
+                    templateId: template.id,
+                    isRestDay: false
+                )
+                item.plan = plan
+                planItems.append(item)
+            } else {
+                let item = WeeklyPlanItem(
+                    weekday: dayDraft.weekday,
+                    label: dayDraft.label.isEmpty ? "休息日" : dayDraft.label,
+                    templateId: nil,
+                    isRestDay: true
+                )
+                item.plan = plan
+                planItems.append(item)
+            }
+        }
+
+        plan.days = planItems
+        return (plan, createdTemplates)
     }
 
     static func parseMealDraft(from content: String, rawInput: String) throws -> MealDraft {

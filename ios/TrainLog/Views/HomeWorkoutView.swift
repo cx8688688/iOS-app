@@ -20,16 +20,15 @@ struct HomeWorkoutView: View {
     @Query(sort: \MealEntry.loggedAt, order: .reverse) private var allMeals: [MealEntry]
 
     let onOpenSession: (WorkoutSession) -> Void
-    let onSwitchToTemplates: () -> Void
-    let onSwitchToDiet: () -> Void
-    let onSwitchToHistory: () -> Void
+    let onSwitchToPlan: () -> Void
+    let onSwitchToRecords: () -> Void
 
     @State private var profile = BodyProfile.load()
     @State private var showAudioSettings = false
     @State private var showAISettings = false
     @State private var showAIWorkoutLog = false
     @State private var showAssessmentDetail = false
-    @State private var showTemplateLibrary = false
+    @State private var showWeightLossSheet = false
     @State private var showConflictAlert = false
 
     private var activeInProgressSession: WorkoutSession? {
@@ -40,15 +39,16 @@ struct HomeWorkoutView: View {
         completedSessions.filter { Calendar.current.isDateInToday($0.startedAt) }
     }
 
-    private var weeklyWorkoutCount: Int {
-        guard let weekAgo = Calendar.current.date(byAdding: .day, value: -6, to: Calendar.current.startOfDay(for: Date())) else {
-            return 0
-        }
-        return completedSessions.filter { $0.startedAt >= weekAgo }.count
+    private var weekSummary: WeeklyTrainingSummary {
+        MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
     }
 
-    private var todayVolumeKg: Double {
-        todaySessions.reduce(0) { $0 + WorkoutEngine.calculateStats(for: $1).workingVolumeKg }
+    private var recoveryStatuses: [MuscleRecoveryStatus] {
+        MuscleRecoveryEngine.evaluateRecovery(sessions: completedSessions)
+    }
+
+    private var recommendedMuscle: MuscleGroup {
+        MuscleRecoveryEngine.recommendedGroupToday(from: recoveryStatuses)
     }
 
     private var todayBudget: DailyCalorieBudget {
@@ -68,70 +68,77 @@ struct HomeWorkoutView: View {
         )
     }
 
+    private var todayAssessment: PersonalAssessment {
+        PersonalAssessmentEngine.evaluate(
+            health: healthKit.snapshot,
+            weeklyWorkoutCount: weekSummary.weeklySessionCount,
+            budget: todayBudget,
+            profile: profile
+        )
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
-                AppTheme.background.ignoresSafeArea()
+                AppTheme.background
 
                 ScrollView {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 14) {
                         if let current = activeInProgressSession {
                             inProgressBanner(current)
                         }
 
-                        overviewBentoGrid
-
-                        assessmentBannerCard
-
-                        quickActionsBentoGrid
-
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Text("从模板开练")
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                Spacer()
-                                Button("管理模板") {
-                                    onSwitchToTemplates()
-                                }
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.workingBlue)
-                            }
-
-                            if templates.isEmpty {
-                                emptyTemplatesCard
-                            } else {
-                                ForEach(templates) { template in
-                                    templateQuickCard(template)
-                                }
-                            }
+                        // Row 1: AI Coach Sticky Note + Tear-off Calendar
+                        HStack(spacing: 12) {
+                            aiStickyNoteCard
+                            tearOffCalendarCard
                         }
+
+                        // Row 2: Big Calorie Remaining Card + Dark Muscle Recovery Card
+                        HStack(spacing: 12) {
+                            calorieHeroCard
+                            muscleRecoveryDarkCard
+                        }
+
+                        // Row 3: Quick Start Strip
+                        quickActionsCard
                     }
-                    .padding()
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
             }
-            .navigationTitle("训练随手记")
+            .navigationTitle("主页")
             .onAppear {
                 profile = BodyProfile.load()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 14) {
-                        Button {
-                            showAISettings = true
-                        } label: {
-                            Image(systemName: "sparkles")
-                                .foregroundStyle(AppTheme.workingBlue)
-                        }
-                        .accessibilityLabel("AI 引擎设置")
-
+                    HStack(spacing: 12) {
                         Button {
                             showAudioSettings = true
                         } label: {
                             Image(systemName: "airpodspro")
-                                .foregroundStyle(AppTheme.primaryAccent)
+                                .foregroundStyle(AppTheme.textPrimary)
                         }
                         .accessibilityLabel("AirPods 播报设置")
+
+                        Button {
+                            showAISettings = true
+                        } label: {
+                            Text("AI")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 32, height: 32)
+                                .background(
+                                    LinearGradient(
+                                        colors: [AppTheme.workingBlue, AppTheme.dropsetPurple, AppTheme.sunshineYellow],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("AI 引擎设置")
                     }
                 }
             }
@@ -151,8 +158,9 @@ struct HomeWorkoutView: View {
                     profile: profile
                 )
             }
-            .sheet(isPresented: $showTemplateLibrary) {
-                TemplateLibrarySheet()
+            .sheet(isPresented: $showWeightLossSheet) {
+                WeightLossPlanSheet()
+                    .onDisappear { profile = BodyProfile.load() }
             }
             .alert("已有进行中的训练", isPresented: $showConflictAlert) {
                 Button("继续当前训练") {
@@ -162,172 +170,231 @@ struct HomeWorkoutView: View {
                 }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("当前一次训练尚未结束，请先继续或结束当前训练，再开启新的训练。")
+                Text("当前一次训练尚未结束，请先继续或结束当前训练。")
             }
         }
     }
 
-    private var overviewBentoGrid: some View {
-        HStack(spacing: 12) {
-            Button(action: onSwitchToDiet) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Image(systemName: "flame.fill")
-                            .foregroundStyle(todayBudget.isOverBudget ? AppTheme.failureRed : AppTheme.primaryAccent)
-                        Text("今日热量")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.textSecondary)
-                        Spacer()
-                        Text(profile.dietGoal.displayName)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(AppTheme.workingBlue)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(AppTheme.workingBlue.opacity(0.14))
-                            .clipShape(Capsule())
-                    }
-
-                    Text("\(Int(abs(todayBudget.remainingKcal)))")
-                        .font(.title2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(todayBudget.isOverBudget ? AppTheme.failureRed : AppTheme.textPrimary)
-
-                    Text(todayBudget.isOverBudget ? "已超标 kcal · 上限 \(Int(todayBudget.recommendedMaxKcal))" : "还可摄入 kcal · 上限 \(Int(todayBudget.recommendedMaxKcal))")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard(padding: 14)
-            }
-            .buttonStyle(.plain)
-
-            Button(action: onSwitchToHistory) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Image(systemName: "figure.strengthtraining.traditional")
-                            .foregroundStyle(AppTheme.workingBlue)
-                        Text("本周训练")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.textSecondary)
-                        Spacer()
-                        if watchSync.isPaired {
-                            Image(systemName: "applewatch")
-                                .font(.caption2)
-                                .foregroundStyle(watchSync.isReachable ? AppTheme.primaryAccent : AppTheme.textTertiary)
-                        }
-                    }
-
-                    Text("\(weeklyWorkoutCount) 次")
-                        .font(.title2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(AppTheme.textPrimary)
-
-                    Text(todayVolumeKg > 0 ? "今日正式容量 \(Formatters.volume(todayVolumeKg))" : "今日尚未记录正式组")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard(padding: 14)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private var todayAssessment: PersonalAssessment {
-        PersonalAssessmentEngine.evaluate(
-            health: healthKit.snapshot,
-            weeklyWorkoutCount: weeklyWorkoutCount,
-            budget: todayBudget,
-            profile: profile
-        )
-    }
-
-    private var assessmentBannerCard: some View {
-        let assessment = todayAssessment
-        return Button {
+    private var aiStickyNoteCard: some View {
+        Button {
             showAssessmentDetail = true
         } label: {
-            HStack(spacing: 12) {
-                VStack(spacing: 2) {
-                    Text("\(assessment.score)")
-                        .font(.title2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(assessment.level == .fatigued ? AppTheme.warmupAmber : AppTheme.primaryAccent)
-                    Text(assessment.level.rawValue)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(todayAssessment.headline)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+
+                Spacer(minLength: 10)
+
+                HStack {
+                    Text("— AI 教练 · \(todayAssessment.score)分")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(AppTheme.textSecondary)
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
-                .frame(width: 62)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 158, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(AppTheme.stickyNoteYellow)
+            )
+            .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
+    }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("今日个性化评估")
+    private var tearOffCalendarCard: some View {
+        let now = Date()
+        let monthText = "\(Calendar.current.component(.month, from: now))月"
+        let dayText = "\(Calendar.current.component(.day, from: now))"
+        let weekdayText = "星期\(Weekday.from(date: now).shortLabel)"
+
+        return Button(action: onSwitchToPlan) {
+            VStack(spacing: 0) {
+                Text(monthText)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(AppTheme.failureRed)
+
+                VStack(spacing: 4) {
+                    Text(weekdayText)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AppTheme.warmupAmber)
+
+                    Text(dayText)
+                        .font(.system(size: 42, weight: .black, design: .rounded).monospacedDigit())
+                        .foregroundStyle(AppTheme.textPrimary)
+
+                    HStack(spacing: 5) {
+                        ForEach(Weekday.allCases) { day in
+                            let done = weekSummary.completedWeekdays[day] != nil
+                            let isToday = day == Weekday.from(date: now)
+                            Circle()
+                                .fill(done ? AppTheme.failureRed : (isToday ? AppTheme.sunshineYellow : AppTheme.elevatedSurface))
+                                .frame(width: isToday ? 8 : 6, height: isToday ? 8 : 6)
+                        }
+                    }
+                    .padding(.top, 2)
+
+                    Text("连续训练 \(weekSummary.streakDays) 天")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .padding(.top, 2)
+                }
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .background(Color.white)
+            }
+            .frame(maxWidth: .infinity, minHeight: 158)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var calorieHeroCard: some View {
+        Button(action: onSwitchToRecords) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(todayBudget.isOverBudget ? "已超出" : "还能吃")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(AppTheme.textPrimary)
-                    Text(assessment.headline)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .lineLimit(2)
+                    Spacer()
+                    Text(profile.dietGoal.displayName)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(AppTheme.sunshineYellow.opacity(0.45))
+                        .clipShape(Capsule())
                 }
 
-                Spacer()
+                Text("\(Int(abs(todayBudget.remainingKcal)))")
+                    .font(.system(size: 36, weight: .black, design: .rounded).monospacedDigit())
+                    .foregroundStyle(todayBudget.isOverBudget ? AppTheme.failureRed : AppTheme.textPrimary)
+                    .minimumScaleFactor(0.75)
+                    .lineLimit(1)
 
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.textTertiary)
+                Text("千卡 · 上限 \(Int(todayBudget.recommendedMaxKcal))")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(AppTheme.textSecondary)
+
+                Spacer(minLength: 6)
+
+                HStack(spacing: 6) {
+                    Label("记一餐", systemImage: "camera.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(AppTheme.textPrimary)
+                        .clipShape(Capsule())
+                }
             }
+            .frame(maxWidth: .infinity, minHeight: 174, alignment: .leading)
             .glassCard(padding: 14)
         }
         .buttonStyle(.plain)
     }
 
-    private var quickActionsBentoGrid: some View {
-        HStack(spacing: 12) {
-            Button {
-                if activeInProgressSession != nil {
-                    showConflictAlert = true
-                    return
-                }
-                let session = WorkoutEngine.createBlankSession()
-                modelContext.insert(session)
-                try? modelContext.save()
-                onOpenSession(session)
-            } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(AppTheme.primaryAccent)
-                    Text("空白自由开练")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text("边练边加动作与热身组")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard(padding: 14)
-            }
-            .buttonStyle(.plain)
+    private var muscleRecoveryDarkCard: some View {
+        let displayGroups: [MuscleGroup] = [.chest, .shoulders, .back, .legs]
+        return Button(action: onSwitchToPlan) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("肌肉恢复")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
 
-            Button {
-                showAIWorkoutLog = true
-            } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    Image(systemName: "sparkles")
-                        .font(.title2)
-                        .foregroundStyle(AppTheme.workingBlue)
-                    Text("AI 随手记训练")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text("语音听写自动拆热身/正式组")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .lineLimit(1)
+                Text("今天练 \(recommendedMuscle.shortLabel) 最合适")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppTheme.neonLime)
+
+                Spacer(minLength: 6)
+
+                HStack(alignment: .bottom, spacing: 8) {
+                    ForEach(displayGroups) { group in
+                        let pct = recoveryStatuses.first { $0.group == group }?.recoveryPercent ?? 100
+                        let isTop = group == recommendedMuscle
+                        VStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(isTop ? AppTheme.neonLime : AppTheme.primaryAccent)
+                                .frame(height: max(18, CGFloat(pct) * 0.62))
+                            Text(group.shortLabel)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.85))
+                            Text("\(pct)%")
+                                .font(.system(size: 9).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard(padding: 14)
             }
-            .buttonStyle(.plain)
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 174, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(AppTheme.darkCardSurface)
+            )
+            .shadow(color: Color.black.opacity(0.14), radius: 12, x: 0, y: 6)
         }
+        .buttonStyle(.plain)
+    }
+
+    private var quickActionsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("快捷开始")
+                .font(.headline)
+                .foregroundStyle(AppTheme.textPrimary)
+
+            HStack(spacing: 10) {
+                quickPill(title: "自由开练", icon: "plus.circle.fill", tint: AppTheme.primaryAccent) {
+                    if activeInProgressSession != nil {
+                        showConflictAlert = true
+                        return
+                    }
+                    let session = WorkoutEngine.createBlankSession()
+                    modelContext.insert(session)
+                    try? modelContext.save()
+                    onOpenSession(session)
+                }
+
+                quickPill(title: "AI 随手记", icon: "mic.fill", tint: AppTheme.workingBlue) {
+                    showAIWorkoutLog = true
+                }
+
+                quickPill(title: "减肥定制", icon: "flame.fill", tint: AppTheme.warmupAmber) {
+                    showWeightLossSheet = true
+                }
+            }
+        }
+        .glassCard()
+    }
+
+    private func quickPill(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.title3)
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(AppTheme.elevatedSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func inProgressBanner(_ session: WorkoutSession) -> some View {
@@ -340,114 +407,27 @@ struct HomeWorkoutView: View {
                     .fill(AppTheme.primaryAccent)
                     .frame(width: 10, height: 10)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("训练进行中 · \(session.title)")
-                        .font(.headline)
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(AppTheme.textPrimary)
                     Text("已完成 \(stats.completedWorkingSets) 正式组 · \(stats.completedWarmupSets) 热身组")
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundStyle(AppTheme.textSecondary)
                 }
 
                 Spacer()
 
                 Text("继续")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.textPrimary)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(AppTheme.primaryAccent)
+                    .padding(.vertical, 7)
+                    .background(AppTheme.sunshineYellow)
                     .clipShape(Capsule())
             }
-            .glassCard()
-            .overlay(
-                RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius, style: .continuous)
-                    .stroke(AppTheme.primaryAccent.opacity(0.45), lineWidth: 1.2)
-            )
+            .glassCard(padding: 14)
         }
         .buttonStyle(.plain)
-    }
-
-    private var emptyTemplatesCard: some View {
-        VStack(spacing: 12) {
-            Text("还没有训练模板")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppTheme.textPrimary)
-            Text("你可以载入包含热身组与正式组的示例模板，或去模板页用 AI 语音生成。")
-                .font(.caption)
-                .foregroundStyle(AppTheme.textSecondary)
-                .multilineTextAlignment(.center)
-
-            HStack(spacing: 12) {
-                Button("挑选场景模板库") {
-                    showTemplateLibrary = true
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(AppTheme.primaryAccent)
-                .clipShape(Capsule())
-
-                Button("去模板页") {
-                    onSwitchToTemplates()
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppTheme.textPrimary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(AppTheme.elevatedSurface)
-                .clipShape(Capsule())
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .glassCard()
-    }
-
-    private func templateQuickCard(_ template: WorkoutTemplate) -> some View {
-        let warmupCount = template.exercises.flatMap(\.sets).filter { $0.type == .warmup }.count
-        let workingCount = template.exercises.flatMap(\.sets).filter { $0.type != .warmup }.count
-
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(template.name)
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.textPrimary)
-                HStack(spacing: 10) {
-                    Text("\(template.exercises.count) 动作")
-                    Text("正式 \(workingCount) 组")
-                        .foregroundStyle(AppTheme.workingBlue)
-                    if warmupCount > 0 {
-                        Text("热身 \(warmupCount) 组")
-                            .foregroundStyle(AppTheme.warmupAmber)
-                    }
-                }
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(AppTheme.textSecondary)
-            }
-
-            Spacer()
-
-            Button {
-                if activeInProgressSession != nil {
-                    showConflictAlert = true
-                    return
-                }
-                let session = WorkoutEngine.startSession(from: template)
-                modelContext.insert(session)
-                try? modelContext.save()
-                onOpenSession(session)
-            } label: {
-                Text("开练")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(AppTheme.primaryAccent)
-                    .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-        .glassCard()
     }
 }

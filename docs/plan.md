@@ -43,4 +43,5 @@
 - [x] 新增多场景内置模板库 `TemplateLibrary`（5 个健身房器械分化 + 3 个居家/徒手模板，均含热身/正式组）。
 - [x] 扩展 `HealthKitService` 读取活动热量、睡眠、静息心率、体重并实现 `PersonalAssessmentEngine` 个性化恢复评估（支持离线评估 + AI 深度建议）。
 - [x] 新建 `TrainLogWatch` watchOS 10+ 伴随端 Target，接入 `HKWorkoutSession` 心率/消耗、`WatchConnectivity` 双向同步、数码表冠调重与震动倒计时。
-- [ ] 通过 GitHub Actions iOS + watchOS 双端 CI 编译与单元测试，并择机在云 Mac 模拟器验收。
+- [x] 通过 GitHub Actions `macos-15` iOS + watchOS 双端 CI 编译与全量单元测试（`af62907`，`5m 8s`，一次绿勾通过）。
+- [ ] 在云 Mac / 真机完成 M3（浅色液态玻璃多卡片首页 + 语音模板 + 场景模板库 + 个性化评估 + Apple Watch 伴随端）可视化与真机联动验收。

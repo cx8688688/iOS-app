@@ -3,10 +3,18 @@ import SwiftUI
 
 struct TemplatesView: View {
     @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var watchSync: WatchSyncManager
+
     @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var templates: [WorkoutTemplate]
+    @Query(sort: \WeeklyPlan.updatedAt, order: .reverse) private var weeklyPlans: [WeeklyPlan]
     @Query(
         filter: #Predicate<WorkoutSession> { $0.statusRaw == "inProgress" }
     ) private var inProgressSessions: [WorkoutSession]
+    @Query(
+        filter: #Predicate<WorkoutSession> { $0.statusRaw == "completed" },
+        sort: \WorkoutSession.startedAt,
+        order: .reverse
+    ) private var completedSessions: [WorkoutSession]
 
     let onStartSession: (WorkoutSession) -> Void
 
@@ -14,88 +22,77 @@ struct TemplatesView: View {
     @State private var templateToDelete: WorkoutTemplate?
     @State private var showConflictAlert = false
     @State private var showAITemplateGenerator = false
+    @State private var showAIWeeklyPlan = false
+    @State private var showImageImport = false
     @State private var showTemplateLibrary = false
+    @State private var showWeightLossSheet = false
+
+    private var currentPlan: WeeklyPlan? {
+        weeklyPlans.first
+    }
+
+    private var weekSummary: WeeklyTrainingSummary {
+        MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                AppTheme.background.ignoresSafeArea()
+                AppTheme.background
 
-                if templates.isEmpty {
-                    VStack(spacing: 14) {
-                        Image(systemName: "dumbbell.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(AppTheme.textTertiary)
-                        Text("暂无训练模板")
-                            .font(.headline)
-                            .foregroundStyle(AppTheme.textPrimary)
-                        Text("支持为每个动作分别配置热身组、正式组、递减组与力竭组。")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.textSecondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
+                ScrollView {
+                    VStack(spacing: 16) {
+                        weeklyBannerCard
 
-                        HStack(spacing: 12) {
-                            Button("AI 生成模板") {
-                                showAITemplateGenerator = true
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(AppTheme.primaryAccent)
-                            .clipShape(Capsule())
-
-                            Button("浏览模板库") {
-                                showTemplateLibrary = true
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppTheme.textPrimary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(AppTheme.elevatedSurface)
-                            .clipShape(Capsule())
-                        }
-                    }
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(templates) { template in
-                                templateRow(template)
+                        if templates.isEmpty {
+                            emptyTemplatesCard
+                        } else {
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                                ForEach(templates) { template in
+                                    editorialTemplateCard(template)
+                                }
                             }
                         }
-                        .padding()
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
             }
-            .navigationTitle("训练模板")
+            .navigationTitle("计划")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 14) {
-                        Button {
-                            showTemplateLibrary = true
-                        } label: {
-                            Image(systemName: "books.vertical")
-                                .foregroundStyle(AppTheme.warmupAmber)
+                    Menu {
+                        Section("排一周") {
+                            Button { showAIWeeklyPlan = true } label: {
+                                Label("让 AI 帮我排一周训练", systemImage: "sparkles")
+                            }
+                            Button { showWeightLossSheet = true } label: {
+                                Label("减肥专属训练 + 饮食方案", systemImage: "flame")
+                            }
                         }
-                        .accessibilityLabel("浏览多场景模板库")
-
-                        Button {
-                            showAITemplateGenerator = true
-                        } label: {
-                            Image(systemName: "sparkles")
-                                .foregroundStyle(AppTheme.workingBlue)
+                        Section("训练模板") {
+                            Button { showAITemplateGenerator = true } label: {
+                                Label("语音 / 文字让 AI 做模板", systemImage: "mic")
+                            }
+                            Button { showImageImport = true } label: {
+                                Label("图片 / 手写计划导入", systemImage: "viewfinder")
+                            }
+                            Button { showTemplateLibrary = true } label: {
+                                Label("浏览 8 套场景模板库", systemImage: "books.vertical")
+                            }
+                            Button { createNewTemplate() } label: {
+                                Label("新建空白模板", systemImage: "square.and.pencil")
+                            }
                         }
-                        .accessibilityLabel("AI 语音或文字生成训练模板")
-
-                        Button {
-                            createNewTemplate()
-                        } label: {
-                            Image(systemName: "plus")
-                                .foregroundStyle(AppTheme.primaryAccent)
-                        }
-                        .accessibilityLabel("新建训练模板")
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .frame(width: 34, height: 34)
+                            .background(AppTheme.sunshineYellow)
+                            .clipShape(Circle())
                     }
+                    .accessibilityLabel("添加计划或模板")
                 }
             }
             .sheet(item: $editingTemplate) { template in
@@ -104,8 +101,17 @@ struct TemplatesView: View {
             .sheet(isPresented: $showAITemplateGenerator) {
                 AITemplateGeneratorSheet()
             }
+            .sheet(isPresented: $showAIWeeklyPlan) {
+                AIWeeklyPlanSheet()
+            }
+            .sheet(isPresented: $showImageImport) {
+                AIImagePlanImportSheet()
+            }
             .sheet(isPresented: $showTemplateLibrary) {
                 TemplateLibrarySheet()
+            }
+            .sheet(isPresented: $showWeightLossSheet) {
+                WeightLossPlanSheet()
             }
             .alert("确认删除模板？", isPresented: Binding(
                 get: { templateToDelete != nil },
@@ -127,88 +133,222 @@ struct TemplatesView: View {
             .alert("已有进行中的训练", isPresented: $showConflictAlert) {
                 Button("好的", role: .cancel) {}
             } message: {
-                Text("请先在「训练」页继续或结束当前训练。")
+                Text("请先在「主页」继续或结束当前训练。")
             }
         }
     }
 
-    private func templateRow(_ template: WorkoutTemplate) -> some View {
+    private var weeklyBannerCard: some View {
+        let today = Weekday.from(date: Date())
+
+        return VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("本周")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    if let plan = currentPlan {
+                        Text(plan.name)
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.textPrimary.opacity(0.72))
+                    }
+                }
+                Spacer()
+                Button {
+                    showAIWeeklyPlan = true
+                } label: {
+                    Label(currentPlan == nil ? "AI 排一周" : "重排周计划", systemImage: "sparkles")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.65))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(AppTheme.sunshineYellow)
+
+            HStack(spacing: 4) {
+                ForEach(Weekday.allCases) { day in
+                    let doneTitle = weekSummary.completedWeekdays[day]
+                    let plannedItem = currentPlan?.item(for: day)
+                    let isToday = day == today
+
+                    Button {
+                        if let tid = plannedItem?.templateId,
+                           let targetTpl = templates.first(where: { $0.id == tid }) {
+                            startWorkout(from: targetTpl)
+                        }
+                    } label: {
+                        VStack(spacing: 5) {
+                            Text(day.shortLabel)
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.textSecondary)
+
+                            ZStack {
+                                Circle()
+                                    .stroke(
+                                        doneTitle != nil ? AppTheme.dropsetPurple : (isToday ? AppTheme.textPrimary : AppTheme.elevatedSurface),
+                                        lineWidth: doneTitle != nil || isToday ? 2 : 1.5
+                                    )
+                                    .frame(width: 34, height: 34)
+
+                                if doneTitle != nil {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(AppTheme.textPrimary)
+                                } else {
+                                    Text(dayNumberText(for: day))
+                                        .font(.caption.weight(isToday ? .bold : .medium).monospacedDigit())
+                                        .foregroundStyle(AppTheme.textPrimary)
+                                }
+                            }
+
+                            Text(doneTitle ?? (plannedItem?.isRestDay == false ? (plannedItem?.label ?? "") : ""))
+                                .font(.system(size: 9))
+                                .foregroundStyle(AppTheme.textSecondary)
+                                .lineLimit(1)
+                                .frame(height: 12)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 12)
+            .background(Color.white)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: Color.black.opacity(0.05), radius: 12, x: 0, y: 5)
+    }
+
+    private func editorialTemplateCard(_ template: WorkoutTemplate) -> some View {
         let warmupCount = template.exercises.flatMap(\.sets).filter { $0.type == .warmup }.count
         let workingCount = template.exercises.flatMap(\.sets).filter { $0.type != .warmup }.count
+        let group = MuscleRecoveryEngine.primaryGroup(for: template.name, exercises: template.sortedExercises.map(\.name))
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(template.name)
-                        .font(.headline)
-                        .foregroundStyle(AppTheme.textPrimary)
-                    HStack(spacing: 10) {
-                        Text("\(template.exercises.count) 动作")
-                        Text("正式 \(workingCount) 组").foregroundStyle(AppTheme.workingBlue)
-                        if warmupCount > 0 {
-                            Text("热身 \(warmupCount) 组").foregroundStyle(AppTheme.warmupAmber)
-                        }
-                    }
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(AppTheme.textSecondary)
-                }
-
                 Spacer()
+                Text("\(template.exercises.count) 动作")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(AppTheme.elevatedSurface)
+                    .clipShape(Capsule())
+            }
+
+            Text(group.editorialBanner)
+                .font(.system(size: 24, weight: .black, design: .rounded))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [AppTheme.textPrimary, AppTheme.textPrimary.opacity(0.45)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .frame(minHeight: 54, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(template.name)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .lineLimit(1)
+                Text("正式 \(workingCount) · 热身 \(warmupCount)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+
+            HStack(spacing: 6) {
+                Button {
+                    startWorkout(from: template)
+                } label: {
+                    Text("开练")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(AppTheme.sunshineYellow)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
 
                 Menu {
                     Button("编辑模板") { editingTemplate = template }
                     Button("复制模板") { duplicateTemplate(template) }
                     Button("删除模板", role: .destructive) { templateToDelete = template }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
+                    Image(systemName: "ellipsis")
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(AppTheme.textSecondary)
-                }
-            }
-
-            if !template.sortedExercises.isEmpty {
-                Text(template.sortedExercises.map(\.name).joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.textTertiary)
-                    .lineLimit(2)
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    editingTemplate = template
-                } label: {
-                    Text("编辑")
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .frame(width: 30, height: 30)
                         .background(AppTheme.elevatedSurface)
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .clipShape(Circle())
                 }
-                .buttonStyle(.plain)
-
-                Button {
-                    guard inProgressSessions.isEmpty else {
-                        showConflictAlert = true
-                        return
-                    }
-                    let session = WorkoutEngine.startSession(from: template)
-                    modelContext.insert(session)
-                    try? modelContext.save()
-                    onStartSession(session)
-                } label: {
-                    Text("开始训练")
-                        .font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(AppTheme.primaryAccent)
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
             }
         }
+        .glassCard(padding: 14)
+    }
+
+    private var emptyTemplatesCard: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "sparkles.rectangle.stack")
+                .font(.largeTitle)
+                .foregroundStyle(AppTheme.sunshineYellow)
+            Text("还没有训练模板")
+                .font(.headline)
+                .foregroundStyle(AppTheme.textPrimary)
+            Text("点右上角黄色「+」让 AI 排一周计划、语音生成模板、拍图导入，或直接挑内置模板库。")
+                .font(.caption)
+                .foregroundStyle(AppTheme.textSecondary)
+                .multilineTextAlignment(.center)
+
+            HStack(spacing: 10) {
+                Button("AI 排一周") { showAIWeeklyPlan = true }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(AppTheme.sunshineYellow)
+                    .clipShape(Capsule())
+
+                Button("8 套场景模板库") { showTemplateLibrary = true }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(AppTheme.elevatedSurface)
+                    .clipShape(Capsule())
+            }
+        }
+        .frame(maxWidth: .infinity)
         .glassCard()
+    }
+
+    private func startWorkout(from template: WorkoutTemplate) {
+        guard inProgressSessions.isEmpty else {
+            showConflictAlert = true
+            return
+        }
+        let session = WorkoutEngine.startSession(from: template)
+        modelContext.insert(session)
+        try? modelContext.save()
+        onStartSession(session)
+    }
+
+    private func dayNumberText(for weekday: Weekday) -> String {
+        let now = Date()
+        let today = Weekday.from(date: now)
+        let offset = weekday.rawValue - today.rawValue
+        let targetDate = Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now
+        return "\(Calendar.current.component(.day, from: targetDate))"
     }
 
     private func createNewTemplate() {

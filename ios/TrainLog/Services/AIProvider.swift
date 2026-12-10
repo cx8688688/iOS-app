@@ -166,9 +166,32 @@ struct TemplateDraft: Equatable {
     var rawInput: String
 }
 
+struct WeeklyPlanDayDraft: Identifiable, Equatable {
+    var id = UUID()
+    var weekday: Weekday
+    var isRestDay: Bool
+    var label: String
+    var templateDraft: TemplateDraft?
+}
+
+struct WeeklyPlanDraft: Equatable {
+    var name: String
+    var goalSummary: String
+    var days: [WeeklyPlanDayDraft]
+    var uncertainties: [String]
+}
+
 protocol AIProvider {
     func parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft
     func generateTemplate(prompt: String) async throws -> TemplateDraft
+    func importTemplateFromImage(text: String?, imageJPEGData: Data) async throws -> TemplateDraft
+    func generateWeeklyPlan(
+        profile: BodyProfile,
+        health: HealthSnapshot,
+        daysPerWeek: Int,
+        scene: TemplateScene,
+        extraNotes: String
+    ) async throws -> WeeklyPlanDraft
     func estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft
     func generatePersonalAdvice(context: String) async throws -> String
 }

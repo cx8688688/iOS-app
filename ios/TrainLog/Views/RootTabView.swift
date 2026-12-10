@@ -22,18 +22,15 @@ struct RootTabView: View {
                 onOpenSession: { session in
                     activeSession = session
                 },
-                onSwitchToTemplates: {
+                onSwitchToPlan: {
                     selectedTab = 1
                 },
-                onSwitchToDiet: {
+                onSwitchToRecords: {
                     selectedTab = 2
-                },
-                onSwitchToHistory: {
-                    selectedTab = 3
                 }
             )
             .tabItem {
-                Label("训练", systemImage: "flame.fill")
+                Label("主页", systemImage: "house.fill")
             }
             .tag(0)
 
@@ -41,23 +38,23 @@ struct RootTabView: View {
                 activeSession = session
             })
             .tabItem {
-                Label("模板", systemImage: "list.bullet.rectangle.portrait.fill")
+                Label("计划", systemImage: "list.clipboard.fill")
             }
             .tag(1)
 
-            DietView()
+            RecordsView()
                 .tabItem {
-                    Label("饮食", systemImage: "fork.knife")
+                    Label("记录", systemImage: "chart.bar.fill")
                 }
                 .tag(2)
 
-            HistoryView()
+            ProfileView()
                 .tabItem {
-                    Label("历史", systemImage: "clock.arrow.circlepath")
+                    Label("自己", systemImage: "person.crop.circle.fill")
                 }
                 .tag(3)
         }
-        .tint(AppTheme.primaryAccent)
+        .tint(AppTheme.textPrimary)
         .fullScreenCover(item: $activeSession) { session in
             ActiveWorkoutView(session: session) {
                 activeSession = nil

@@ -27,7 +27,9 @@ struct TrainLogApp: App {
             ExerciseEntry.self,
             SetEntry.self,
             MealEntry.self,
-            FoodItem.self
+            FoodItem.self,
+            WeeklyPlan.self,
+            WeeklyPlanItem.self
         ])
     }
 }

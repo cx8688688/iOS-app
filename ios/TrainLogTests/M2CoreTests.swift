@@ -32,8 +32,17 @@ final class M2CoreTests: XCTestCase {
             todayWorkoutBurnKcal: 250,
             todayConsumedKcal: 2000
         )
-        XCTAssertEqual(cutBudget.recommendedMaxKcal, 1859, accuracy: 1)
+        XCTAssertEqual(cutBudget.recommendedMaxKcal, 1909, accuracy: 1)
         XCTAssertTrue(cutBudget.isOverBudget)
+
+        profile.dietGoal = .weightLoss
+        let weightLossBudget = NutritionCalculator.calculateDailyBudget(
+            profile: profile,
+            todayWorkoutBurnKcal: 250,
+            todayConsumedKcal: 2000
+        )
+        XCTAssertEqual(weightLossBudget.recommendedMaxKcal, 1759, accuracy: 1)
+        XCTAssertTrue(weightLossBudget.isOverBudget)
 
         profile.dietGoal = .bulk
         let bulkBudget = NutritionCalculator.calculateDailyBudget(

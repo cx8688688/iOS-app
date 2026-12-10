@@ -62,6 +62,7 @@ enum ActivityLevel: String, Codable, CaseIterable, Identifiable {
 
 enum DietGoalMode: String, Codable, CaseIterable, Identifiable {
     case cut
+    case weightLoss
     case maintain
     case bulk
 
@@ -70,14 +71,16 @@ enum DietGoalMode: String, Codable, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .cut: return "减脂"
-        case .maintain: return "维持体重"
+        case .weightLoss: return "减肥"
+        case .maintain: return "维持"
         case .bulk: return "增肌"
         }
     }
 
     var defaultDeltaKcal: Int {
         switch self {
-        case .cut: return -400
+        case .cut: return -350
+        case .weightLoss: return -500
         case .maintain: return 0
         case .bulk: return 300
         }

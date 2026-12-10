@@ -2,55 +2,32 @@ import SwiftUI
 
 enum AppTheme {
     static let background = AppBackgroundView()
-    static let cardSurface = Color.white.opacity(0.62)
-    static let elevatedSurface = Color.white.opacity(0.72)
-    static let cardBorder = Color.white.opacity(0.82)
+    static let cardSurface = Color.white
+    static let elevatedSurface = Color(red: 0.94, green: 0.95, blue: 0.97)
+    static let cardBorder = Color.black.opacity(0.05)
 
-    static let primaryAccent = Color(red: 0.08, green: 0.68, blue: 0.36)
-    static let workingBlue = Color(red: 0.08, green: 0.45, blue: 0.95)
-    static let warmupAmber = Color(red: 0.92, green: 0.48, blue: 0.05)
-    static let dropsetPurple = Color(red: 0.56, green: 0.28, blue: 0.92)
-    static let failureRed = Color(red: 0.90, green: 0.22, blue: 0.24)
+    static let sunshineYellow = Color(red: 0.96, green: 0.77, blue: 0.09)
+    static let stickyNoteYellow = Color(red: 1.00, green: 0.95, blue: 0.68)
+    static let darkCardSurface = Color(red: 0.08, green: 0.09, blue: 0.11)
+    static let neonLime = Color(red: 0.77, green: 0.96, blue: 0.16)
 
-    static let textPrimary = Color(red: 0.09, green: 0.11, blue: 0.16)
-    static let textSecondary = Color(red: 0.28, green: 0.33, blue: 0.42)
-    static let textTertiary = Color(red: 0.48, green: 0.53, blue: 0.62)
+    static let primaryAccent = Color(red: 0.10, green: 0.70, blue: 0.36)
+    static let workingBlue = Color(red: 0.14, green: 0.46, blue: 0.95)
+    static let warmupAmber = Color(red: 0.94, green: 0.50, blue: 0.06)
+    static let dropsetPurple = Color(red: 0.56, green: 0.30, blue: 0.92)
+    static let failureRed = Color(red: 0.90, green: 0.24, blue: 0.24)
 
-    static let cardCornerRadius: CGFloat = 20
+    static let textPrimary = Color(red: 0.08, green: 0.09, blue: 0.12)
+    static let textSecondary = Color(red: 0.36, green: 0.40, blue: 0.47)
+    static let textTertiary = Color(red: 0.55, green: 0.59, blue: 0.65)
+
+    static let cardCornerRadius: CGFloat = 24
 }
 
 struct AppBackgroundView: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.93, green: 0.96, blue: 1.00),
-                    Color(red: 0.95, green: 0.98, blue: 0.96),
-                    Color(red: 0.96, green: 0.95, blue: 1.00)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            Circle()
-                .fill(Color(red: 0.45, green: 0.78, blue: 1.00).opacity(0.24))
-                .frame(width: 300, height: 300)
-                .blur(radius: 70)
-                .offset(x: -110, y: -240)
-
-            Circle()
-                .fill(Color(red: 0.32, green: 0.88, blue: 0.62).opacity(0.22))
-                .frame(width: 280, height: 280)
-                .blur(radius: 75)
-                .offset(x: 130, y: -60)
-
-            Circle()
-                .fill(Color(red: 0.72, green: 0.62, blue: 1.00).opacity(0.18))
-                .frame(width: 260, height: 260)
-                .blur(radius: 75)
-                .offset(x: -80, y: 260)
-        }
-        .ignoresSafeArea()
+        Color(red: 0.955, green: 0.960, blue: 0.970)
+            .ignoresSafeArea()
     }
 }
 
@@ -63,27 +40,13 @@ struct GlassCardModifier: ViewModifier {
             .padding(padding)
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(Color.white)
                     .overlay(
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(Color.white.opacity(0.38))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(0.92),
-                                        Color.white.opacity(0.32)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.1
-                            )
+                            .stroke(Color.black.opacity(0.04), lineWidth: 1)
                     )
             )
-            .shadow(color: Color.black.opacity(0.06), radius: 14, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(0.045), radius: 12, x: 0, y: 5)
     }
 }
 

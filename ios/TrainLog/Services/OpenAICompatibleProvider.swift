@@ -65,6 +65,77 @@ final class OpenAICompatibleProvider: AIProvider {
         return try AIDraftParser.parseTemplateDraft(from: content, rawInput: trimmed)
     }
 
+    func importTemplateFromImage(text: String?, imageJPEGData: Data) async throws -> TemplateDraft {
+        guard !visionModel.isEmpty else { throw AIError.missingVisionModel }
+        let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let systemPrompt = """
+        你是力量训练计划识别助手。根据用户上传的手写训练计划、截图或照片，提取动作、每组类型（warmup/working/dropset/failure）、重量(kg，未写填null)、次数与休息秒数(默认90)。
+        若原图未写热身组，可为主复合动作合理补1组低重量 warmup 并在 uncertainties 中注明。
+        仅输出严格 JSON，格式：
+        {"name":"导入的训练模板","notes":"","exercises":[{"name":"杠铃卧推","default_rest_seconds":120,"notes":"","sets":[{"type":"warmup","weight_kg":20,"reps":15},{"type":"working","weight_kg":60,"reps":8}]}],"uncertainties":[]}
+        """
+
+        let base64 = imageJPEGData.base64EncodedString()
+        let userText = trimmed.isEmpty ? "请识别图片中的训练计划并转换为结构化训练模板。" : "请结合备注识别图片中的训练计划：\(trimmed)"
+        let parts: [[String: Any]] = [
+            ["type": "text", "text": userText],
+            ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(base64)"]]
+        ]
+
+        let messages: [[String: Any]] = [
+            ["role": "system", "content": systemPrompt],
+            ["role": "user", "content": parts]
+        ]
+
+        let content = try await sendChatCompletion(model: visionModel, messages: messages)
+        return try AIDraftParser.parseTemplateDraft(from: content, rawInput: trimmed.isEmpty ? "图片导入计划" : trimmed)
+    }
+
+    func generateWeeklyPlan(
+        profile: BodyProfile,
+        health: HealthSnapshot,
+        daysPerWeek: Int,
+        scene: TemplateScene,
+        extraNotes: String
+    ) async throws -> WeeklyPlanDraft {
+        guard !textModel.isEmpty else { throw AIError.missingTextModel }
+        let clampedDays = max(2, min(6, daysPerWeek))
+
+        let systemPrompt = """
+        你是专业个性化力量训练教练。根据用户身体档案、目标模式、恢复情况、每周训练天数和场景，编排周一(1)到周日(7)的一周训练计划。
+        每个训练日必须给出完整动作列表，每个主复合动作包含 1-2 组 warmup（热身组）和 3-4 组 working（正式组），并给出合理 default_rest_seconds。未知重量填 null。
+        仅输出严格 JSON，不要额外文字，格式：
+        {"name":"4天上下肢增肌计划","goal_summary":"兼顾渐进超负荷与恢复","days":[{"weekday":1,"is_rest_day":false,"label":"胸肩三头","exercises":[{"name":"杠铃平板卧推","default_rest_seconds":120,"notes":"","sets":[{"type":"warmup","weight_kg":20,"reps":15},{"type":"working","weight_kg":60,"reps":8}]}]},{"weekday":2,"is_rest_day":true,"label":"休息日","exercises":[]}],"uncertainties":[]}
+        """
+
+        var userLines = [
+            "身体档案：\(profile.sex.displayName)，\(profile.age)岁，\(Int(profile.heightCm))cm，\(String(format: "%.1f", profile.weightKg))kg",
+            "目标模式：\(profile.dietGoal.displayName)",
+            "每周训练天数：\(clampedDays) 天",
+            "训练场景：\(scene.displayName)"
+        ]
+        if let sleep = health.lastNightSleepHours {
+            userLines.append("近期睡眠：\(String(format: "%.1f", sleep)) 小时")
+        }
+        if let rhr = health.restingHeartRateBPM {
+            userLines.append("静息心率：\(Int(rhr.rounded())) bpm")
+        }
+        let notesTrimmed = extraNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !notesTrimmed.isEmpty {
+            userLines.append("补充需求：\(notesTrimmed)")
+        }
+
+        let userPrompt = userLines.joined(separator: "\n")
+        let messages: [[String: Any]] = [
+            ["role": "system", "content": systemPrompt],
+            ["role": "user", "content": userPrompt]
+        ]
+
+        let content = try await sendChatCompletion(model: textModel, messages: messages)
+        return try AIDraftParser.parseWeeklyPlanDraft(from: content, rawInput: userPrompt)
+    }
+
     func estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft {
         let trimmedText = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let hasImage = imageJPEGData != nil
@@ -201,6 +272,20 @@ final class LocalAIProvider: AIProvider {
     }
 
     func generateTemplate(prompt: String) async throws -> TemplateDraft {
+        throw AIError.localModelUnavailable
+    }
+
+    func importTemplateFromImage(text: String?, imageJPEGData: Data) async throws -> TemplateDraft {
+        throw AIError.localModelUnavailable
+    }
+
+    func generateWeeklyPlan(
+        profile: BodyProfile,
+        health: HealthSnapshot,
+        daysPerWeek: Int,
+        scene: TemplateScene,
+        extraNotes: String
+    ) async throws -> WeeklyPlanDraft {
         throw AIError.localModelUnavailable
     }
 

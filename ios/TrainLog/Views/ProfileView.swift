@@ -1,0 +1,173 @@
+import SwiftData
+import SwiftUI
+
+struct ProfileView: View {
+    @EnvironmentObject private var watchSync: WatchSyncManager
+    @EnvironmentObject private var audioCue: AudioCueService
+    @EnvironmentObject private var aiConfig: AIConfigurationStore
+    @EnvironmentObject private var healthKit: HealthKitService
+
+    @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var templates: [WorkoutTemplate]
+
+    @State private var profile = BodyProfile.load()
+    @State private var showBodyProfile = false
+    @State private var showWeightLossSheet = false
+    @State private var showAudioSettings = false
+    @State private var showAISettings = false
+    @State private var syncFeedback: String?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppTheme.background
+
+                ScrollView {
+                    VStack(spacing: 16) {
+                        VStack(spacing: 8) {
+                            Circle()
+                                .fill(AppTheme.sunshineYellow.opacity(0.28))
+                                .frame(width: 72, height: 72)
+                                .overlay(
+                                    Image(systemName: "figure.strengthtraining.traditional")
+                                        .font(.title)
+                                        .foregroundStyle(AppTheme.textPrimary)
+                                )
+
+                            Text("我的训练空间")
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(AppTheme.textPrimary)
+
+                            Text("\(profile.sex.displayName) · \(Int(profile.heightCm))cm · \(String(format: "%.1f", profile.weightKg))kg · 目标：\(profile.dietGoal.displayName)")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
+
+                        VStack(spacing: 0) {
+                            settingsRow(icon: "person.text.rectangle", iconColor: AppTheme.workingBlue, title: "身体档案与热量目标", trailing: profile.dietGoal.displayName) {
+                                showBodyProfile = true
+                            }
+                            Divider().padding(.leading, 48)
+                            settingsRow(icon: "flame.fill", iconColor: AppTheme.warmupAmber, title: "减肥专属方案向导", trailing: "定制练吃") {
+                                showWeightLossSheet = true
+                            }
+                        }
+                        .glassCard(padding: 6)
+
+                        VStack(spacing: 0) {
+                            settingsRow(
+                                icon: "applewatch",
+                                iconColor: AppTheme.textPrimary,
+                                title: "Apple Watch",
+                                trailing: watchSync.isPaired ? (watchSync.isReachable ? "● 已连接" : "已配对") : "点此同步模板",
+                                trailingColor: watchSync.isReachable ? AppTheme.primaryAccent : AppTheme.textSecondary
+                            ) {
+                                watchSync.syncTemplates(templates)
+                                syncFeedback = "已发送 \(templates.count) 套模板至 Apple Watch"
+                            }
+                            Divider().padding(.leading, 48)
+                            settingsRow(
+                                icon: "airpodspro",
+                                iconColor: AppTheme.textPrimary,
+                                title: "AirPods 语音播报",
+                                trailing: audioCue.mode == .off ? "已关闭" : "已开启"
+                            ) {
+                                showAudioSettings = true
+                            }
+                        }
+                        .glassCard(padding: 6)
+
+                        if let syncFeedback {
+                            Text(syncFeedback)
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.primaryAccent)
+                        }
+
+                        VStack(spacing: 0) {
+                            settingsRow(
+                                icon: "sparkles",
+                                iconColor: AppTheme.dropsetPurple,
+                                title: "AI 引擎与视觉模型",
+                                trailing: aiConfig.isCloudConfigured ? aiConfig.preset.displayName : "未配置"
+                            ) {
+                                showAISettings = true
+                            }
+                            Divider().padding(.leading, 48)
+                            settingsRow(
+                                icon: "heart.fill",
+                                iconColor: AppTheme.failureRed,
+                                title: "苹果健康（HealthKit）",
+                                trailing: healthKit.isAuthorized ? "已连接" : "点击授权",
+                                trailingColor: healthKit.isAuthorized ? AppTheme.primaryAccent : AppTheme.workingBlue
+                            ) {
+                                Task {
+                                    if healthKit.isAuthorized {
+                                        await healthKit.refreshAllMetrics(for: Date())
+                                    } else {
+                                        await healthKit.requestAuthorization()
+                                    }
+                                }
+                            }
+                        }
+                        .glassCard(padding: 6)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+            }
+            .navigationTitle("自己")
+            .onAppear {
+                profile = BodyProfile.load()
+            }
+            .sheet(isPresented: $showBodyProfile) {
+                BodyProfileSheet(profile: $profile)
+            }
+            .sheet(isPresented: $showWeightLossSheet) {
+                WeightLossPlanSheet()
+                    .onDisappear { profile = BodyProfile.load() }
+            }
+            .sheet(isPresented: $showAudioSettings) {
+                AudioSettingsSheet()
+            }
+            .sheet(isPresented: $showAISettings) {
+                AISettingsSheet()
+            }
+        }
+    }
+
+    private func settingsRow(
+        icon: String,
+        iconColor: Color,
+        title: String,
+        trailing: String,
+        trailingColor: Color = AppTheme.textSecondary,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.body)
+                    .foregroundStyle(iconColor)
+                    .frame(width: 28)
+
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(AppTheme.textPrimary)
+
+                Spacer()
+
+                Text(trailing)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(trailingColor)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(AppTheme.textTertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 13)
+        }
+        .buttonStyle(.plain)
+    }
+}

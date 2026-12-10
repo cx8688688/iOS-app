@@ -70,3 +70,35 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  TrainLogUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TrainLogUITests
+    dependencies:
+      - target: TrainLog
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TrainLog
+schemes:
+  TrainLog:
+    build:
+      targets:
+        TrainLog: all
+        TrainLogTests: [test]
+    test:
+      targets:
+        - TrainLogTests
+  TrainLogPreview:
+    build:
+      targets:
+        TrainLog: all
+        TrainLogUITests: [test]
+    test:
+      targets:
+        - TrainLogUITests
+  TrainLogWatch:
+    build:
+      targets:
+        TrainLogWatch: all

@@ -1,0 +1,83 @@
+name: iOS Preview Screenshots
+
+on:
+  workflow_dispatch:
+
+jobs:
+  capture-screenshots:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Capture real iPhone Simulator screenshots
+        working-directory: ios
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          for runtime, devices in sorted(data.items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "Using iOS Simulator UDID: $SIM_ID"
+          rm -rf TestResults.xcresult raw-shots preview-screenshots
+          xcodebuild test \
+            -project TrainLog.xcodeproj \
+            -scheme TrainLogPreview \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p raw-shots preview-screenshots
+          xcrun xcresulttool export attachments \
+            --path TestResults.xcresult \
+            --output-path raw-shots
+
+          python3 - <<'PY'
+          import json, os, shutil
+
+          manifest_path = os.path.join("raw-shots", "manifest.json")
+          out_dir = "preview-screenshots"
+          copied = 0
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  manifest = json.load(f)
+              for entry in manifest:
+                  for att in entry.get("attachments", []):
+                      src = os.path.join("raw-shots", att.get("exportedFileName", ""))
+                      suggested = att.get("suggestedHumanReadableName", "")
+                      if os.path.isfile(src) and suggested.endswith(".png"):
+                          base = suggested.split("_")[0]
+                          dest = os.path.join(out_dir, f"{base}.png")
+                          shutil.copy2(src, dest)
+                          copied += 1
+          if copied == 0:
+              for root, _, files in os.walk("raw-shots"):
+                  for name in files:
+                      if name.endswith(".png"):
+                          shutil.copy2(os.path.join(root, name), os.path.join(out_dir, name))
+                          copied += 1
+          print(f"Exported {copied} screenshot(s) to {out_dir}")
+          PY
+          ls -la preview-screenshots
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trainlog-ios-screenshots
+          path: ios/preview-screenshots
+          retention-days: 7

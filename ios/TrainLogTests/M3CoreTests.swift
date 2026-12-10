@@ -61,6 +61,12 @@ final class M3CoreTests: XCTestCase {
         let addCmd = WatchActionCommand.addSet(sessionId: session.id, exerciseId: firstEx.id)
         XCTAssertTrue(WatchSyncManager.applyCommand(addCmd, to: session))
         XCTAssertEqual(firstEx.sets.count, initialCount + 1)
+
+        let offlineSnap = WatchSyncManager.makeSnapshot(from: session, restEndDate: nil)
+        let materialized = WatchSyncManager.materializeCompletedSession(from: offlineSnap)
+        XCTAssertEqual(materialized.id, session.id)
+        XCTAssertEqual(materialized.status, .completed)
+        XCTAssertEqual(materialized.sortedExercises.first?.sortedSets.count, initialCount + 1)
     }
 
     @MainActor

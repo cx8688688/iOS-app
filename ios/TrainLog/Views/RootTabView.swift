@@ -12,6 +12,7 @@ struct RootTabView: View {
         sort: \WorkoutSession.startedAt,
         order: .reverse
     ) private var inProgressSessions: [WorkoutSession]
+    @Query private var allSessions: [WorkoutSession]
 
     @State private var selectedTab = 0
     @State private var activeSession: WorkoutSession?
@@ -96,6 +97,19 @@ struct RootTabView: View {
                     watchSync.syncActiveSession(target, restEndDate: restTimer.endDateSnapshot)
                 }
             }
+
+        case let .syncCompletedSession(snapshot):
+            if let existing = allSessions.first(where: { $0.id == snapshot.sessionId }) {
+                if existing.status != .completed {
+                    existing.endedAt = snapshot.updatedAt
+                    existing.status = .completed
+                    try? modelContext.save()
+                }
+                return
+            }
+            let materialized = WatchSyncManager.materializeCompletedSession(from: snapshot)
+            modelContext.insert(materialized)
+            try? modelContext.save()
         }
     }
 }

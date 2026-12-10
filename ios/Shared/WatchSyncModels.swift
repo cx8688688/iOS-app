@@ -74,6 +74,7 @@ struct WatchTemplateSummary: Codable, Equatable, Identifiable {
     let exerciseCount: Int
     let workingSetCount: Int
     let warmupSetCount: Int
+    var exercises: [WatchExerciseSnapshot] = []
 }
 
 struct WatchContextEnvelope: Codable, Equatable {
@@ -94,6 +95,7 @@ enum WatchActionCommand: Codable, Equatable {
     case addSet(sessionId: UUID, exerciseId: UUID)
     case startTemplate(templateId: UUID)
     case finishSession(sessionId: UUID)
+    case syncCompletedSession(WatchSessionSnapshot)
 }
 
 enum WatchSyncCodec {

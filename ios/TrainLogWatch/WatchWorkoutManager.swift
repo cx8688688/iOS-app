@@ -17,13 +17,29 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
     private var workoutBuilder: HKLiveWorkoutBuilder?
     private var restTimer: Timer?
     private var restEndDate: Date?
+    private let cachedTemplatesKey = "trainlog.watch.cachedTemplates.v1"
 
     override init() {
         super.init()
+        loadCachedTemplates()
         if WCSession.isSupported() {
             let wc = WCSession.default
             wc.delegate = self
             wc.activate()
+        }
+    }
+
+    private func loadCachedTemplates() {
+        guard let data = UserDefaults.standard.data(forKey: cachedTemplatesKey),
+              let decoded = try? JSONDecoder().decode([WatchTemplateSummary].self, from: data) else {
+            return
+        }
+        templates = decoded
+    }
+
+    private func saveCachedTemplates(_ list: [WatchTemplateSummary]) {
+        if let data = try? JSONEncoder().encode(list) {
+            UserDefaults.standard.set(data, forKey: cachedTemplatesKey)
         }
     }
 
@@ -100,7 +116,37 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
     }
 
     func startTemplate(_ template: WatchTemplateSummary) {
-        sendCommand(.startTemplate(templateId: template.id))
+        if !template.exercises.isEmpty {
+            let localExercises: [WatchExerciseSnapshot] = template.exercises.enumerated().map { exIdx, ex in
+                WatchExerciseSnapshot(
+                    id: UUID(),
+                    order: exIdx,
+                    name: ex.name,
+                    defaultRestSeconds: ex.defaultRestSeconds,
+                    sets: ex.sets.enumerated().map { setIdx, set in
+                        WatchSetSnapshot(
+                            id: UUID(),
+                            order: setIdx,
+                            type: set.type,
+                            weightKg: set.weightKg,
+                            reps: set.reps,
+                            isCompleted: false
+                        )
+                    }
+                )
+            }
+            activeSession = WatchSessionSnapshot(
+                sessionId: UUID(),
+                title: template.name,
+                startedAt: Date(),
+                exercises: localExercises,
+                restEndDate: nil,
+                updatedAt: Date()
+            )
+        }
+        if isPhoneReachable {
+            sendCommand(.startTemplate(templateId: template.id))
+        }
         requestHealthAuthorizationAndStart()
     }
 
@@ -162,7 +208,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
     }
 
     func finishWorkout() {
-        if let snapshot = activeSession {
+        if var snapshot = activeSession {
+            snapshot.updatedAt = Date()
+            if WCSession.isSupported(), WCSession.default.activationState == .activated {
+                if let payload = try? WatchSyncCodec.encodeCommand(.syncCompletedSession(snapshot)) {
+                    WCSession.default.transferUserInfo(payload)
+                }
+            }
             sendCommand(.finishSession(sessionId: snapshot.sessionId))
         }
         stopRestCountdown()
@@ -205,14 +257,18 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
 
     private func applyEnvelope(_ envelope: WatchContextEnvelope) {
         DispatchQueue.main.async {
-            self.templates = envelope.templates
-            self.activeSession = envelope.activeSession
+            if !envelope.templates.isEmpty {
+                self.templates = envelope.templates
+                self.saveCachedTemplates(envelope.templates)
+            }
             if let session = envelope.activeSession {
+                self.activeSession = session
                 self.requestHealthAuthorizationAndStart()
                 if let endDate = session.restEndDate, endDate > Date() {
                     self.startRestCountdown(until: endDate)
                 }
-            } else {
+            } else if self.isPhoneReachable {
+                self.activeSession = nil
                 self.stopRestCountdown()
                 self.stopHKWorkout()
             }

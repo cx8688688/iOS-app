@@ -16,9 +16,13 @@ targets:
     sources:
       - path: TrainLog
       - path: Shared
+    dependencies:
+      - target: TrainLogWatch
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.trainlog.app
+        CODE_SIGN_ENTITLEMENTS: TrainLog/TrainLog.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: 训练随手记
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
@@ -44,6 +48,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.trainlog.app.watchkitapp
+        CODE_SIGN_ENTITLEMENTS: TrainLogWatch/TrainLogWatch.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: 训练随手记
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.trainlog.app
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES

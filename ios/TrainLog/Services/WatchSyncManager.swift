@@ -28,12 +28,31 @@ final class WatchSyncManager: NSObject, ObservableObject, WCSessionDelegate {
             let allSets = template.exercises.flatMap(\.sets)
             let warmup = allSets.filter { $0.type == .warmup }.count
             let working = allSets.count - warmup
+            let exerciseSnapshots: [WatchExerciseSnapshot] = template.sortedExercises.map { ex in
+                WatchExerciseSnapshot(
+                    id: ex.id,
+                    order: ex.order,
+                    name: ex.name,
+                    defaultRestSeconds: ex.defaultRestSeconds,
+                    sets: ex.sortedSets.map { set in
+                        WatchSetSnapshot(
+                            id: set.id,
+                            order: set.order,
+                            type: WatchSetType(rawValue: set.typeRaw) ?? .working,
+                            weightKg: set.targetWeightKg,
+                            reps: set.targetReps,
+                            isCompleted: false
+                        )
+                    }
+                )
+            }
             return WatchTemplateSummary(
                 id: template.id,
                 name: template.name,
                 exerciseCount: template.exercises.count,
                 workingSetCount: working,
-                warmupSetCount: warmup
+                warmupSetCount: warmup,
+                exercises: exerciseSnapshots
             )
         }
         sendEnvelope(activeSession: nil)
@@ -125,9 +144,46 @@ final class WatchSyncManager: NSObject, ObservableObject, WCSessionDelegate {
             session.status = .completed
             return true
 
-        case .startTemplate:
+        case .startTemplate, .syncCompletedSession:
             return false
         }
+    }
+
+    static func materializeCompletedSession(from snapshot: WatchSessionSnapshot, now: Date = Date()) -> WorkoutSession {
+        let session = WorkoutSession(
+            id: snapshot.sessionId,
+            templateId: nil,
+            title: snapshot.title,
+            startedAt: snapshot.startedAt,
+            endedAt: snapshot.updatedAt > snapshot.startedAt ? snapshot.updatedAt : now,
+            status: .completed,
+            notes: "由 Apple Watch 离线记录并同步"
+        )
+        session.exercises = snapshot.exercises.enumerated().map { exIdx, exSnap in
+            let entry = ExerciseEntry(
+                id: exSnap.id,
+                order: exIdx,
+                name: exSnap.name,
+                defaultRestSeconds: exSnap.defaultRestSeconds
+            )
+            entry.session = session
+            entry.sets = exSnap.sets.enumerated().map { setIdx, setSnap in
+                let set = SetEntry(
+                    id: setSnap.id,
+                    order: setIdx,
+                    type: SetType(rawValue: setSnap.type.rawValue) ?? .working,
+                    weightKg: setSnap.weightKg,
+                    reps: setSnap.reps,
+                    restSeconds: exSnap.defaultRestSeconds,
+                    isCompleted: setSnap.isCompleted,
+                    completedAt: setSnap.isCompleted ? snapshot.updatedAt : nil
+                )
+                set.exercise = entry
+                return set
+            }
+            return entry
+        }
+        return session
     }
 
     // MARK: - WCSessionDelegate
@@ -161,6 +217,14 @@ final class WatchSyncManager: NSObject, ObservableObject, WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         if let command = WatchSyncCodec.decodeCommand(from: applicationContext) {
+            DispatchQueue.main.async {
+                self.onCommandReceived?(command)
+            }
+        }
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let command = WatchSyncCodec.decodeCommand(from: userInfo) {
             DispatchQueue.main.async {
                 self.onCommandReceived?(command)
             }

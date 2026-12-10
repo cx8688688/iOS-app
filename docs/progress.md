@@ -14,7 +14,8 @@
   - 肌肉恢复度引擎与周统计：[MuscleRecoveryEngine.swift](../ios/TrainLog/Services/MuscleRecoveryEngine.swift)
   - AI 个性化周计划 + 减肥专属问答方案向导（训练+饮食+每日热量）：[WeeklyPlanModels.swift](../ios/TrainLog/Models/WeeklyPlanModels.swift)、[AIWeeklyPlanSheet.swift](../ios/TrainLog/Views/AIWeeklyPlanSheet.swift)
   - 图片/手写计划视觉识别转模板：[AIImagePlanImportSheet.swift](../ios/TrainLog/Views/AIImagePlanImportSheet.swift)
-  - 目标模式扩展为 **减脂 / 减肥 / 维持 / 增肌** 四档，并补齐 M4 单元测试：[M4CoreTests.swift](../ios/TrainLogTests/M4CoreTests.swift)、[M2CoreTests.swift](../ios/TrainLogTests/M2CoreTests.swift)
+  - **Apple Watch 离线完整体验补强**：完整模板缓存（无手机离线开练）+ `transferUserInfo` 离线完练回传 iPhone 历史 + 手表端动作列表自由切换 + `TrainLogWatch` 嵌入主 App 与双端 `HealthKit` Entitlements：[WatchWorkoutManager.swift](../ios/TrainLogWatch/WatchWorkoutManager.swift)、[WatchContentView.swift](../ios/TrainLogWatch/WatchContentView.swift)、[project.yml](../ios/project.yml)
+  - 目标模式扩展为 **减脂 / 减肥 / 维持 / 增肌** 四档，并补齐 M3/M4 全量单元测试。
 
 ## 下一步计划
 

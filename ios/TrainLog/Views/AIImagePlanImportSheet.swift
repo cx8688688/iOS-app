@@ -69,6 +69,10 @@ struct AIImagePlanImportSheet: View {
                         }
                         .glassCard()
 
+                        if isLoading {
+                            AIThinkingCard(scene: .workoutPlan)
+                        }
+
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.caption)

@@ -88,6 +88,10 @@ struct AITemplateGeneratorSheet: View {
                         }
                         .glassCard()
 
+                        if isLoading {
+                            AIThinkingCard(scene: .workoutPlan)
+                        }
+
                         if let errorMessage {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: "exclamationmark.triangle.fill")

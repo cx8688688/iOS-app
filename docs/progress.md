@@ -15,6 +15,7 @@
   - AI 个性化周计划 + 减肥专属问答方案向导（训练+饮食+每日热量）：[WeeklyPlanModels.swift](../ios/TrainLog/Models/WeeklyPlanModels.swift)、[AIWeeklyPlanSheet.swift](../ios/TrainLog/Views/AIWeeklyPlanSheet.swift)
   - 图片/手写计划视觉识别转模板：[AIImagePlanImportSheet.swift](../ios/TrainLog/Views/AIImagePlanImportSheet.swift)
   - **Apple Watch 离线完整体验补强**：完整模板缓存（无手机离线开练）+ `transferUserInfo` 离线完练回传 iPhone 历史 + 手表端动作列表自由切换 + `TrainLogWatch` 嵌入主 App 与双端 `HealthKit` Entitlements：[WatchWorkoutManager.swift](../ios/TrainLogWatch/WatchWorkoutManager.swift)、[WatchContentView.swift](../ios/TrainLogWatch/WatchContentView.swift)、[project.yml](../ios/project.yml)
+  - **循证科学依据卡片 + AI 知识库动态等待动效**：新增 [ScienceEvidenceModels.swift](../ios/TrainLog/Models/ScienceEvidenceModels.swift)（热量计算、科学减肥、分化频次、热身与恢复 4 大主题与权威文献依据）与 [AIThinkingAndEvidenceViews.swift](../ios/TrainLog/Views/Components/AIThinkingAndEvidenceViews.swift)（多色旋转光环 + 运动营养/CFCT/RAMP/TDEE 知识库专业术语动态轮播）。
   - 目标模式扩展为 **减脂 / 减肥 / 维持 / 增肌** 四档，并补齐 M3/M4 全量单元测试。
 
 ## 下一步计划

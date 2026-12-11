@@ -22,6 +22,10 @@ struct AIWorkoutLogSheet: View {
                     VStack(spacing: 16) {
                         inputCard
 
+                        if isLoading {
+                            AIThinkingCard(scene: .workoutLog)
+                        }
+
                         if let errorMessage {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: "exclamationmark.triangle.fill")

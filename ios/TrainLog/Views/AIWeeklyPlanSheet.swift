@@ -72,6 +72,10 @@ struct AIWeeklyPlanSheet: View {
                         }
                         .glassCard()
 
+                        if isLoading {
+                            AIThinkingCard(scene: .workoutPlan)
+                        }
+
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.caption)
@@ -212,6 +216,7 @@ struct WeightLossPlanSheet: View {
     @State private var errorMessage: String?
     @State private var generatedPlanDraft: WeeklyPlanDraft?
     @State private var dietAdviceText: String?
+    @State private var showWeightLossEvidence = false
 
     private let experienceOptions = ["新手零基础", "有一定基础", "经常锻炼"]
 
@@ -251,6 +256,15 @@ struct WeightLossPlanSheet: View {
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(AppTheme.textSecondary)
                                 .multilineTextAlignment(.center)
+
+                            Button {
+                                showWeightLossEvidence = true
+                            } label: {
+                                Label("查看科学减肥与热量缺口依据", systemImage: "book.closed")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(AppTheme.workingBlue)
+                            }
+                            .buttonStyle(.plain)
                         }
                         .frame(maxWidth: .infinity)
                         .glassCard()
@@ -327,6 +341,10 @@ struct WeightLossPlanSheet: View {
                         }
                         .glassCard()
 
+                        if isLoading {
+                            AIThinkingCard(scene: .workoutPlan)
+                        }
+
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.caption)
@@ -391,6 +409,9 @@ struct WeightLossPlanSheet: View {
                     Button("关闭") { dismiss() }
                         .foregroundStyle(AppTheme.textSecondary)
                 }
+            }
+            .sheet(isPresented: $showWeightLossEvidence) {
+                ScienceEvidenceSheet(initialTopic: ScienceEvidenceLibrary.topics(for: .weightLoss).first)
             }
         }
     }

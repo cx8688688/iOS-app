@@ -94,4 +94,15 @@ final class M4CoreTests: XCTestCase {
         XCTAssertTrue(tuesdayItem?.isRestDay ?? false)
         XCTAssertNil(tuesdayItem?.templateId)
     }
+
+    func testScienceEvidenceLibraryCoversAllCategoriesWithCitations() {
+        for category in EvidenceCategory.allCases {
+            let topics = ScienceEvidenceLibrary.topics(for: category)
+            XCTAssertFalse(topics.isEmpty, "Missing evidence topic for \(category.rawValue)")
+            for topic in topics {
+                XCTAssertFalse(topic.references.isEmpty)
+                XCTAssertFalse(topic.practicalRule.isEmpty)
+            }
+        }
+    }
 }

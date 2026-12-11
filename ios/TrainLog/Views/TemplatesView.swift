@@ -26,6 +26,7 @@ struct TemplatesView: View {
     @State private var showImageImport = false
     @State private var showTemplateLibrary = false
     @State private var showWeightLossSheet = false
+    @State private var selectedEvidenceTopic: ScienceEvidenceTopic?
 
     private var currentPlan: WeeklyPlan? {
         weeklyPlans.first
@@ -53,6 +54,8 @@ struct TemplatesView: View {
                                 }
                             }
                         }
+
+                        scienceEvidenceSection
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -112,6 +115,9 @@ struct TemplatesView: View {
             }
             .sheet(isPresented: $showWeightLossSheet) {
                 WeightLossPlanSheet()
+            }
+            .sheet(item: $selectedEvidenceTopic) { topic in
+                ScienceEvidenceSheet(initialTopic: topic)
             }
             .alert("确认删除模板？", isPresented: Binding(
                 get: { templateToDelete != nil },
@@ -295,6 +301,56 @@ struct TemplatesView: View {
             }
         }
         .glassCard(padding: 14)
+    }
+
+    private var scienceEvidenceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("科学依据 · 练吃百科")
+                .font(.headline)
+                .foregroundStyle(AppTheme.textPrimary)
+
+            VStack(spacing: 0) {
+                ForEach(Array(ScienceEvidenceLibrary.all.enumerated()), id: \.element.id) { idx, topic in
+                    Button {
+                        selectedEvidenceTopic = topic
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text(topic.category.rawValue)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(AppTheme.textPrimary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(AppTheme.sunshineYellow.opacity(0.42))
+                                .clipShape(Capsule())
+
+                            Text(topic.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.textPrimary)
+                                .lineLimit(1)
+
+                            Spacer()
+
+                            Text("\(topic.references.count) 篇依据")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.textSecondary)
+
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.textTertiary)
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 12)
+                    }
+                    .buttonStyle(.plain)
+
+                    if idx < ScienceEvidenceLibrary.all.count - 1 {
+                        Divider().padding(.leading, 12)
+                    }
+                }
+            }
+            .glassCard(padding: 4)
+        }
+        .padding(.top, 4)
     }
 
     private var emptyTemplatesCard: some View {

@@ -19,6 +19,7 @@ struct DietView: View {
     @State private var showAISettings = false
     @State private var showAIMealSheet = false
     @State private var showManualMealSheet = false
+    @State private var showEvidenceSheet = false
     @State private var mealToDelete: MealEntry?
 
     private var dayMeals: [MealEntry] {
@@ -115,6 +116,9 @@ struct DietView: View {
             }
             .sheet(isPresented: $showManualMealSheet) {
                 ManualMealSheet(targetDate: selectedDate)
+            }
+            .sheet(isPresented: $showEvidenceSheet) {
+                ScienceEvidenceSheet(initialTopic: ScienceEvidenceLibrary.all.first)
             }
             .alert("确认删除这餐记录？", isPresented: Binding(
                 get: { mealToDelete != nil },
@@ -214,6 +218,24 @@ struct DietView: View {
                 }
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(AppTheme.textTertiary)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showEvidenceSheet = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "book.closed.fill")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.workingBlue)
+                    Text("热量与减肥测算依据：Mifflin-St Jeor & ACSM 指南")
+                    Spacer()
+                    Text("2 篇依据")
+                    Image(systemName: "chevron.right")
+                }
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(AppTheme.textSecondary)
+                .padding(.top, 4)
             }
             .buttonStyle(.plain)
         }
@@ -420,6 +442,10 @@ private struct AIMealEstimatorSheet: View {
                             .buttonStyle(.plain)
                         }
                         .glassCard()
+
+                        if isLoading {
+                            AIThinkingCard(scene: .mealCalorie)
+                        }
 
                         if let errorMessage {
                             HStack(alignment: .top, spacing: 8) {

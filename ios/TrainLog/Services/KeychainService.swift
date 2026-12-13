@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum KeychainService {
-    private static let service = "com.trainlog.app.apikeys"
+    private static let service = "com.chenghao.trainlog.apikeys"
 
     static func save(_ value: String, for account: String) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)

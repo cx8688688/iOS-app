@@ -18,7 +18,11 @@
   - **循证科学依据卡片 + AI 知识库动态等待动效**：新增 [ScienceEvidenceModels.swift](../ios/TrainLog/Models/ScienceEvidenceModels.swift)（热量计算、科学减肥、分化频次、热身与恢复 4 大主题与权威文献依据）与 [AIThinkingAndEvidenceViews.swift](../ios/TrainLog/Views/Components/AIThinkingAndEvidenceViews.swift)（多色旋转光环 + 运动营养/CFCT/RAMP/TDEE 知识库专业术语动态轮播）。
   - 目标模式扩展为 **减脂 / 减肥 / 维持 / 增肌** 四档，并补齐 M3/M4 全量单元测试。
 
+- [x] **TestFlight / Xcode Cloud 上线前置配置**：
+  - 生成并配置 iOS/watchOS 双端 `1024×1024` 无透明通道暖黄哑铃图标（`Assets.xcassets/AppIcon.appiconset`）；
+  - 升级为专属唯一 Bundle ID（`com.chenghao.trainlog` / `com.chenghao.trainlog.watchkitapp`）并配置 `ITSAppUsesNonExemptEncryption: false` 免出口合规弹窗；
+  - 新增 Xcode Cloud 自动脚本 [ci_post_clone.sh](../ios/ci_scripts/ci_post_clone.sh) 与配置指南 [testflight-setup.md](testflight-setup.md)。
+
 ## 下一步计划
 
-- [ ] **确认 M4 双端 CI 绿勾**：查看 GitHub Actions 验证 M1–M4 全量单测与 iOS + watchOS 双端编译通过。
-- [ ] **可视化终验**：方便时租 1 小时云 Mac，在 iPhone + Apple Watch 模拟器完整验收全新的浅白暖黄 Bento 界面、AI 周计划、减肥方案向导与手表同步。
+- [ ] **完成开发者账号付款激活**：在 App Store Connect 建好 `com.chenghao.trainlog` 记录并绑定 Xcode Cloud → TestFlight，无线装到真机 iPhone + Apple Watch 实测打磨。

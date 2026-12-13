@@ -33,7 +33,7 @@ struct WatchContentView: View {
                 HStack {
                     Image(systemName: "flame.fill")
                         .foregroundStyle(.yellow)
-                    Text("训练随手记")
+                    Text("Vigor")
                         .font(.headline)
                 }
 

@@ -21,7 +21,7 @@
 ### 第 2 步：在 App Store Connect 新建 App 记录
 打开 https://appstoreconnect.apple.com → **我的 App** → 点 **`+` 新建 App**：
 - 平台：勾选 **iOS**
-- 名称：例如 `训练随手记`（若重名可加后缀，如 `训练随手记 Pro`）
+- 名称：优先填 **`Vigor`**（如果 App Store 提示全球重名，可依次试 `Kinet`、`Forme`，或填 `Vigor Fitness`——手机与手表桌面图标下方仍会干净显示 **`Vigor`**）
 - 主要语言：简体中文
 - 套装 ID（Bundle ID）：选择刚建的 `com.chenghao.trainlog`
 - SKU：填 `trainlog-ios-01`

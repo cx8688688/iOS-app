@@ -1,0 +1,114 @@
+import XCTest
+
+final class LightDayUITests: XCTestCase {
+    @MainActor private func launch() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-LightDayUITests", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        XCTAssertTrue(app.buttons["plan.start"].waitForExistence(timeout: 8))
+        return app
+    }
+
+    @MainActor private func tap(_ item: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        if !item.isHittable { app.swipeUp() }
+        item.tap()
+    }
+
+    @MainActor func testNewUserCanSkipPlanAndNavigate() {
+        let app = launch()
+        tap(app.buttons["plan.start"], in: app)
+        XCTAssertTrue(app.navigationBars["制定减重计划"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches["plan.eligible"].value as? String, "0")
+        tap(app.navigationBars.buttons["取消"], in: app)
+        tap(app.buttons["tab.趋势"], in: app)
+        XCTAssertTrue(app.staticTexts["这段时间还没有体重记录"].waitForExistence(timeout: 5))
+        tap(app.buttons["tab.计划"], in: app)
+        XCTAssertTrue(app.buttons["plan.create"].waitForExistence(timeout: 5))
+        tap(app.buttons["tab.今天"], in: app)
+        XCTAssertTrue(app.buttons["plan.start"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testSaveEditAndConfirmMealDeletion() {
+        let app = launch()
+        tap(app.buttons["tab.饮食"], in: app)
+        tap(app.buttons["meal.add.breakfast"], in: app)
+        let save = app.buttons["meal.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        let name = app.textFields["food.name"]
+        tap(name, in: app)
+        name.typeText("Oats")
+        let kcal = app.textFields["food.kcal"]
+        tap(kcal, in: app)
+        kcal.typeText("180")
+        tap(save, in: app)
+        let breakfast = app.buttons["meal.breakfast"]
+        tap(breakfast, in: app)
+        XCTAssertTrue(kcal.waitForExistence(timeout: 5))
+        XCTAssertEqual(kcal.value as? String, "180")
+        tap(kcal, in: app)
+        kcal.typeText(XCUIKeyboardKey.delete.rawValue + "5")
+        tap(save, in: app)
+        tap(breakfast, in: app)
+        XCTAssertTrue(kcal.waitForExistence(timeout: 5))
+        XCTAssertEqual(kcal.value as? String, "185")
+        tap(app.buttons["meal.delete"], in: app)
+        tap(app.alerts.buttons["取消"], in: app)
+        tap(app.buttons["meal.delete"], in: app)
+        tap(app.alerts.buttons["删除"], in: app)
+        XCTAssertTrue(app.staticTexts["0 千卡"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testFoodPickerReturnsToUnsavedMeal() {
+        let app = launch()
+        tap(app.buttons["tab.饮食"], in: app)
+        tap(app.buttons["meal.add.breakfast"], in: app)
+        tap(app.buttons["library.open"], in: app)
+        tap(app.buttons["ingredient.米饭（熟）"], in: app)
+        tap(app.buttons["library.add"], in: app)
+        let energy = app.textFields["food.kcal"]
+        XCTAssertTrue(energy.waitForExistence(timeout: 5))
+        XCTAssertEqual(energy.value as? String, "116")
+        tap(app.buttons["meal.save"], in: app)
+        XCTAssertTrue(app.staticTexts["116 千卡"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testMenuStaysSeparateUntilLogged() {
+        let app = launch()
+        tap(app.buttons["tab.饮食"], in: app)
+        tap(app.buttons["menu.open"], in: app)
+        tap(app.buttons["menu.edit.breakfast"], in: app)
+        tap(app.buttons["library.open"], in: app)
+        tap(app.buttons["ingredient.米饭（熟）"], in: app)
+        tap(app.buttons["library.add"], in: app)
+        tap(app.buttons["meal.save"], in: app)
+        tap(app.navigationBars["每周餐单"].buttons["关闭"], in: app)
+        XCTAssertTrue(app.staticTexts["0 千卡"].waitForExistence(timeout: 5))
+        tap(app.buttons["menu.use.breakfast"], in: app)
+        XCTAssertTrue(app.navigationBars["核对今天这餐"].waitForExistence(timeout: 5))
+        tap(app.buttons["meal.save"], in: app)
+        XCTAssertTrue(app.staticTexts["116 千卡"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["menu.use.breakfast"].exists)
+    }
+
+    @MainActor func testWeightAndWaterFromEmptyDiary() {
+        let app = launch()
+        tap(app.buttons["weight.open"], in: app)
+        let input = app.textFields["weight.input"]
+        tap(input, in: app)
+        input.typeText("70")
+        tap(app.buttons["weight.save"], in: app)
+        tap(app.buttons["weight.open"], in: app)
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        XCTAssertEqual(input.value as? String, "70.0")
+        tap(app.navigationBars.buttons["取消"], in: app)
+        tap(app.buttons["water.open"], in: app)
+        tap(app.buttons["water.save"], in: app)
+        tap(app.buttons["water.open"], in: app)
+        tap(app.buttons["water.delete"], in: app)
+        tap(app.alerts.buttons["删除"], in: app)
+        XCTAssertTrue(app.staticTexts["0 ml"].firstMatch.waitForExistence(timeout: 5))
+    }
+}

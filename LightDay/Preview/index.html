@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6f0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: file:; style-src 'self' 'unsafe-inline' file:; script-src 'self' 'unsafe-inline' file:; form-action 'none'; connect-src 'none'; base-uri 'none'">
+  <title>轻日 · iPhone 交互预览</title>
+  <link rel="icon" href="../App/Assets.xcassets/AppIcon.appiconset/LightDay.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="device" aria-label="轻日 iPhone 交互预览">
+    <section class="screen" id="screen">
+      <div id="status" aria-hidden="true">
+        <strong>9:41</strong><div class="island"></div>
+        <svg viewBox="0 0 81 14"><path d="M1 10h3v3H1zm5-3h3v6H6zm5-3h3v9h-3zm5-3h3v12h-3zM25 4Q34-4 43 4l-2.3 2.4Q34 0 27.3 6.4zm3.6 3.6Q34 2.5 39.4 7.6l-2.2 2.2Q34 6.8 30.8 9.8zm3.5 3.3Q34 9.1 35.9 11L34 13z"/><rect x="49" y="1" width="27" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".55"/><rect x="51" y="3" width="23" height="8" rx="2"/><path opacity=".6" d="M78 5q4 2 0 4z"/></svg>
+      </div>
+      <div id="scroll"><div id="page"></div></div>
+      <div class="fade"></div>
+      <nav id="dock" aria-label="主导航"></nav>
+      <div id="shade" hidden><div id="sheet" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="sheetTitle"></div></div>
+      <div id="toast" role="status" aria-live="polite"></div>
+      <div class="handle"></div>
+    </section>
+    <footer>轻日 &nbsp;·&nbsp; iPhone 交互预览 &nbsp; / &nbsp; 示例数据，刷新重置</footer>
+  </main>
+  <script src="demo.js"></script>
+</body>
+</html>

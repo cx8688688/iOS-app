@@ -1,0 +1,652 @@
+"use strict"
+const $ = id => document.getElementById(id)
+const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))
+const paths = {
+    calendar:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7.5 3v4m9-4v4M3 10h18M8 15h2m4 0h2"/>',
+    today:'<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 1v2.8m0 16.4V23M1 12h2.8m16.4 0H23M4.2 4.2l2 2m11.6 11.6 2 2m0-15.6-2 2M6.2 17.8l-2 2"/>',
+    diary:'<path d="M5 2v6a3 3 0 0 0 6 0V2M8 2v20M19 2v20m0-20c-3 1-4.3 6.5-4.3 11H19"/>',
+    trend:'<path d="M2 3v17c0 1 1 1 2 1h18M5 15l5-5 4 3 7-8m-5 0h5v5"/>',
+    flag:'<path d="M5 22V3c5-4 10 4 16 0v11c-6 4-11-4-16 0" fill="currentColor"/>',
+    plus:'<path d="M4 12h16M12 4v16"/>',
+    minus:'<path d="M4 12h16"/>',
+    down:'<path d="m5 9 7 7 7-7" stroke-width="3.2"/>',
+    right:'<path d="m9 5 7 7-7 7" stroke-width="2.6"/>',
+    info:'<circle cx="12" cy="12" r="9.7"/><path d="M11 11h1v6m-1 0h2M12 7h.1"/>',
+    camera:'<path d="M2 8V5a3 3 0 0 1 3-3h3m8 0h3a3 3 0 0 1 3 3v3m0 8v3a3 3 0 0 1-3 3h-3M8 22H5a3 3 0 0 1-3-3v-3M5.5 10a1 1 0 0 1 1-1H8l1.5-2h5L16 9h1.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><circle cx="12" cy="12.6" r="2.2"/>',
+    settings:'<path d="M3 5h5m4 0h9M3 12h10m4 0h4M3 19h3m4 0h11"/><circle cx="10" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="19" r="2"/>',
+    scale:'<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M7 1.5h10A5.5 5.5 0 0 1 22.5 7v10a5.5 5.5 0 0 1-5.5 5.5H7A5.5 5.5 0 0 1 1.5 17V7A5.5 5.5 0 0 1 7 1.5M5.5 7Q12 3 18.5 7L16 12Q12 10.4 8 12Z"/><path d="m12 11 2-3.2" stroke-width="1.5"/>',
+    water:'<path d="M12 2C9 7 4.5 11 4.5 15a7.5 7.5 0 1 0 15 0C19.5 11 15 7 12 2" fill="currentColor"/><path d="M8 15q0 2 2 3" stroke="white"/>',
+    dawn:'<path d="M6 15a6 6 0 0 1 12 0" fill="currentColor"/><path d="M2 16h20M5 20h14M12 3v2M4 7l1.5 1.5m13 0L20 7M2 12h1m18 0h1"/>',
+    night:'<path d="M20.5 15A9 9 0 0 1 9 3.5 9.3 9.3 0 1 0 20.5 15" fill="currentColor"/><path d="M17 2v6m-3-3h6m0 4v3m-1.5-1.5h3"/>',
+    cup:'<path d="M3 9h15v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" fill="currentColor"/><path d="M18 10h2c4 0 3 6-2 6M7 3l1 2m4-2 1 2M2 22h17"/>',
+    check:'<path d="m5 12 5 5 9-10" stroke-width="2.8"/>',
+    close:'<path d="m6 6 12 12M6 18 18 6" stroke-width="2.3"/>',
+    search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>'
+}
+const icon = (id,size=20) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${paths[id]}</svg>`
+const button = (action,body,css="",label="") => `<button type="button" data-do="${action}" class="${css}" ${label ? `aria-label="${esc(label)}"`:""}>${body}</button>`
+const title = (name,end="") => `<div class="between section"><h2>${name}</h2>${end}</div>`
+const row = (name,value) => `<div class="line"><span>${name}</span><b>${value}</b></div>`
+const meter = ratio => `<div class="meter"><i style="width:${Math.max(0,Math.min(100,ratio*100))}%"></i></div>`
+const card = content => `<div class="card">${content}</div>`
+const pages = ["今天","饮食","趋势","计划"]
+const types = ["早餐","午餐","晚餐","加餐"]
+const weekdays = [..."日一二三四五六"]
+const habits = ["正餐加一份蔬菜","用白水替换一杯甜饮","出门散步","按计划上床休息"]
+const zero = num => String(num).padStart(2,"0")
+const round1 = x => Math.round(x*10)/10
+const val = (list,fn) => list.reduce((total,x)=>total+fn(x),0)
+const today = new Date()
+today.setHours(12,0,0,0)
+function dayAt(index) {
+    const date = new Date(today)
+    date.setDate(date.getDate()+index)
+    return date
+}
+function dayKey(i) {
+    const d=dayAt(i)
+    return `${d.getFullYear()}-${zero(d.getMonth()+1)}-${zero(d.getDate())}`
+}
+const dayLabel = i => `${dayAt(i).getMonth()+1}月${dayAt(i).getDate()}日`
+const dateIndex = iso => Math.round((new Date(iso+"T12:00:00")-today)/86400000)
+const sequence = (to,count) => Array.from({length:count},(_,i)=>to+i+1-count)
+const bowlPath = "../App/Assets.xcassets/Bowl.imageset/Bowl.png"
+const getDefault = () => ({start:-35,kg:71.8,goal:65,weeks:16,sex:"女",age:30,height:165,level:2,habits:[0,2,3],walk:[0,2,4,6]})
+let day=0, tab=0, range=30, metric=0, selected=null, allRows=false
+let meals, records, water, schedule, checks, waterGoal, draft, sourceID, toastTimer
+let nextID=1, menu={}, menuDay, templateDay=null
+const weekdayNow=()=> (dayAt(0).getDay()+6)%7
+const menuKey=(d,t)=>d+"-"+t
+const mealItem = (name,portion,kcal,p=null,c=null,f=null) => ({name,portion,kcal,p,c,f})
+function sample() {
+    meals=[]; records={}; water={}; checks={}; menu={}; schedule=[getDefault()]; waterGoal=2000
+    const weights=[71.8,71.6,71.5,71.8,71.6,71.2,71.4,71.1,70.8,71.1,70.9,70.6,70.2,70.3,70.1,70.3,70,69.9,70.1,69.8,69.7,69.8,69.6,69.3,69.5,69.4,69.1,69.3,69.1,69.2,69,69.1,68.7,68.9,68.45,68.4]
+    weights.forEach((kg,i)=>{records[i-35]=round1(kg)})
+    sequence(-1,35).forEach((d,i)=>{
+        if(i%11===3)return
+        const lists=[
+            ["全麦吐司、牛奶","约一份",351+(i*37)%150,19,49,12],
+            ["时蔬鸡肉饭","约一份",552+(i*33)%161,36,78,16],
+            ["番茄豆腐、米饭","约一份",488+(i*53)%114,29,64,17],
+            ["酸奶和坚果","约一份",142+(i*17)%77,6,18,7]
+        ]
+        lists.forEach((item,t)=>meals.push({day:d,t,id:nextID++,foods:[mealItem(...item)],note:"",time:["08:20","12:10","18:30","15:30"][t]}))
+        water[d]=[250,250,350,500,250]
+    })
+    meals.push({day:0,t:0,id:nextID++,foods:[mealItem("全麦吐司","2 片",188,7,32,3.5),mealItem("鸡蛋","1 个",70,6.5,1.2,4.3),mealItem("牛奶","200 ml",128,6.5,10,7.1)],time:"08:15",note:""})
+    meals.push({day:0,t:1,id:nextID++,foods:[mealItem("香煎三文鱼杂粮饭","1 碗",668,42.5,83.8,18.3)],time:"12:25",note:""})
+    water[0]=[250,250,250,250,250]
+    checks[0]=[0]
+}
+function entries(d) { return meals.filter(m=>m.day===d).sort((a,b)=>a.time.localeCompare(b.time)) }
+const foodsAt = d => entries(d).flatMap(m=>m.foods)
+const energy = foods => Math.round(val(foods,x=>x.kcal))
+const latest = d => Object.keys(records).map(Number).filter(i=>i<=d).sort((a,b)=>b-a)[0]
+const hasEntry = d => records[d]!=null||entries(d).length||water[d]?.length||checks[d]?.length
+const planAt = d => schedule.filter(p=>p.start<=d).sort((a,b)=>b.start-a.start)[0]
+const reached = (p,d) => p?.kg && Object.keys(records).some(k=>+k>=p.start&&+k<=d&&records[k]<=p.goal)
+function budget(p,d,preview=false) {
+    if(!p?.kg)return null
+    if(d>=p.start+p.weeks*7 || (!preview&&reached(p,d)))return null
+    const rest=Math.round(10*p.kg+6.25*p.height-5*p.age+(p.sex==="女"?-161:5))
+    const base=Math.round(rest*[1.2,1.375,1.55,1.725][p.level])
+    const gap=Math.min(500,Math.max(1,Math.round((p.kg-p.goal)*7700/(p.weeks*7))),Math.floor(base*.15),base-Math.max(1500,rest))
+    return gap>0?{rest,base,gap,total:base-gap}:null
+}
+const scheduled = d => {
+    const p=planAt(d)
+    if(!p?.kg||d>=p.start+p.weeks*7)return []
+    return p.habits.filter(i=>i!==2||p.walk.includes((dayAt(d).getDay()+6)%7))
+}
+function header() {
+    const current=dayAt(day)
+    const label=tab===0&&day!==0 ? dayLabel(day):pages[tab]
+    const text=tab<2?button("calendar",`<div class="title"><h1>${label}</h1>${icon("down",17)}</div><p class="sub">${dayKey(day).replaceAll("-",".")} &nbsp;·&nbsp; 星期${weekdays[current.getDay()]}</p>`,"","选择日期"):`<h1>${label}</h1>`
+    const lens=day?button("today","今天","pill glass"):button("ai",icon("camera",21),"glass icon-btn","拍照记餐")
+    return `<header class="between header">${text}<div class="flex">${tab<2?lens:""}${button("settings",icon("settings",21),"glass icon-btn","设置")}</div></header>`
+}
+function week() {
+    return `<div class="week">${sequence(-7*Math.floor(-day/7),7).map(i=>{
+        const d=dayAt(i)
+        return button(`date:${i}`,`${weekdays[d.getDay()]}<span class="date-num">${d.getDate()}</span><i class="${hasEntry(i)?"done":""}"></i>`,"date "+(day===i?"active":""),dayLabel(i))
+    }).join("")}</div>`
+}
+function macros(foods) {
+    return `<div class="macros">${["p","c","f"].map((key,i)=>{
+        const known=foods.filter(x=>x[key]!=null)
+        const grams=known.length?(known.length===foods.length?"":"≥")+round1(val(known,x=>x[key]))+" g":"—"
+        return `<div class="macro"><div class="dot-label"><i class="dot" style="background:${["#ff7959","#0ab278","#3097fd"][i]}"></i>${["蛋白质","碳水","脂肪"][i]}</div><b>${grams}</b></div>`
+    }).join("")}</div>`
+}
+function hero() {
+    const foods=foodsAt(day), eaten=energy(foods), plan=planAt(day), ref=budget(plan,day)
+    const n=ref?ref.total-eaten:eaten
+    const label=ref?(n>=0?"剩余热量":"超出参考"):"已记录热量"
+    const action=day?"tab:3":plan?.kg?"tab:3":"plan"
+    const sub=ref?`<p class="budget">已摄入 ${eaten} / ${ref.total}</p>${meter(eaten/ref.total)}`:button(action,plan?.kg?"去复盘":"设置计划","pill dark")
+    return `<div class="hero"><img class="bowl" alt="" src="${bowlPath}"><div class="hero-copy">
+    ${button("energy",label+icon("info",15),"hero-title")}
+    <div class="hero-count"><strong ${Math.abs(n)>=1000?'style="font-size:clamp(33px,11vw,48px)"':""}>${Math.abs(n)}</strong><span>千卡</span></div>${sub}</div>${macros(foods)}</div>`
+}
+
+function spark(d) {
+    const points=sequence(d,7).filter(n=>records[n]!=null)
+    if(points.length<2)return `<small>${latest(d)==null?"记下第一次称重":"再记一天看变化"}</small>`
+    const values=points.map(n=>records[n])
+    const low=Math.min(...values)-.12, high=Math.max(...values)+.1
+    const coords=points.map(i=>[3+(i-d+6)*23.6,34-(records[i]-low)/(high-low)*33])
+    let path=`M${coords[0].join(" ")}`
+    coords.slice(1).forEach(([x,y],i)=>{
+        const [px,py]=coords[i], offset=(x-px)*.43
+        path+=` C${px+offset},${py} ${x-offset},${y} ${x},${y}`
+    })
+    const [x,y]=coords.at(-1)
+    return `<svg viewBox="0 0 148 36" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="spark" x2="0" y2="1"><stop stop-color="#0cbb84" stop-opacity=".29"/><stop offset="1" stop-color="#0cbb84" stop-opacity="0"/></linearGradient></defs><path d="${path} L${x},36 H${coords[0][0]} Z" fill="url(#spark)"/><path d="${path}" fill="none" stroke="#12b581" stroke-width="2.8" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="3.4" fill="#0fb580"/></svg>`
+}
+function tiles() {
+    const previous=latest(day), kg=records[previous]
+    const values=sequence(day,7).map(d=>records[d]).filter(n=>n!=null)
+    const delta=values.length>=2?round1(values.at(-1)-values[0]):null
+    const detail=previous==null?"轻点记录":previous!==day?`最近 · ${dayLabel(previous)}`:delta==null?"已记录":`近 7 天 &nbsp; <span class="green">${delta>0?"+":""}${delta.toFixed(1)} kg</span>`
+    const ml=val(water[day]||[],x=>x)
+    const bars=Array.from({length:8},(_,i)=>`<span class="waterbar"><i style="height:${Math.max(0,Math.min(100,(ml/(waterGoal||2000)*8-i)*100))}%"></i></span>`).join("")
+    const tile=(mode,title,color,ico,num,unit,visual,caption)=>button(mode,`<div class="between top" style="--color:${color}"><div class="flex"><span style="color:${color}">${icon(ico,17)}</span>${title}</div><div class="round">${icon("plus",15)}</div></div><div class="value">${num}<small>${unit}</small></div><div class="tile-visual">${visual}</div><div class="meta">${caption}</div>`,"tile card","记"+title)
+    return `<div class="tiles">${tile("weight","体重","var(--green)","scale",kg?.toFixed(1)??"—","kg",spark(day),detail)}${tile("water","饮水","var(--blue)","water",ml,"ml",bars,waterGoal?`目标 ${waterGoal} ml`:"每格 250 ml")}</div>`
+}
+function mealList(compact) {
+    return `<div class="list card">${types.map((type,t)=>{
+        const group=entries(day).filter(m=>m.t===t), items=group.flatMap(m=>m.foods)
+        const name=!items.length?"还没记录":compact?items.map(x=>x.name).join("、"):`${group.length} 条记录`
+        const open=group.length===1?"edit:"+group[0].id:group.length&&compact?"tab:1":"meal:"+t
+        const circle=`<span class="circle" style="--color:${["#f79b19","#fc7957","#8271dc","#10ac79"][t]}">${icon(["dawn","today","night","cup"][t])}</span>`
+        const main=button(open,`${circle}<span class="body"><b>${type}</b><span class="sub">${esc(name)}</span></span>${items.length?`<span class="num">${energy(items)} 千卡</span>`:""}`,"row-main")
+        const add=button("meal:"+t,`<span class="round">${icon("plus",17)}</span>`,"plus","添加"+type)
+        const rows=compact?"":group.map(m=>button("edit:"+m.id,`<span class="ellipsis">${esc(m.foods.map(f=>f.name).join("、"))}<br><small>${m.time} &nbsp;${esc(m.note)}</small></span><strong style="margin-left:auto;white-space:nowrap">${energy(m.foods)} 千卡</strong>${icon("right",12)}`,"subrow")).join("")
+        const plan=menu[menuKey(weekdayNow(),t)]
+        const use=plan&&day===0&&!group.length?button("useMenu:"+t,icon("diary",16)+'<span class="ellipsis">'+esc(plan.foods.map(x=>x.name).join("、"))+'</span><b>按餐单记</b>',"use-menu"):""
+        return `<div class="row">${main}${add}</div>`+use+rows
+    }).join("")}</div>`
+}
+function habitCard(d) {
+    const list=scheduled(d)
+    if(!list.length)return ""
+    const done=(checks[d]??[]).filter(i=>list.includes(i))
+    return card(`<div class="between"><h3>${d?dayLabel(d):"今天"}的小事</h3><span class="sub">${done.length} / ${list.length}</span></div>`+
+        list.map(i=>button(`habit:${d}:${i}`,`<span class="${done.includes(i)?"checked-text":""}">${habits[i]}</span><span class="check ${done.includes(i)?"checked":""}">${done.includes(i)?icon("check",16):""}</span>`,"subrow")).join(""))
+}
+function home() {
+    return hero()+tiles()+`<section>${title("三餐与加餐",button("tab:1","全部"+icon("right",13),"link"))}${mealList(true)}</section>`+habitCard(day)
+}
+function journal() {
+    const foods=foodsAt(day)
+    const summary=`<div class="between"><div><div class="sub">已摄入 · ${entries(day).length} 条记录</div><div class="total">${energy(foods)} <span style="font-size:18px">千卡</span></div></div>${button("ai",icon("camera",18)+"拍照估算","pill")}</div>`
+    return card(summary+`<div style="margin-top:14px;border-top:1px solid var(--line)">${macros(foods)}</div>`+(foods.some(f=>f.p==null||f.c==null||f.f==null)?`<small>≥ 表示已知合计，— 表示没有数据。</small>`:""))+title("三餐与加餐",button("menu",icon("calendar",16)+"每周餐单","link"))+mealList(false)+button("meal:auto",icon("plus")+"记一餐","primary")
+}
+function plot(series) {
+    const values=series.map(x=>x.y)
+    const low=metric?0:Math.floor(Math.min(...values)*2-1)/2
+    const high=metric?Math.max(500,Math.ceil(Math.max(...values)/500)*500):Math.ceil(Math.max(...values)*2+1)/2
+    const x=d=>12+(d+range-1)/(range-1)*260
+    const y=v=>168-150*(v-low)/(high-low)
+    const coords=series.map(p=>`${x(p.d)},${y(p.y)}`)
+    let out=`<svg id="plot" class="plot" viewBox="0 0 327 203" role="img" aria-label="${metric?"已记录摄入":"体重"}走势图，选择日期查看数值">`
+    for(let i=0;i<5;i++){
+        const yy=18+i*37.5
+        out+=`<line x1="6" x2="279" y1="${yy}" y2="${yy}" stroke-dasharray="3,3"/><text x="321" text-anchor="end" y="${yy+3}">${round1(high-i*(high-low)/4)}</text>`
+    }
+    if(!metric){
+        out+=`<defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="#14bf87" stop-opacity=".19"/><stop offset="1" stop-color="#14bf87" stop-opacity=".01"/></linearGradient></defs><polygon points="${x(series[0].d)},168 ${coords.join(" ")} ${x(series.at(-1).d)},168" fill="url(#area)"/><polyline points="${coords.join(" ")}" fill="none" stroke="#11ad7c" stroke-width="2.7" stroke-linejoin="round"/>`
+    }
+    series.forEach(p=>{
+        const w=190/range
+        out+=metric?`<rect x="${x(p.d)-w/2}" y="${y(p.y)}" width="${w}" height="${168-y(p.y)}" rx="${Math.min(5,w/2)}" fill="#ffce2c"/>`:`<circle cx="${x(p.d)}" cy="${y(p.y)}" r="${selected===p.d?4.7:range===7?3.8:2.5}" fill="#0dad79" stroke="white" stroke-width="1"/>`
+    })
+    for(let i=0;i<4;i++){
+        const d=1-range+Math.round((range-1)*i/3)
+        out+=`<text x="${x(d)}" y="192" text-anchor="middle">${dayAt(d).getMonth()+1}/${dayAt(d).getDate()}</text>`
+    }
+    if(selected!=null)out+=`<line x1="${x(selected)}" x2="${x(selected)}" y1="8" y2="172" style="stroke:var(--muted)" stroke-dasharray="3 3"/>`
+    return out+"</svg>"
+}
+function weeklySummary(){
+    const readings=end=>sequence(end,7).map(d=>records[d]).filter(x=>x!=null)
+    const a=readings(0), b=readings(-7)
+    if(metric||selected!=null||a.length<2||b.length<2)return ""
+    const change=round1(val(a,x=>x)/a.length-val(b,x=>x)/b.length)
+    const value=change===0?"持平":(change>0?"+":"")+change.toFixed(1)+" kg"
+    return `<div class="week-average"><div class="between"><b>近 7 天均重变化</b><b>${value}</b></div><small>近 7 天称重 ${a.length} 天，与前 7 天的 ${b.length} 次称重比较。</small></div>`
+}
+function trends() {
+    const days=sequence(0,range)
+    const w=days.filter(d=>records[d]!=null).map(d=>({d,y:records[d]}))
+    const m=days.filter(d=>entries(d).length).map(d=>({d,y:energy(foodsAt(d))}))
+    const mean=a=>a.length ? val(a,p=>p.y)/a.length:null
+    const series=metric?m:w
+    const avg=mean(m)==null?"—":`${Math.round(mean(m))} 千卡`
+    const difference=w.length<2?null:round1(w.at(-1).y-w[0].y)
+    const caption=selected!=null?dayLabel(selected):metric?"日均已记录摄入":"最近称重"
+    const point=series.find(x=>x.d===selected)
+    const value=selected!=null?(point?point.y+(metric?" 千卡":" kg"):"未记录"):metric?avg:w.length?w.at(-1).y.toFixed(1)+" kg":"—"
+    const tabs=`<div class="tabs">${[7,30,90].map(i=>button("range:"+i,`近 ${i} 天`,range===i?"on":"")).join("")}</div>`
+    const graph=`<div class="between"><div><p class="sub">${caption}</p><strong class="total" style="font-size:25px">${value}</strong></div><div class="tabs mini">${button("metric:0","体重",metric?"":"on")}${button("metric:1","摄入",metric?"on":"")}</div></div>`+
+       (series.length?plot(series):`<div class="empty">这段时间还没有记录${button(metric?"meal:auto":"weight",metric?"记一餐":"记体重","primary")}</div>`)+
+       (selected==null?weeklySummary():button("history:"+selected,"查看"+dayLabel(selected)+"的记录"+icon("right",16),"link"))+
+       (series.length?`<p class="hint">${metric?"仅统计有饮食记录的日期。漏记的餐食会影响结果。":"点按或拖动查看每天的数值。圆点代表实际称重，连线只表示走势。"}</p>`:"")
+    const stats=card(row("首末称重变化",difference==null?"需至少两天称重":(difference>0?"+":"")+difference.toFixed(1)+" kg")+row(`平均体重 · ${w.length} 天`,w.length?mean(w).toFixed(1)+" kg":"—")+row(`日均已记录摄入 · ${m.length} 天`,avg))
+    const present=days.filter(hasEntry).reverse()
+    const list=present.slice(0,allRows?range:7).map(d=>button("history:"+d,`<span>${dayLabel(d)}</span><span style="margin-left:auto">${records[d]?.toFixed(1)??"—"} kg</span><span style="min-width:78px;text-align:right">${entries(d).length?energy(foodsAt(d)):"—"} 千卡</span>${icon("right",14)}`,"subrow")).join("")
+    return tabs+card(graph)+stats+(list?`<section>${title("逐日记录",present.length>7?button("all",allRows?"收起":`全部 ${present.length} 天`,"link"):"")}<div class="card list">${list}</div></section>`:"")
+}
+function menuLink(){
+    return button("menu",icon("calendar",20)+'<div><h3>每周餐单</h3><small>提前安排常吃的一餐，当天核对后再记入。</small></div>'+icon("right",15),"card menu-link")
+}
+function planView() {
+    const p=planAt(0)
+    if(!p?.kg)return `<section class="card empty"><img src="${bowlPath}" alt="" width="165"><h2>先定一个小目标</h2><p class="hint">选一个想达到的体重，给自己几周时间。轻日会估算每日参考热量，也能帮你记住想坚持的小事。</p>${button("plan","制定减重计划","primary")}<p class="hint">也可以直接开始记录体重和饮食。</p></section>`+menuLink()
+    const current=latest(0)>=p.start?records[latest(0)]:p.kg
+    const ref=budget(p,0)
+    const top=`<section class="card stack plan-hero"><div class="between"><b class="flex">${icon("flag",17)}阶段目标</b><b>${ref?"第 "+(1-p.start)+" 天":reached(p,0)?"已到目标":"去复盘"}</b></div>
+     <div class="between"><div><strong class="value">${p.goal.toFixed(1)}</strong> kg</div><b>${reached(p,0)?"本周期已达成":"还有 "+(current-p.goal).toFixed(1)+" kg"}</b></div>
+     ${meter((p.kg-current)/(p.kg-p.goal))}<div class="between" style="font-size:14px"><span>起点 ${p.kg.toFixed(1)} kg</span><span>最近 ${current.toFixed(1)} kg</span></div></section>`
+    const walk=p.habits.includes(2)?card(`<h3>每周散步安排</h3><div class="between" style="gap:3px;margin-top:12px">${[..."一二三四五六日"].map((k,i)=>`<span class="weekday ${p.walk.includes(i)?"walk":""}">${k}</span>`).join("")}</div>`):""
+    return top+card(row("计划周期",p.weeks+" 周")+row("复盘日期",dayLabel(p.start+p.weeks*7))+row("日常活动",levels[p.level])+row("基础参考",ref?ref.total+" 千卡 / 天":"已暂停")+`<p class="hint">体重达到目标或周期结束后，暂停显示热量缺口。</p>`)+habitCard(0)+walk+button("plan","调整计划","primary")+button("pause","结束计划，保留日记","danger")+menuLink()
+}
+function render(reset=false) {
+    $("page").innerHTML=header()+(tab<2?week():"")+[home,journal,trends,planView][tab]()
+    $("dock").innerHTML=`<div class="dock-inner glass">${pages.map((name,i)=>button("tab:"+i,icon(["today","diary","trend","flag"][i],21)+name,"tab "+(i===tab?"chosen":""))).join("")}</div>`+button("quick",icon("plus",30),"add","快速记录")
+    $("dock").querySelector(".chosen").setAttribute("aria-current","page")
+    document.querySelector(".week .date.active")?.setAttribute("aria-pressed","true")
+    for(const item of document.querySelectorAll("#page [data-do^='habit:']"))item.setAttribute("aria-pressed",String(!!item.querySelector(".checked")))
+    for(const item of document.querySelectorAll("#page .tabs button"))item.setAttribute("aria-pressed",String(item.classList.contains("on")))
+    if(reset){$("scroll").scrollTop=0;$("page").classList.remove("enter");void $("page").offsetWidth;$("page").classList.add("enter")}
+}
+
+const pantry = [["米饭（熟）",116],["馒头",223],["鸡蛋",139,13.1,8.6,2.4],["全脂鲜牛奶",65,3.3,3.6,4.9],["酸奶",70,3.2,1.9,10],["鲜玉米",112,4,1.2,22.8],["土豆",81,2.6,0.2,17.8],["红薯",61,0.7,0.2,15.3],["瘦猪肉",143,20.3,6.2,1.5],["牛肉（烤、瘦）",113,21.3,2.5,1.3],["带鱼",108,17.6,4.2,0],["海虾",79,16.8,0.6,1.5],["南豆腐",87,5.7,5.8,3.9],["豆腐干",197,14.9,11.3,9.6],["西红柿",23,1.1,0.2,4.9],["胡萝卜",32,1,0.2,8.1],["香菇",26,2.2,0.3,5.2],["小白菜",14,1.4,0.3,2.4],["苹果",53,0.4,0.2,13.7],["香蕉",93,1.4,0.2,22],["草莓",32,1,0.2,7.1],["橙子",48,0.8,0.2,11.1],["腰果",615,24,50.9,20.4],["花生仁（生）",574,24.8,44.3,21.7]]
+
+const levels = ["久坐为主","轻度活动","中度活动","高强度体力"]
+const field = (label,key,value,options='') => `<label class="field">${label}<input name="${key}" value="${esc(value)}" ${options}></label>`
+const number = (label,key,value,low,high,step=1) => field(label,key,value,`type="number" step="${step}" min="${low}" max="${high}" required inputmode="decimal"`)
+const select = (label,key,options,index) => `<label class="field">${label}<select name="${key}">${options.map((v,i)=>`<option value="${i}" ${i===index?"selected":""}>${v}</option>`).join("")}</select></label>`
+const submit = label => `<button class="primary" type="submit">${label}</button>`
+const controls = () => Object.fromEntries(new FormData($("editor")))
+let onSubmit, lastFocus, returnTo="close", editDay=0
+function toast(text) {
+    $("toast").textContent=text
+    $("toast").classList.add("show")
+    clearTimeout(toastTimer)
+    toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2400)
+}
+function show(name,content,submitter=null,back="close") {
+    if($("shade").hidden)lastFocus=document.activeElement
+    $("shade").hidden=false
+    $("dock").inert=$("scroll").inert=true
+    $("sheet").innerHTML=`<div class="sheet-head"><h2 id="sheetTitle">${name}</h2>${button(back,icon("close",18),"close-btn","关闭")}</div><form id="editor">${content}</form>`
+    for(const item of $("sheet").querySelectorAll(".tabs button, .week button"))item.setAttribute("aria-pressed",String(item.matches(".on, .active")))
+    $("sheet").scrollTop=0
+    $("sheet").focus({preventScroll:true})
+    returnTo=back
+    onSubmit=submitter
+}
+function hide() {
+    $("shade").hidden=true
+    $("sheet").replaceChildren()
+    $("dock").inert=$("scroll").inert=false
+    if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true})
+    returnTo="close"
+    onSubmit=null
+}
+function commit(text,reset=false) { hide();render(reset);if(text)toast(text) }
+function ask(label,desc,handler,cancel="close"){
+    show(label,`<p class="hint">${esc(desc)}</p>`+submit("确认")+button(cancel,"取消","secondary"),handler,cancel)
+}
+function quick(){
+    show("记录 "+dayLabel(tab>1?0:day),[["meal:auto","记一餐","diary"],["ai","拍照或文字估算","camera"],["weight","记体重","scale"],["water","记饮水","water"]].map(([action,label,id])=>button(action,icon(id)+`<b>${label}</b><span style="margin-left:auto">${icon("right",16)}</span>`,"row panel")).join(""))
+}
+function weightForm(d) {
+    editDay=d
+    const start=records[d]??""
+    const before=latest(d)
+    const existing=records[d]!=null
+    const label=existing?`原记录 ${start.toFixed(1)} kg · 每天保留一个值`:"记录到 0.1 kg，可随时修改"
+    const content=card(field("称重日期","date",dayKey(d),`type="date" min="1970-01-02" max="${dayKey(0)}" required`))+
+        `<div class="panel empty"><div><input class="big-input" type="number" value="${start}" name="kg" placeholder="0.0" min="15" max="500" step="0.1" inputmode="decimal" aria-label="体重，公斤" required> kg</div><div class="flex">${button("nudge:-1",icon("minus"),"icon-btn glass","减 0.1 公斤")}<span class="sub">0.1 kg</span>${button("nudge:1",icon("plus"),"icon-btn glass","加 0.1 公斤")}</div><p class="hint">${label}</p>${!existing&&before!=null?button("lastkg",`沿用 ${dayLabel(before)}的 ${records[before].toFixed(1)} kg`,"link"):""}</div>`+
+        submit("保存体重")+(existing?button("deleteKg","删除这天的体重","danger"):"")
+    show("记体重",content,form=>{
+        const kg=Number(form.kg)
+        const save=()=>{records[d]=kg;if(tab<2)day=d;commit("体重已更新")}
+        if(existing&&start!==kg)ask("更新当天体重？",`${dayLabel(d)} · ${start} kg → ${kg} kg`,save,"backKg")
+        else save()
+    })
+    $("editor").elements.date.onchange=e=>{
+        const n=dateIndex(e.target.value)
+        if(Number.isFinite(n)&&n<=0&&e.target.checkValidity())weightForm(n)
+    }
+}
+function waterForm(d) {
+    editDay=d
+    const list=water[d]||[]
+    const preset=[150,250,350,500].map(ml=>button("cup:"+ml,String(ml),"chip "+(ml===250?"sel":""))).join("")
+    show("记饮水",card(row(dayLabel(d),val(list,x=>x)+" ml")+`<div class="wrap" style="margin:10px 0">${preset}</div>`+number("这次喝了 · ml","ml",250,1,3000))+
+         submit("记下这杯")+card(number("每日目标 · ml","waterGoal",waterGoal,0,6000,100)+`<p class="hint">0 为不设置目标，可按自己的需要填写。</p>`+button("setWater","只保存目标","link"))+
+         (list.length?`<h3>当天记录</h3><div class="card list">${list.map((n,i)=>`<div class="line"><span class="flex">${icon("water",17)} ${n} ml</span>${button("dropCup:"+i,"删除","danger-text")}</div>`).reverse().join("")}</div>`:""),
+         f=>{waterGoal=+f.waterGoal;water[d]=list.concat(+f.ml);commit("已记录 "+f.ml+" ml")})
+}
+function openMenu(index=weekdayNow()){
+    templateDay=null
+    menuDay=index
+    const days=[..."一二三四五六日"].map((name,i)=>button("menuDay:"+i,name,"date "+(i===index?"active":""),"周"+name)).join("")
+    const list=types.map((name,i)=>{
+        const slot=menu[menuKey(index,i)]
+        const desc=slot?esc(slot.foods.map(f=>f.name).join("、")):"点按安排"
+        return button("editMenu:"+i,`<div class="ellipsis"><b>${name}</b><br><small>${desc}</small></div>`+icon(slot?"right":"plus",18),"subrow")
+    }).join("")
+    show("每周餐单",'<p class="hint">把常吃的一餐安排到每周固定的一天。当天可以修改份量，确认后才计入摄入。</p><div class="week">'+days+'</div>'+card(list)+'<p class="hint">支持从常用食物里复用最近整餐。调整餐单不会修改过去的日记，也不会自动重复记餐。</p>')
+}
+function openMeal(t,id=null,ai=false,mode="record") {
+    sourceID=id
+    const d=tab<2?day:0
+    const now=new Date(), hour=now.getHours()
+    const kind=t==="auto"?(hour>=5&&hour<11?0:hour>=11&&hour<15?1:hour>=17&&hour<21?2:3):Number(t)
+    draft=id?structuredClone(meals.find(m=>m.id===id)):{id:nextID++,day:d,t:kind,time:d?["08:00","12:00","18:00","15:30"][kind]:zero(hour)+":"+zero(now.getMinutes()),foods:[mealItem("","","")],note:""}
+    templateDay=mode==="template"?menuDay:null
+    if(mode==="template"){
+        const slot=menu[menuKey(menuDay,kind)]
+        sourceID=slot?.id??null
+        if(slot)draft=structuredClone(slot)
+    }else if(mode==="planned"){
+        const plan=menu[menuKey(weekdayNow(),kind)]
+        draft={...structuredClone(plan),day:d,id:draft.id,time:draft.time,menuID:plan.id}
+    }
+    for(const item of draft.foods)if(item.name)item.original={...item}
+    if(ai)recognition()
+    else mealForm()
+}
+function recognition(){
+    show("拍照或文字估算",`<div class="panel empty"><img src="${bowlPath}" alt="示例食物" width="132"><b>用示例照片体验核对流程</b><p class="hint">预览不会打开相机或上传数据。原生版支持拍照、相册和文字输入，需自行设置识别服务。</p></div>`+
+        button("reviewAI","预览示例发送内容","primary")+button("backMeal","改为手动填写","secondary"),null,"backMeal")
+}
+function reviewExample(){
+    show("发送前确认",card(row("演示服务","本地样例，无网络请求")+`<p class="hint">原生版会显示实际服务地址和模型，只发送你选择的内容与食物估算指令。</p><img src="${bowlPath}" alt="示例餐碗" style="width:140px;display:block;margin:14px auto"><p>三文鱼杂粮饭一碗</p>`)+button("useAI","查看示例估算","primary"),null,"backMeal")
+}
+function readDraft(){
+    const f=controls()
+    if(f.date)draft.day=dateIndex(f.date)
+    if(f.kind!=null)draft.t=Number(f.kind)
+    if(f.time)draft.time=f.time
+    draft.note=f.note
+    draft.foods.forEach((item,i)=>{
+        for(const key of ["name","portion","p","c","f","kcal"]){
+            const value=f[key+i]
+            item[key]=(key==="name"||key==="portion")?value.trim():value===""?key==="kcal"?"":null:Number(value)
+        }
+    })
+}
+function appendFood(...items){
+    const rows=draft.foods.filter(x=>x.name||x.kcal!==""||x.portion||x.p!=null||x.c!=null||x.f!=null)
+    if(rows.length+items.length>40){toast("每餐最多记录 40 项");return}
+    draft.foods=rows.concat(items.map(item=>({...item,original:{...item}})))
+    mealForm()
+}
+function mealForm(){
+    const type=types.map((name,i)=>button("type:"+i,name,draft.t===i?"on":"")).join("")
+    const foodRows=draft.foods.map((x,i)=>`<div class="panel">
+    <div class="between"><input type="text" class="full" required maxlength="100" aria-label="食物名称" placeholder="食物名称" value="${esc(x.name)}" name="name${i}">${draft.foods.length>1?button(`rmFood:${i}`,icon("minus"),"close-btn danger-text","移除食物"):""}</div>
+    ${field("份量",`portion${i}`,x.portion,'maxlength="100" placeholder="可选"')}
+    ${number("热量 · 千卡",`kcal${i}`,x.kcal,0,10000,"any")}
+    ${x.original?`<div style="margin:8px 0"><small>按原份量换算热量和营养素</small><div class="wrap" style="margin-top:6px">${[.5,1,1.5,2].map(n=>button("scaleFood:"+i+":"+n,n+"×","chip")).join("")}</div></div>`:""}
+    <details><summary>营养素（克，可选）</summary><div class="triple">${["p","c","f"].map((n,k)=>`<label>${["蛋白质","碳水","脂肪"][k]}<input type="number" min="0" max="2000" step="any" inputmode="decimal" value="${x[n]??""}" name="${n+i}"></label>`).join("")}</div></details></div>`).join("")
+    const ai=sourceID||draft.example?"":button("aiFromDraft",icon("camera",17)+"拍照估算","primary")
+    const extras=draft.foods.length>=40?"":`<div class="${ai?"tiles":""}">${button("library",icon("search",16)+"常用食物","secondary")}${ai}</div>`
+    const planning=templateDay!==null
+    const heading=planning?"每周"+"一二三四五六日"[templateDay]+" · "+types[draft.t]:sourceID?"编辑用餐":draft.menuID?"核对今天这餐":"记一餐"
+    const fields=planning?`<p class="hint">仅保存到餐单，不计入日记。</p>`:`<div class="tabs">${type}</div><input type="hidden" name="kind" value="${draft.t}">
+    ${field("用餐日期","date",dayKey(draft.day),`type="date" min="1970-01-02" max="${dayKey(0)}" required`)}
+    ${field("用餐时间","time",draft.time,'type="time" required')}`
+    show(heading,`<div class="panel">${fields}${extras}</div>`+
+    (draft.example?`<div class="panel"><b>核对估算 · 演示</b><p class="hint">示例份量和用油量有偏差，请在保存前修改。</p></div>`:"")+foodRows+
+    (draft.foods.length>=40?"":button("plusFood",icon("plus",17)+"再加一种食物","secondary"))+
+    `<input class="full" placeholder="备注（可选）" name="note" maxlength="500" value="${esc(draft.note)}">`+
+    submit(planning?"保存到每周餐单":sourceID?"保存修改":"确认保存这餐")+(sourceID?button("deleteMeal",planning?"移出每周餐单":"删除这餐","danger"):""),
+    ()=>{
+        readDraft()
+        if(!draft.foods.every(x=>x.name&&x.kcal!=="")||energy(draft.foods)>20000){toast("请检查各项名称、热量和总量");return}
+        if(draft.day>0||!Number.isFinite(draft.day)){toast("请检查日期");return}
+        if(!planning&&draft.day===0 && draft.time>new Date().toTimeString().slice(0,5)){toast("请检查用餐时间，暂不能记录未来的餐食");return}
+        for(const item of draft.foods)delete item.original
+        if(planning){
+            menu[menuKey(templateDay,draft.t)]=structuredClone(draft)
+            render()
+            openMenu(menuDay)
+            toast("已更新每周餐单")
+            return
+        }
+        const prior=meals.find(m=>m.id===draft.id)
+        if(draft.menuID&&(prior?(prior.day!==draft.day||prior.t!==draft.t):(draft.day!==0||menu[menuKey(weekdayNow(),draft.t)]?.id!==draft.menuID)))delete draft.menuID
+        if(draft.menuID&&meals.some(m=>m.day===draft.day&&m.menuID===draft.menuID&&m.id!==draft.id)){toast("这天已按此餐单记录过");return}
+        meals=meals.filter(m=>m.id!==draft.id).concat(draft)
+        day=draft.day
+        if(tab>1)tab=1
+        commit("已保存"+types[draft.t]+" · "+energy(draft.foods)+" 千卡",true)
+    },"cancelMeal")
+}
+function library(){
+    const seen=new Set(), combos=new Set()
+    const full=meals.slice().reverse().filter(m=>{const name=m.foods.map(x=>x.name).join("、");return m.foods.length>1&&!combos.has(name)&&combos.add(name)}).slice(0,4)
+    const recent=meals.slice().reverse().flatMap(meal=>meal.foods).filter(item=>!seen.has(item.name)&&seen.add(item.name)).slice(0,6)
+    const items=(arr,fn)=>`<div class="panel">${arr.map(fn).join("")}</div>`
+    show("常用食物",`<input type="search" name="search" class="full" placeholder="搜索食物" aria-label="搜索食物">`+
+        (full.length?`<h3>最近整餐 · 仅复制食物与份量</h3>`+items(full,(m,i)=>button("combo:"+i,`<span class="ellipsis">${esc(m.foods.map(x=>x.name).join("、"))}</span><small style="white-space:nowrap">${energy(m.foods)} 千卡</small>`,"subrow")):"")+
+        (recent.length?`<h3>最近添加 · 沿用上次份量</h3>`+items(recent,(f,i)=>button("reuse:"+i,`<span class="ellipsis">${esc(f.name)}</span><small style="white-space:nowrap">${f.kcal} 千卡</small>`,"subrow")):"")+
+        `<h3>每 100 克可食部</h3>`+items(pantry,([name,kcal],i)=>button("pick:"+i,`<span>${name}</span><small>${kcal} 千卡</small>`,"subrow"))+
+        `<p class="hint">单一食材估算，调料和用油另计。未找到时可返回手动填写。</p>`,null,"backMeal")
+    $("editor").elements.search.oninput=e=>{
+        for(const el of $("editor").querySelectorAll(".subrow"))el.hidden=!el.textContent.includes(e.target.value.trim())
+    }
+    $("editor").querySelectorAll('[data-do^="combo:"]').forEach((el,i)=>{el.onclick=e=>{e.stopPropagation();appendFood(...full[i].foods)}})
+    $("editor").querySelectorAll('[data-do^="reuse:"]').forEach((el,i)=>{el.onclick=e=>{e.stopPropagation();appendFood({...recent[i]})}})
+}
+function gramsForm(index) {
+    const [name,kcal,p,f,c]=pantry[index]
+    show(name,card(number("可食重量 · 克","grams",100,1,3000,"any")+row("本次估算",`<span id="scaled">${kcal}</span> 千卡`))+submit("加入这餐"),f1=>{
+        const scale=x=>x==null?null:round1(x*Number(f1.grams)/100)
+        if(scale(kcal)>10000){toast("请核对克数");return}
+        appendFood(mealItem(name,f1.grams+" 克",scale(kcal),scale(p),scale(c),scale(f)))
+    },"libraryBack")
+    $("editor").elements.grams.oninput=e=>$("scaled").textContent=round1(kcal*Number(e.target.value)/100)
+}
+let pendingPlan
+function planEditor(saved=null){
+    const p=saved??planAt(0), active=p?.kg, kg=saved?.kg??records[latest(0)]??active??""
+    const chosen=active?p.habits:[0,2]
+    const walk=active?p.walk:[0,2,4,6]
+    show(active?"调整计划":"制定减重计划",`<div class="panel"><h3>身体资料 · 仅用于演示</h3>`+
+        select("公式性别","sex",["请选择","女","男"],!active?0:p.sex==="女"?1:2)+number("年龄 · 岁","age",active?p.age:"",18,79)+
+        number("身高 · cm","height",active?p.height:"",120,230,.1)+select("日常活动","level",levels,active?p.level:1)+
+        `</div><div class="panel"><h3>阶段目标</h3>`+number("当前体重 · kg","kg",kg,30,350,.1)+number("目标体重 · kg","goal",active?p.goal:"",30,350,.1)+
+        number("复盘周期 · 周","weeks",active?p.weeks:12,2,52)+`<p class="hint">启用时会同时更新今天的体重。</p></div>`+
+        `<div class="panel stack"><label class="agree"><input name="eligible" required type="checkbox"><span>我已成年，且不在下列特殊情况中</span></label><p class="hint">孕期、哺乳期、有进食障碍史或需专业饮食指导，请只做记录并咨询专业人员。</p><div id="refPreview" class="hint"></div></div>`+
+        `<div class="panel"><h3>想坚持的小事</h3>${habits.map((name,i)=>`<label class="field">${name}<input name="habit${i}" type="checkbox" ${chosen.includes(i)?"checked":""}></label>`).join("")}
+         <p class="hint">散步安排</p><div class="between">${[..."一二三四五六日"].map((n,i)=>`<label style="text-align:center"><span>${n}</span><br><input name="dow${i}" type="checkbox" ${walk.includes(i)?"checked":""}></label>`).join("")}</div></div>`+
+        submit("确认启用计划"),f=>{
+            const [plan,error]=getPlan(f)
+            if(error){toast(error);return}
+            const save=()=>{
+                schedule=schedule.filter(s=>s.start!==0).concat(plan)
+                records[0]=plan.kg
+                day=0
+                commit("已更新计划和今天的体重",true)
+            }
+            if(planAt(0)?.kg||records[0]!=null&&records[0]!==plan.kg){
+                pendingPlan=plan
+                ask("从今天启用新计划？","今天的体重将记为 "+plan.kg+" kg。之前日期的记录保留。",save,"backPlan")
+                return
+            }
+            save()
+        })
+    function getPlan(f){
+        const plan={start:0,age:+f.age,height:+f.height,sex:+f.sex===1?"女":"男",level:+f.level,kg:+f.kg,goal:+f.goal,weeks:+f.weeks,habits:[0,1,2,3].filter(i=>f["habit"+i]),walk:[0,1,2,3,4,5,6].filter(i=>f["dow"+i])}
+        let error=""
+        if(!Number(f.sex)||![plan.kg,plan.goal,plan.age,plan.height,plan.weeks].every(n=>n>0))error="请完整填写身体资料和目标。"
+        else if(plan.age<18||plan.age>79||!Number.isInteger(plan.age))error="自动计划适用于 18 至 79 岁成年人。"
+        else if(plan.height<120||plan.height>230||plan.kg<30||plan.kg>350||plan.goal<30||plan.goal>350)error="请检查身高和体重单位。"
+        else if(plan.weeks<2||plan.weeks>52||!Number.isInteger(plan.weeks))error="请选择 2 到 52 周的复盘周期。"
+        else if(plan.kg<=plan.goal)error="目标体重需低于当前体重。"
+        else if(plan.goal/(plan.height/100)**2<18.5)error="目标 BMI 低于 18.5，请调整目标。"
+        else if((plan.kg-plan.goal)/plan.weeks>.900001)error="请延长周期或调整阶段目标。"
+        else if(plan.habits.includes(2)&&!plan.walk.length)error="至少选一天散步，或关闭散步习惯。"
+        else if(!f.eligible)error="确认适用范围后可预览计划。"
+        else if(!budget(plan,0,true))error="这组参数不适合自动估算。可继续记录。"
+        return [plan,error]
+    }
+    const preview=()=>{
+        const [plan,error]=getPlan(controls())
+        $("refPreview").textContent=error||"基础参考约 "+budget(plan,0,true).total+" 千卡 / 天 · "+dayLabel(plan.weeks*7)+"复盘"
+    }
+    $("editor").oninput=preview
+    if(saved)$("editor").elements.eligible.checked=true
+    preview()
+}
+function details(){
+    const ref=budget(planAt(day),day), eaten=energy(foodsAt(day))
+    show("热量详情",card(row(dayLabel(day)+"已摄入",eaten+" 千卡"))+
+        (ref?card(row("估算静息消耗",ref.rest)+row("日常消耗（含静息）",ref.base)+row("额外活动","—")+row("计划调整","−"+ref.gap)+row("当日参考",ref.total+" 千卡")):`<p>这天没有启用热量缺口。</p>`)+
+        `<p class="hint">营养素只合计已填写的项目。轻日按起始资料估算静息消耗，结合活动系数与阶段目标给出参考值。预览不连接苹果健康。</p>
+        <p class="hint">参考数字不能代替个人营养评估，复盘日也不代表承诺的达标时间。热量超出时无需跳餐补偿。</p>`)
+}
+function settings(){
+    show("设置",`<section class="panel stack"><h2>轻日 · 交互预览</h2><p class="hint">在这个页面可以试着记餐、称重、调整目标。所有输入只留在当前页面，刷新恢复示例。请勿填写真实健康隐私或密钥。</p></section>`+
+        card(`<h3>苹果健康与饮食识别</h3><p class="hint">在原生 iPhone 应用中，可选择读取活动能量，或配置自己的饮食识别服务。此预览不申请设备权限或访问网络。</p>`)+
+        button("empty","体验空白日记","primary")+button("reset","恢复演示记录","secondary"))
+}
+function reset(empty){
+    if(empty){meals=[];records={};water={};schedule=[];checks={};menu={};waterGoal=0}
+    else sample()
+    tab=day=metric=0;selected=null;range=30;allRows=false
+    commit(empty?"已切换到空白日记":"演示记录已恢复",true)
+}
+function dispatch(action){
+    const [key,value,extra]=action.split(":")
+    const n=Number(value)
+    const d=tab<2?day:0
+    switch(key){
+        case "close": hide();break
+        case "tab": tab=n;selected=null;render(true);break
+        case "date": day=n;render();break
+        case "today": day=0;render(true);break
+        case "settings": settings();break
+        case "empty": ask("切换到空白日记？","只会清空预览里的临时数据，随时可以恢复示例。",()=>reset(true),"settings");break
+        case "reset": ask("恢复演示记录？","本页的临时修改会被替换。",()=>reset(false),"settings");break
+        case "calendar":show("选择日期",field("日期","date",dayKey(day),`type="date" min="1970-01-02" max="${dayKey(0)}" required`)+submit("查看日记")+button("returnToday","回到今天","secondary"),data=>{day=dateIndex(data.date);commit("",true)});break
+        case "returnToday":day=0;commit("",true);break
+        case "energy":details();break
+        case "quick":quick();break
+        case "weight":weightForm(d);break
+        case "backKg":weightForm(editDay);break
+        case "lastkg":$("editor").elements.kg.value=records[latest(editDay)];break
+        case "nudge":{
+            const field=$("editor").elements.kg
+            const start=Number(field.value)||records[latest(editDay)]
+            if(start!=null)field.value=Math.max(15,Math.min(500,start+n/10)).toFixed(1)
+            else toast("请先填写体重")
+            break
+        }
+        case "deleteKg":ask("删除这天的体重？",`${dayLabel(editDay)} · ${records[editDay]} kg`,()=>{delete records[editDay];commit("已删除")}, "backKg");break
+        case "water":waterForm(d);break
+        case "cup":$("editor").elements.ml.value=n;document.querySelectorAll(".chip").forEach(el=>el.classList.toggle("sel",el.dataset.do===action));break
+        case "setWater":if($("editor").elements.waterGoal.reportValidity()){waterGoal=+controls().waterGoal;commit("已保存饮水目标")}break
+        case "dropCup":ask("删除这杯饮水？",water[editDay][n]+" ml",()=>{water[editDay].splice(n,1);commit("已删除")}, "water");break
+        case "menu":openMenu();break
+        case "menuDay":openMenu(n);break
+        case "editMenu":openMeal(value,null,false,"template");break
+        case "useMenu":openMeal(value,null,false,"planned");break
+        case "meal":openMeal(value);break
+        case "edit":openMeal("auto",n);break
+        case "type":$("editor").elements.kind.value=n;$("editor").querySelectorAll(".tabs button").forEach(el=>{el.classList.toggle("on",el.dataset.do===action);el.setAttribute("aria-pressed",String(el.dataset.do===action))});break
+        case "backMeal":mealForm();break
+        case "scaleFood":{
+            readDraft()
+            const row=draft.foods[n], original=row.original, factor=+extra
+            if(!original||![.5,1,1.5,2].includes(factor))break
+            row.portion=factor===1?original.portion:(original.portion||"原份量")+" × "+factor
+            for(const key of ["kcal","p","c","f"])row[key]=original[key]===null?null:Math.round(original[key]*factor*100)/100
+            const position=$("sheet").scrollTop
+            mealForm()
+            $("sheet").scrollTop=position
+            break
+        }
+        case "plusFood":readDraft();draft.foods.push(mealItem("","",""));mealForm();$("sheet").scrollTop=$("sheet").scrollHeight;break
+        case "rmFood":readDraft();draft.foods.splice(n,1);mealForm();break
+        case "cancelMeal":{
+            readDraft()
+            const previous=sourceID?(templateDay!=null?menu[menuKey(templateDay,draft.t)]:meals.find(m=>m.id===sourceID)):null
+            const plain=draft.foods.map(({original,...f})=>f)
+            const changed=previous?JSON.stringify({...draft,foods:plain})!==JSON.stringify(previous):draft.note||plain.some(x=>x.name||x.portion||x.kcal!==""||x.p!=null||x.c!=null||x.f!=null)
+            const close=()=>templateDay!=null?openMenu(menuDay):hide()
+            if(changed)ask("放弃未保存的编辑？","本次输入不会保存。",close,"backMeal")
+            else close()
+            break
+        }
+        case "deleteMeal":{
+            readDraft()
+            if(templateDay!=null){
+                ask("从每周餐单移除？","已记入日记的餐食会保留。",()=>{
+                    delete menu[menuKey(templateDay,draft.t)]
+                    render()
+                    openMenu(menuDay)
+                },"backMeal")
+            }else ask("删除这餐？",draft.foods.map(f=>f.name).join("、"),()=>{meals=meals.filter(m=>m.id!==sourceID);commit("已删除这餐")},"backMeal")
+            break
+        }
+        case "library":readDraft();library();break
+        case "libraryBack":library();break
+        case "pick":gramsForm(n);break
+        case "ai":openMeal("auto",null,true);break
+        case "aiFromDraft":readDraft();recognition();break
+        case "reviewAI":reviewExample();break
+        case "useAI":draft.example=true;appendFood(mealItem("三文鱼杂粮饭","1 碗",668,42.5,83.8,18.3));break
+        case "range":range=n;selected=null;allRows=false;render();break
+        case "metric":metric=n;selected=null;render();break
+        case "all":allRows=!allRows;render();break
+        case "history":day=n;tab=0;render(true);break
+        case "plan":planEditor();break
+        case "backPlan":planEditor(pendingPlan);break
+        case "pause":ask("结束计划？","从今天起停止计算参考值，保留已记录的日记和打卡。",()=>{schedule=schedule.filter(p=>p.start<0).concat({start:0});commit("已结束计划")});break
+        case "habit":{
+            const h=Number(extra)
+            const done=checks[n]||[]
+            checks[n]=done.includes(h)?done.filter(i=>i!==h):done.concat(h)
+            render()
+            break
+        }
+    }
+}
+document.addEventListener("click",e=>{
+    const btn=e.target.closest("[data-do]")
+    if(btn&&!btn.disabled)dispatch(btn.dataset.do)
+    else if(e.target===$("shade"))dispatch(returnTo)
+})
+document.addEventListener("submit",event=>{
+    event.preventDefault()
+    if(onSubmit)onSubmit(controls())
+})
+document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&!$("shade").hidden)dispatch(returnTo)
+})
+let dragBox
+function track(e) {
+    if(!dragBox)return
+    const x=(e.clientX-dragBox.left)*327/dragBox.width
+    const date=Math.min(0,Math.max(1-range,Math.round((x-12)/260*(range-1)+1-range)))
+    if(selected!==date){selected=date;render()}
+}
+document.addEventListener("pointerdown",e=>{if(e.target.closest("#plot")){dragBox=$("plot").getBoundingClientRect();track(e)}})
+document.addEventListener("pointermove",track)
+for(const evt of ["pointerup","pointercancel"])document.addEventListener(evt,()=>{dragBox=null})
+function fit(){
+    document.documentElement.style.setProperty("--s",String(Math.min(1,(innerHeight-72)/884)))
+}
+window.addEventListener("resize",fit)
+fit()
+sample()
+tab=Math.max(0,["#today","#journal","#trends","#plan"].indexOf(location.hash))
+render()

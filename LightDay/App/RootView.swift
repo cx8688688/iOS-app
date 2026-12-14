@@ -1,0 +1,213 @@
+import SwiftUI
+
+struct RootView: View {
+    @EnvironmentObject private var model: LightDayModel
+    @StateObject private var health = ActiveEnergy()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selector
+    @State private var showingActions = false
+
+    private var contextDay: Day {
+        model.tab == .today || model.tab == .journal ? model.day : model.today
+    }
+
+    var body: some View {
+        ZStack {
+            Daylight()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    header
+                    if model.tab == .today || model.tab == .journal {
+                        DateStrip()
+                    }
+                    switch model.tab {
+                    case .today: TodayView()
+                    case .journal: JournalView()
+                    case .trends: TrendsView()
+                    case .plan: PlanView()
+                    }
+                }
+                .pageSpacing()
+            }
+            .id(model.tab)
+            .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom, spacing: 0) { dock }
+        }
+        .foregroundStyle(Color.primary)
+        .sheet(item: $model.editor) { item in
+            switch item {
+            case .meal(let meal, let ai):
+                MealEditor(meal: meal, showRecognition: ai, existing: model.diary.meals.contains { $0.id == meal.id })
+            case .weight(let day): WeightEditor(day: day, value: model.diary.weight(day))
+            case .water(let day): WaterEditor(day: day)
+            case .plan: PlanEditor(diary: model.diary, today: model.today)
+            case .menu: MenuPlanner(today: model.today)
+            case .day: CalendarPicker()
+            case .settings: SettingsView()
+            case .energy: EnergyDetails()
+            }
+        }
+        .confirmationDialog("记录 \(contextDay.label)", isPresented: $showingActions, titleVisibility: .visible) {
+            Button("记一餐") { model.openMeal() }
+            Button("拍照或文字估算") { model.openMeal(ai: true) }
+            Button("记体重") { model.editor = .weight(contextDay) }
+            Button("记饮水") { model.editor = .water(contextDay) }
+            Button("取消", role: .cancel) {}
+        }
+        .savingError($model.actionError)
+        .task(id: "\(model.day.iso)-\(model.refreshToken)") { await health.refresh(day: model.day) }
+        .environmentObject(health)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            if model.tab == .today || model.tab == .journal {
+                Button { model.editor = .day } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(model.tab == .today && model.day != model.today ? model.day.label : model.tab.rawValue)
+                                .font(.largeTitle.bold())
+                            Image(systemName: "chevron.down").font(.subheadline.bold()).foregroundStyle(.secondary)
+                        }
+                        Text("\(model.day.iso.replacingOccurrences(of: "-", with: "."))  ·  星期\(model.day.weekdayName)")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("选择日期，\(model.day.fullLabel)")
+                .accessibilityIdentifier("date.open")
+                Spacer()
+                if model.day != model.today {
+                    Button("今天") { model.day = model.today }
+                        .font(.subheadline.bold()).padding(.horizontal, 14)
+                        .frame(minHeight: 44).liquid(interactive: true)
+                        .buttonStyle(.plain)
+                } else {
+                    IconButton(icon: "camera.viewfinder", title: "拍照记餐") { model.openMeal(ai: true) }
+                }
+            } else {
+                Text(model.tab.rawValue).font(.largeTitle.bold())
+                Spacer()
+            }
+            IconButton(icon: "slider.horizontal.3", title: "设置") { model.editor = .settings }
+        }
+        .padding(.horizontal, 3)
+    }
+
+    private var dock: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 0) {
+                ForEach(SectionTab.allCases) { tab in
+                    let selected = model.tab == tab
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.32)) {
+                            model.tab = tab
+                        }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: tab.icon).font(.system(size: 19, weight: .semibold))
+                            Text(tab.rawValue).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 51)
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .background {
+                            if selected {
+                                Capsule().fill(Color.primary.opacity(0.09))
+                                    .matchedGeometryEffect(id: "selected", in: selector)
+                            }
+                        }
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("tab.\(tab.rawValue)")
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(5)
+            .liquid()
+
+            Button { showingActions = true } label: {
+                Image(systemName: "plus").font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 60, height: 60)
+                    .liquid(Palette.sun, interactive: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("快速记录")
+            .accessibilityIdentifier("quick.add")
+        }
+        .sensoryFeedback(.selection, trigger: model.tab)
+        .frame(maxWidth: 520)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+    }
+}
+
+private struct DateStrip: View {
+    @EnvironmentObject private var model: LightDayModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var highlight
+
+    private var week: [Day] {
+        let offset = max(0, model.day.distance(to: model.today)) / 7
+        return model.today.adding(-7 * offset).trailing(7)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(week) { date in
+                let selected = date == model.day
+                let hasEntry = model.diary.hasEntry(date)
+                Button {
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { model.day = date }
+                } label: {
+                    VStack(spacing: 5) {
+                        Text(date.weekdayName).font(.caption.weight(.medium))
+                            .foregroundStyle(selected ? Palette.ink.opacity(0.72) : Color.secondary)
+                        Text("\(date.day)").font(.system(.body, design: .rounded, weight: .bold))
+                            .foregroundStyle(selected ? Palette.ink : Color.primary)
+                        Circle().fill(hasEntry ? (selected ? Palette.ink : Palette.mint) : Color.clear)
+                            .frame(width: 5, height: 5)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 63)
+                    .background {
+                        if selected {
+                            Capsule().fill(Palette.sun.gradient)
+                                .matchedGeometryEffect(id: "selectedDate", in: highlight)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(date.fullLabel)\(hasEntry ? "，有记录" : "")")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .sensoryFeedback(.selection, trigger: model.day)
+    }
+}
+
+private struct CalendarPicker: View {
+    @EnvironmentObject private var model: LightDayModel
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            VStack {
+                DatePicker("选择日期", selection: Binding(
+                    get: { model.day.date },
+                    set: { model.day = Day($0); dismiss() }
+                ), in: Day.minimum.date...model.today.date, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                Button("回到今天") { model.day = model.today; dismiss() }
+                    .buttonStyle(SunnyButton())
+            }
+            .padding()
+            .navigationTitle("选择日期")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { SheetHeader() }
+        }
+        .presentationDetents([.large])
+    }
+}

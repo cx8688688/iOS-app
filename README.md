@@ -1,9 +1,16 @@
-# 训练随手记（Native iOS / watchOS）
+# 轻日与训练随手记
+
+本分支 `codex/lightday-ios` 用于独立 iPhone 减重应用 **轻日（LightDay）**。源码、资源、配置和测试集中在 [LightDay](LightDay/README.md)，可单独取出。训练应用在 `native/ios-app` 分支继续开发，两套应用分别构建。
+
+- [轻日启动、环境与测试](LightDay/README.md) · [验收进度](LightDay/progress.md) · [离线预览](LightDay/Preview/index.html)
+- 进入 `LightDay` 目录后用 `swift test` 验证核心逻辑。在 Mac 上用 `xcodegen generate --spec project.yml` 生成工程，打开 `LightDay.xcodeproj` 运行。
+
+## 训练随手记（Native iOS / watchOS）
 
 面向力量训练与饮食热量记录的原生苹果生态应用，聚焦 **含热身组的精细训练模板、运动中随时动态调整、AirPods 语音播报、Apple Watch 伴随端** 以及 **可插拔 AI 整理与热量估算**。
 
 - 仓库：<https://github.com/cx8688688/iOS-app>（私有）
-- 当前开发分支：`native/ios-app`
+- 训练应用开发分支：`native/ios-app`
 - 通用协作规则：[AGENT.md](AGENT.md)
 
 ## 开发方式

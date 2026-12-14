@@ -1,0 +1,8 @@
+{
+  "images": [
+    { "filename": "Bowl-220.png", "idiom": "universal", "scale": "1x" },
+    { "filename": "Bowl-440.png", "idiom": "universal", "scale": "2x" },
+    { "filename": "Bowl.png", "idiom": "universal", "scale": "3x" }
+  ],
+  "info": { "author": "xcode", "version": 1 }
+}

@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+*.xcresult/
+*.xcarchive/
+*.ipa
+*.local.json
+LightDay-v1.json

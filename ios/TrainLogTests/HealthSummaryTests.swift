@@ -92,6 +92,22 @@ final class HealthSummaryTests: XCTestCase {
         XCTAssertEqual(decoded.weightKg, 67)
     }
 
+    func testHistoricalActivityOnlyAppliesToItsOriginalLocalDay() throws {
+        var shanghai = Calendar(identifier: .gregorian)
+        shanghai.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        var tokyo = shanghai
+        tokyo.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let noon = try XCTUnwrap(shanghai.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 12)))
+        let midnight = shanghai.startOfDay(for: noon)
+        let tomorrow = try XCTUnwrap(shanghai.date(byAdding: .day, value: 1, to: midnight))
+        let activity = HealthDay(date: midnight, activeKcal: 0, restingBPM: nil)
+        XCTAssertEqual(activity.activity(on: noon, calendar: shanghai), 0)
+        XCTAssertEqual(activity.activity(on: tomorrow.addingTimeInterval(-1), calendar: shanghai), 0)
+        XCTAssertNil(activity.activity(on: tomorrow, calendar: shanghai))
+        XCTAssertNil(activity.activity(on: midnight.addingTimeInterval(-1), calendar: shanghai))
+        XCTAssertNil(activity.activity(on: noon, calendar: tokyo))
+    }
+
     func testSevenDaySeriesKeepsDatesAndSeparateDenominatorsAcrossClockChange() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))

@@ -1,5 +1,17 @@
 import SwiftData
 import SwiftUI
+import UIKit
+
+private struct RecordDayKey: EnvironmentKey {
+    static var defaultValue: Date { Calendar.current.startOfDay(for: Date()) }
+}
+
+extension EnvironmentValues {
+    var recordDay: Date {
+        get { self[RecordDayKey.self] }
+        set { self[RecordDayKey.self] = newValue }
+    }
+}
 
 struct RootTabView: View {
     @Environment(\.modelContext) private var modelContext
@@ -18,6 +30,7 @@ struct RootTabView: View {
     @State private var watchError: String?
 
     @State private var selectedTab = 0
+    @State private var today = Calendar.current.startOfDay(for: Date())
     @State private var activeSession: WorkoutSession?
 
     var body: some View {
@@ -55,6 +68,7 @@ struct RootTabView: View {
                 }
                 .tag(3)
         }
+        .environment(\.recordDay, today)
         .tint(AppTheme.textPrimary)
         .fullScreenCover(item: $activeSession) { session in
             ActiveWorkoutView(session: session) {
@@ -62,12 +76,10 @@ struct RootTabView: View {
             }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active && healthKit.hasRequestedAccess {
-                Task { await healthKit.refreshAllMetrics(for: Date()) }
-            }
+            if phase == .active { refreshToday() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-            Task { await healthKit.refreshAllMetrics(for: Date()) }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refreshToday()
         }
         .onAppear {
             if let current = inProgressSessions.first {
@@ -88,6 +100,14 @@ struct RootTabView: View {
         .alert("手表同步提示", isPresented: Binding(
             get: { watchError != nil }, set: { if !$0 { watchError = nil } }
         )) { Button("好", role: .cancel) {} } message: { Text(watchError ?? "") }
+    }
+
+    private func refreshToday() {
+        let now = Date()
+        today = Calendar.current.startOfDay(for: now)
+        if healthKit.hasRequestedAccess {
+            Task { await healthKit.refreshAllMetrics(for: now) }
+        }
     }
 
     private func handleWatchCommand(_ command: WatchActionCommand) throws {

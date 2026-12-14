@@ -79,7 +79,7 @@ struct ScienceEvidenceSheet: View {
                                         .background(AppTheme.sunshineYellow.opacity(0.45))
                                         .clipShape(Capsule())
                                     Spacer()
-                                    Text("\(topic.references.count) 篇依据")
+                                    Text("\(topic.references.count) 篇参考文献")
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(AppTheme.textSecondary)
                                 }
@@ -96,9 +96,17 @@ struct ScienceEvidenceSheet: View {
 
                                 ForEach(topic.references) { ref in
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("• \(ref.citation)")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(AppTheme.workingBlue)
+                                        if let url = ref.url {
+                                            Link(destination: url) {
+                                                Label(ref.citation, systemImage: "arrow.up.right.square")
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundStyle(AppTheme.workingBlue)
+                                                    .frame(minHeight: 44)
+                                            }
+                                            .accessibilityHint("在 PubMed 查看文献摘要")
+                                        } else {
+                                            Text(ref.citation).font(.caption.bold())
+                                        }
                                         Text(ref.takeaway)
                                             .font(.caption)
                                             .foregroundStyle(AppTheme.textSecondary)
@@ -109,7 +117,7 @@ struct ScienceEvidenceSheet: View {
                             .glassCard()
                         }
 
-                        Text("以上循证文献仅用于运动与营养科普参考，不构成医疗诊断或治疗建议。")
+                        Text("点文献标题可前往 PubMed 查看摘要。以上内容供理解训练和饮食记录使用，不能用于诊断或治疗。")
                             .font(.caption2)
                             .foregroundStyle(AppTheme.textTertiary)
                             .padding(.top, 4)
@@ -117,7 +125,7 @@ struct ScienceEvidenceSheet: View {
                     .padding()
                 }
             }
-            .navigationTitle("科学依据与知识库")
+            .navigationTitle("计算方法与参考文献")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

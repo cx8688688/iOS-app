@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TemplatesView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.recordDay) private var recordDay
 
     @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var templates: [WorkoutTemplate]
     @Query(sort: \WeeklyPlan.updatedAt, order: .reverse) private var weeklyPlans: [WeeklyPlan]
@@ -200,7 +201,7 @@ struct TemplatesView: View {
     }
 
     private var weeklyBannerCard: some View {
-        let today = Weekday.from(date: Date())
+        let today = Weekday.from(date: recordDay)
 
         return VStack(spacing: 0) {
             HStack {
@@ -360,7 +361,7 @@ struct TemplatesView: View {
 
     private var scienceEvidenceSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("科学依据 · 练吃百科")
+            Text("训练与饮食参考")
                 .font(.headline)
                 .foregroundStyle(AppTheme.textPrimary)
 
@@ -385,7 +386,7 @@ struct TemplatesView: View {
 
                             Spacer()
 
-                            Text("\(topic.references.count) 篇依据")
+                            Text("\(topic.references.count) 篇文献")
                                 .font(.caption2)
                                 .foregroundStyle(AppTheme.textSecondary)
 
@@ -456,7 +457,7 @@ struct TemplatesView: View {
     }
 
     private func dayNumberText(for weekday: Weekday) -> String {
-        let now = Date()
+        let now = recordDay
         let today = Weekday.from(date: now)
         let offset = weekday.rawValue - today.rawValue
         let targetDate = Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now

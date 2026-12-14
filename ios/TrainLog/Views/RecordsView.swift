@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RecordsView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.recordDay) private var recordDay
     @EnvironmentObject private var healthKit: HealthKitService
 
     @Query(sort: \MealEntry.loggedAt, order: .reverse) private var allMeals: [MealEntry]
@@ -21,7 +22,7 @@ struct RecordsView: View {
     @State private var weightInputText = ""
 
     private var todayMeals: [MealEntry] {
-        allMeals.filter { Calendar.current.isDateInToday($0.loggedAt) }
+        allMeals.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: recordDay) }
     }
 
     private var weekSummary: WeeklyTrainingSummary {
@@ -30,7 +31,7 @@ struct RecordsView: View {
 
     private var budget: DailyCalorieBudget {
         NutritionCalculator.budget(
-            on: Date(), profile: profile, sessions: completedSessions, meals: allMeals,
+            on: recordDay, profile: profile, sessions: completedSessions, meals: allMeals,
             healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
     }

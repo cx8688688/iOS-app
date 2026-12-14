@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DietView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.recordDay) private var recordDay
     @EnvironmentObject private var healthKit: HealthKitService
     @Query(sort: \MealEntry.loggedAt, order: .reverse) private var allMeals: [MealEntry]
     @Query(
@@ -11,7 +12,7 @@ struct DietView: View {
         order: .reverse
     ) private var completedSessions: [WorkoutSession]
 
-    @State private var selectedDate = Date()
+    @State private var historyDate: Date?
     @State private var profile = BodyProfile.load()
     @State private var showBodyProfile = false
     @State private var showAISettings = false
@@ -20,7 +21,16 @@ struct DietView: View {
     @State private var showEvidenceSheet = false
     @State private var mealToDelete: MealEntry?
     @State private var deleteError: String?
-    @State private var historicalActivity: Double?
+    @State private var historicalActivity: HealthDay?
+
+    private var selectedDate: Date {
+        guard let historyDate, historyDate < recordDay else { return recordDay }
+        return Calendar.current.startOfDay(for: historyDate)
+    }
+
+    private var mealTime: Date {
+        selectedDate == recordDay ? Date() : (historyDate ?? selectedDate)
+    }
 
     private var dayMeals: [MealEntry] {
         allMeals.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: selectedDate) }
@@ -29,7 +39,9 @@ struct DietView: View {
     private var budget: DailyCalorieBudget {
         NutritionCalculator.budget(
             on: selectedDate, profile: profile, sessions: completedSessions, meals: dayMeals,
-            healthKitActiveBurn: Calendar.current.isDateInToday(selectedDate) ? healthKit.todayActiveBurnKcal : historicalActivity
+            healthKitActiveBurn: selectedDate == recordDay
+                ? healthKit.todayActiveBurnKcal
+                : historicalActivity?.activity(on: selectedDate)
         )
     }
 
@@ -69,10 +81,7 @@ struct DietView: View {
                 }
             }
             .navigationTitle("饮食热量")
-            .task(id: selectedDate) { await refreshActivity() }
-            .onChange(of: healthKit.hasRequestedAccess) { _, _ in
-                Task { await refreshActivity() }
-            }
+            .task(id: [selectedDate, healthKit.lastRefresh ?? .distantPast]) { await refreshActivity() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 14) {
@@ -111,10 +120,10 @@ struct DietView: View {
                 AISettingsSheet()
             }
             .sheet(isPresented: $showAIMealSheet) {
-                MealCaptureSheet(targetDate: selectedDate)
+                MealCaptureSheet(targetDate: mealTime)
             }
             .sheet(isPresented: $showManualMealSheet) {
-                MealCaptureSheet(targetDate: selectedDate, manual: true)
+                MealCaptureSheet(targetDate: mealTime, manual: true)
             }
             .sheet(isPresented: $showEvidenceSheet) {
                 ScienceEvidenceSheet(initialTopic: ScienceEvidenceLibrary.all.first)
@@ -149,20 +158,17 @@ struct DietView: View {
     private func refreshActivity() async {
         historicalActivity = nil
         let date = selectedDate
-        guard healthKit.hasRequestedAccess else { return }
-        if Calendar.current.isDateInToday(date) {
-            await healthKit.refreshAllMetrics(for: Date())
-        } else {
-            let energy = await healthKit.activeBurn(for: date)
-            if !Task.isCancelled && selectedDate == date { historicalActivity = energy }
-        }
+        guard date < recordDay, healthKit.hasRequestedAccess else { return }
+        let energy = await healthKit.activeBurn(for: date)
+        guard !Task.isCancelled, selectedDate == date else { return }
+        historicalActivity = HealthDay(date: date, activeKcal: energy, restingBPM: nil)
     }
 
     private var dateSelectorRow: some View {
         HStack {
             Button {
-                if let prev = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) {
-                    selectedDate = prev
+                if let prev = Calendar.current.date(byAdding: .day, value: -1, to: mealTime) {
+                    historyDate = prev
                 }
             } label: {
                 Image(systemName: "chevron.left")
@@ -173,7 +179,7 @@ struct DietView: View {
 
             Spacer()
 
-            Text(Calendar.current.isDateInToday(selectedDate)
+            Text(selectedDate == recordDay
                  ? "今天 · \(selectedDate.formatted(date: .abbreviated, time: .omitted))"
                  : selectedDate.formatted(date: .abbreviated, time: .omitted))
                 .font(.subheadline.weight(.semibold))
@@ -182,15 +188,15 @@ struct DietView: View {
             Spacer()
 
             Button {
-                if let next = Calendar.current.date(byAdding: .day, value: 1, to: selectedDate) {
-                    selectedDate = min(next, Date())
+                if let next = Calendar.current.date(byAdding: .day, value: 1, to: mealTime) {
+                    historyDate = next < recordDay ? next : nil
                 }
             } label: {
                 Image(systemName: "chevron.right")
                     .foregroundStyle(AppTheme.textSecondary)
                     .padding(8)
             }
-            .disabled(Calendar.current.isDateInToday(selectedDate))
+            .disabled(selectedDate == recordDay)
             .accessibilityLabel("后一天")
         }
         .glassCard(padding: 8)
@@ -272,7 +278,7 @@ struct DietView: View {
                         .foregroundStyle(AppTheme.workingBlue)
                     Text("查看热量估算方法与适用范围")
                     Spacer()
-                    Text("2 篇依据")
+                    Image(systemName: "chevron.right")
                     Image(systemName: "chevron.right")
                 }
                 .font(.caption2.weight(.medium))

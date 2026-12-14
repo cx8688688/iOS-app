@@ -6,6 +6,7 @@ final class HealthKitService: ObservableObject {
     private static let requestKey = "trainlog.health.didRequest.v1"
     private let healthStore = HKHealthStore()
     private var refreshID = UUID()
+    private var metricsDay: Date?
 
     let isAvailable = HKHealthStore.isHealthDataAvailable()
     @Published private(set) var hasRequestedAccess = UserDefaults.standard.bool(forKey: HealthKitService.requestKey)
@@ -15,7 +16,7 @@ final class HealthKitService: ObservableObject {
     @Published private var metrics = HealthSnapshot()
 
     var snapshot: HealthSnapshot {
-        guard let lastRefresh, Calendar.current.isDateInToday(lastRefresh) else { return HealthSnapshot() }
+        guard metricsDay == Calendar.current.startOfDay(for: Date()) else { return HealthSnapshot() }
         return metrics
     }
 
@@ -60,6 +61,7 @@ final class HealthKitService: ObservableObject {
     func refreshAllMetrics(for date: Date) async {
         guard isAvailable, hasRequestedAccess, Calendar.current.isDateInToday(date) else { return }
         let id = UUID()
+        let day = Calendar.current.startOfDay(for: date)
         refreshID = id
         isRefreshing = true
         defer { if id == refreshID { isRefreshing = false } }
@@ -68,12 +70,13 @@ final class HealthKitService: ObservableObject {
         async let history = previousWeek(.activeEnergyBurned, unit: .kilocalorie(), asOf: date)
         async let sleep = sleepDuration(asOf: date)
         async let heart = latest(.restingHeartRate, unit: .count().unitDivided(by: .minute()),
-                                 since: Calendar.current.startOfDay(for: date), until: date)
+                                 since: day, until: date)
         async let restingHistory = previousWeek(.restingHeartRate, unit: .count().unitDivided(by: .minute()), asOf: date)
         async let weight = latest(.bodyMass, unit: .gramUnit(with: .kilo),
                                   since: Calendar.current.date(byAdding: .day, value: -30, to: date), until: date)
         let (burn, previous, hours, pulse, priorHeart, mass) = await (activity, history, sleep, heart, restingHistory, weight)
-        guard id == refreshID, !Task.isCancelled, Calendar.current.isDateInToday(date) else { return }
+        guard id == refreshID, !Task.isCancelled, day == Calendar.current.startOfDay(for: Date()) else { return }
+        metricsDay = day
         metrics = HealthSnapshot(
             todayActiveBurnKcal: burn, lastNightSleepHours: hours,
             restingHeartRateBPM: pulse?.value, latestWeightKg: mass?.value, weightDate: mass?.date,

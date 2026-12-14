@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.recordDay) private var recordDay
     @EnvironmentObject private var healthKit: HealthKitService
     @Query(
         filter: #Predicate<WorkoutSession> { $0.statusRaw == "inProgress" },
@@ -43,7 +44,7 @@ struct HomeWorkoutView: View {
 
     private var todayBudget: DailyCalorieBudget {
         NutritionCalculator.budget(
-            on: Date(), profile: profile, sessions: completedSessions, meals: allMeals,
+            on: recordDay, profile: profile, sessions: completedSessions, meals: allMeals,
             healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
     }
@@ -189,7 +190,7 @@ struct HomeWorkoutView: View {
     }
 
     private var tearOffCalendarCard: some View {
-        let now = Date()
+        let now = recordDay
         let monthText = "\(Calendar.current.component(.month, from: now))月"
         let dayText = "\(Calendar.current.component(.day, from: now))"
         let weekdayText = "星期\(Weekday.from(date: now).shortLabel)"

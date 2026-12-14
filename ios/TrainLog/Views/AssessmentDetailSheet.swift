@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AssessmentDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.recordDay) private var recordDay
     @EnvironmentObject private var healthKit: HealthKitService
     @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw == "completed" })
     private var sessions: [WorkoutSession]
@@ -15,7 +16,7 @@ struct AssessmentDetailSheet: View {
 
     private var assessment: PersonalAssessment {
         let budget = NutritionCalculator.budget(
-            on: Date(), profile: profile, sessions: sessions, meals: meals,
+            on: recordDay, profile: profile, sessions: sessions, meals: meals,
             healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
         return PersonalAssessmentEngine.evaluate(

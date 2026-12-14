@@ -96,12 +96,19 @@ final class M4CoreTests: XCTestCase {
     }
 
     func testScienceEvidenceLibraryCoversAllCategoriesWithCitations() {
+        var identifiers = Set<Int>()
         for category in EvidenceCategory.allCases {
             let topics = ScienceEvidenceLibrary.topics(for: category)
             XCTAssertFalse(topics.isEmpty, "Missing evidence topic for \(category.rawValue)")
             for topic in topics {
                 XCTAssertFalse(topic.references.isEmpty)
                 XCTAssertFalse(topic.practicalRule.isEmpty)
+                for reference in topic.references {
+                    XCTAssertTrue(identifiers.insert(reference.pubMedID).inserted)
+                    XCTAssertGreaterThan(reference.pubMedID, 0)
+                    XCTAssertEqual(reference.url?.absoluteString, "https://pubmed.ncbi.nlm.nih.gov/\(reference.pubMedID)/")
+                    XCTAssertFalse(reference.takeaway.isEmpty)
+                }
             }
         }
     }

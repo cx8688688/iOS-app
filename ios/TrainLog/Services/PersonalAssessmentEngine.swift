@@ -5,6 +5,10 @@ struct HealthDay: Identifiable, Equatable {
     let activeKcal: Double?
     let restingBPM: Double?
     var id: Date { date }
+
+    func activity(on day: Date, calendar: Calendar = .current) -> Double? {
+        date == calendar.startOfDay(for: day) ? activeKcal : nil
+    }
 }
 
 struct HealthSnapshot: Equatable {

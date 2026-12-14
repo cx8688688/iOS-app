@@ -6,6 +6,7 @@ struct AIWorkoutLogSheet: View {
     @Environment(\.modelContext) private var modelContext
 
     @State private var rawText = ""
+    @State private var recordedAt = Date()
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var draft: WorkoutDraft?
@@ -124,7 +125,7 @@ struct AIWorkoutLogSheet: View {
                     replacesDraft: draft != nil, beforeReview: { speechRecognizer.stopRecording() },
                     isLoading: $isLoading, errorMessage: $errorMessage
                 ) { provider in
-                    draft = try await provider.parseWorkout(text: rawText, referenceDate: Date())
+                    draft = try await provider.parseWorkout(text: rawText)
                     inputChanged = false
                 }
             }
@@ -144,6 +145,10 @@ struct AIWorkoutLogSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("核对已完成的训练").font(.headline)
                 DraftWarnings(warnings: editing.wrappedValue.uncertainties)
+                DatePicker("训练时间", selection: $recordedAt, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                    .font(.subheadline)
+                Text("补记时请选实际训练日期。时间只在本机使用，不根据描述猜测时长。")
+                    .font(.footnote).foregroundStyle(.secondary)
                 TextField("训练标题", text: editing.title)
                     .font(.headline).textFieldStyle(.roundedBorder)
                 TextField("训练备注", text: editing.notes, axis: .vertical)
@@ -172,7 +177,7 @@ struct AIWorkoutLogSheet: View {
     private func saveDraftToHistory() {
         guard let currentDraft = draft, !didSave, !isLoading, !inputChanged else { return }
         do {
-            try RecordStore.saveWorkout(currentDraft, in: modelContext)
+            try RecordStore.saveWorkout(currentDraft, date: recordedAt, in: modelContext)
             didSave = true
             dismiss()
         } catch {

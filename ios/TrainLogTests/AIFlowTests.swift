@@ -69,6 +69,30 @@ final class AIFlowTests: XCTestCase {
         }
     }
 
+    func testWorkoutTemplateAndTextMealRequestsCarryOnlyTheirReviewedInputs() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PreviewProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let provider = OpenAICompatibleProvider(
+            baseURL: "https://example.invalid/v1", apiKey: "test-only",
+            textModel: "text-draft", visionModel: "plan-image", urlSession: session
+        )
+        let workout = try await provider.parseWorkout(text: "坐姿划船八次")
+        XCTAssertEqual(workout.rawInput, "坐姿划船八次")
+        XCTAssertEqual(workout.exercises.first?.sets.first?.reps, 8)
+        let template = try await provider.generateTemplate(prompt: "帮我做个居家模板")
+        XCTAssertEqual(template.rawInput, "帮我做个居家模板")
+        let meal = try await provider.estimateMeal(text: "早餐一个鸡蛋", imageJPEGData: nil)
+        XCTAssertEqual(meal.rawInput, "早餐一个鸡蛋")
+        XCTAssertEqual(meal.mealType, .breakfast)
+        let imported = try await provider.importTemplateFromImage(
+            text: "识别左栏", imageJPEGData: Data([0xff, 0xd8, 0xff, 0xd9])
+        )
+        XCTAssertEqual(imported.rawInput, "识别左栏")
+        XCTAssertNil(imported.exercises.first?.sets.first?.weightKg)
+    }
+
     func testServiceFailuresDoNotEchoRawReplies() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [PreviewProtocol.self]
@@ -286,21 +310,31 @@ final class AIFlowTests: XCTestCase {
         let context = container.mainContext
         var draft = try AIDraftParser.parseWorkoutDraft(
             from: #"{"title":"训练","exercises":[{"name":"划船","sets":[{"reps":8}]}]}"#,
-            rawInput: "今天划船"
+            rawInput: "昨天划船"
         )
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: Date()))
+        XCTAssertThrowsError(try RecordStore.saveWorkout(draft, date: .distantFuture, in: context)) { error in
+            XCTAssertFalse(error is AIError)
+        }
         draft.exercises[0].name = " "
-        XCTAssertThrowsError(try RecordStore.saveWorkout(draft, in: context))
+        XCTAssertThrowsError(try RecordStore.saveWorkout(draft, date: yesterday, in: context))
         draft.exercises[0].name = "坐姿划船"
         draft.exercises[0].sets[0].reps = -1
-        XCTAssertThrowsError(try RecordStore.saveWorkout(draft, in: context))
+        XCTAssertThrowsError(try RecordStore.saveWorkout(draft, date: yesterday, in: context))
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSession>()), 0)
         draft.exercises[0].sets[0].reps = 12
         draft.exercises[0].sets.insert(WorkoutDraftSet(type: .warmup, reps: 5), at: 0)
-        try RecordStore.saveWorkout(draft, in: context)
+        try RecordStore.saveWorkout(draft, date: yesterday, in: context)
         let reader = ModelContext(container)
         let saved = try XCTUnwrap(reader.fetch(FetchDescriptor<WorkoutSession>()).first)
         XCTAssertEqual(saved.status, .completed)
-        XCTAssertTrue(saved.notes.contains("今天划船"))
+        XCTAssertEqual(saved.startedAt, yesterday)
+        XCTAssertEqual(saved.endedAt, yesterday)
+        XCTAssertEqual(saved.exercises.first?.sortedSets.first?.completedAt, yesterday)
+        XCTAssertEqual(NutritionCalculator.budget(
+            on: Date(), profile: BodyProfile(), sessions: [saved], meals: [], healthKitActiveBurn: nil
+        ).workoutBonusKcal, 0)
+        XCTAssertTrue(saved.notes.contains("昨天划船"))
         XCTAssertEqual(saved.exercises.first?.name, "坐姿划船")
         XCTAssertEqual(saved.exercises.first?.sortedSets.first?.type, .warmup)
         XCTAssertEqual(saved.exercises.first?.sortedSets.last?.reps, 12)
@@ -401,6 +435,9 @@ final class AIFlowTests: XCTestCase {
         var meal = MealDraft(mealType: .lunch, items: [], notes: "", uncertainties: [], rawInput: "午餐")
         XCTAssertThrowsError(try RecordStore.saveMeal(meal, date: Date(), in: context))
         meal.items = [MealDraftItem(name: "饭", portion: "一碗", kcal: 230)]
+        XCTAssertThrowsError(try RecordStore.saveMeal(meal, date: .distantFuture, in: context)) { error in
+            XCTAssertFalse(error is AIError)
+        }
         let entry = try RecordStore.saveMeal(meal, date: Date(), in: context)
         XCTAssertEqual(entry.totalKcal, 230)
         XCTAssertEqual(entry.rawInput, "午餐")
@@ -445,16 +482,32 @@ private final class PreviewProtocol: URLProtocol {
             for message in messages { XCTAssertEqual(Set(message.keys), ["role", "content"]) }
             let answer: String
             var status = 200
-            if model == "vision-unit-test" {
+            if model == "vision-unit-test" || model == "plan-image" {
                 let parts = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
                 XCTAssertEqual(parts.count, 2)
                 XCTAssertEqual(parts.first?["type"] as? String, "text")
-                XCTAssertEqual(parts.first?["text"] as? String, "请结合描述估算热量：只吃了半碗")
+                let expected = model == "plan-image" ? "请结合备注识别图片中的训练计划：识别左栏" : "请结合描述估算热量：只吃了半碗"
+                XCTAssertEqual(parts.first?["text"] as? String, expected)
                 XCTAssertEqual(parts.last?["type"] as? String, "image_url")
                 let image = try XCTUnwrap(parts.last?["image_url"] as? [String: String])
                 let bytes = Data([0xff, 0xd8, 0xff, 0xd9]).base64EncodedString()
                 XCTAssertEqual(image, ["url": "data:image/jpeg;base64,\(bytes)"])
-                answer = #"{"meal_type":"lunch","items":[{"name":"饭","kcal":180}]}"#
+                answer = model == "plan-image"
+                    ? #"{"name":"手写计划","exercises":[{"name":"深蹲","sets":[{"type":"working"}]}]}"#
+                    : #"{"meal_type":"lunch","items":[{"name":"饭","kcal":180}]}"#
+            } else if model == "text-draft" {
+                let text = try XCTUnwrap(messages.last?["content"] as? String)
+                switch text {
+                case "坐姿划船八次":
+                    answer = #"{"title":"划船","exercises":[{"name":"坐姿划船","sets":[{"reps":8}]}]}"#
+                case "帮我做个居家模板":
+                    answer = #"{"name":"居家","exercises":[{"name":"俯卧撑","sets":[{"reps":8}]}]}"#
+                case "早餐一个鸡蛋":
+                    answer = #"{"meal_type":"breakfast","items":[{"name":"鸡蛋","kcal":70}]}"#
+                default:
+                    XCTFail("Unexpected draft request")
+                    throw AIError.emptyInput
+                }
             } else if model.hasPrefix("status-") {
                 status = try XCTUnwrap(Int(model.dropFirst("status-".count)))
                 answer = "用户的私密文字 test-only"

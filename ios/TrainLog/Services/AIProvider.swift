@@ -215,7 +215,7 @@ struct WeeklyPlanInput: Equatable {
 }
 
 protocol AIProvider {
-    func parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft
+    func parseWorkout(text: String) async throws -> WorkoutDraft
     func generateTemplate(prompt: String) async throws -> TemplateDraft
     func importTemplateFromImage(text: String?, imageJPEGData: Data) async throws -> TemplateDraft
     func generateWeeklyPlan(_ input: WeeklyPlanInput) async throws -> WeeklyPlanDraft

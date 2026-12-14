@@ -40,7 +40,7 @@ final class OpenAICompatibleProvider: AIProvider {
         self.urlSession = urlSession ?? Self.transport
     }
 
-    func parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft {
+    func parseWorkout(text: String) async throws -> WorkoutDraft {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw AIError.emptyInput }
         guard !textModel.isEmpty else { throw AIError.missingTextModel }
@@ -264,7 +264,7 @@ final class OpenAICompatibleProvider: AIProvider {
 }
 
 final class LocalAIProvider: AIProvider {
-    func parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft {
+    func parseWorkout(text: String) async throws -> WorkoutDraft {
         throw AIError.localModelUnavailable
     }
 

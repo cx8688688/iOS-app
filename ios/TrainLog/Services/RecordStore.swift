@@ -21,6 +21,11 @@ extension TemplateDraft {
 
 @MainActor
 enum RecordStore {
+    private struct ValidationError: LocalizedError {
+        let reason: String
+        var errorDescription: String? { reason }
+    }
+
     nonisolated static func open(
         configuration: ModelConfiguration = ModelConfiguration(cloudKitDatabase: .none)
     ) async throws -> ModelContainer {
@@ -58,7 +63,7 @@ enum RecordStore {
                 return
             }
             guard existing.modelContext === context, !existing.isDeleted else {
-                throw AIError.invalidResponse("原模板已不可用")
+                throw ValidationError(reason: "原模板已不可用")
             }
             existing.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
             existing.notes = draft.notes
@@ -96,12 +101,12 @@ enum RecordStore {
               draft.days.count == Weekday.allCases.count,
               Set(draft.days.map(\.weekday)).count == Weekday.allCases.count,
               draft.days.contains(where: { !$0.isRestDay }) else {
-            throw AIError.invalidResponse("请检查计划名称和一周七天的安排")
+            throw ValidationError(reason: "请检查计划名称和一周七天的安排")
         }
         for day in draft.days {
             guard day.isRestDay == (day.templateDraft == nil),
                   !day.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw AIError.invalidResponse("请检查\(day.weekday.fullLabel)的安排")
+                throw ValidationError(reason: "请检查\(day.weekday.fullLabel)的安排")
             }
             if let template = day.templateDraft {
                 try validate(name: template.name, exercises: template.exercises)
@@ -118,42 +123,48 @@ enum RecordStore {
         }
     }
 
-    static func saveWorkout(_ draft: WorkoutDraft, in context: ModelContext) throws {
+    static func saveWorkout(_ draft: WorkoutDraft, date: Date, in context: ModelContext) throws {
+        guard date.timeIntervalSinceReferenceDate.isFinite, date <= Date() else {
+            throw ValidationError(reason: "已完成的训练时间不能晚于现在")
+        }
         try validate(name: draft.title, exercises: draft.exercises)
-        try commit(in: context) { context.insert(AIDraftParser.makeWorkoutSession(from: draft)) }
+        try commit(in: context) { context.insert(AIDraftParser.makeWorkoutSession(from: draft, now: date)) }
     }
 
     private static func validate(name: String, exercises: [TemplateDraftExercise]) throws {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !exercises.isEmpty, Set(exercises.map(\.id)).count == exercises.count else {
-            throw AIError.invalidResponse("请填写名称并保留至少一个动作")
+            throw ValidationError(reason: "请填写名称并保留至少一个动作")
         }
         for exercise in exercises {
             guard !exercise.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   (0...600).contains(exercise.defaultRestSeconds), !exercise.sets.isEmpty,
                   Set(exercise.sets.map(\.id)).count == exercise.sets.count else {
-                throw AIError.invalidResponse("请检查动作名、组数和休息时间")
+                throw ValidationError(reason: "请检查动作名、组数和休息时间")
             }
             for set in exercise.sets {
                 if let weight = set.weightKg, !AIDraftParser.isValidNumber(weight) {
-                    throw AIError.invalidResponse("请检查重量")
+                    throw ValidationError(reason: "请检查重量")
                 }
                 if let reps = set.reps, reps < 0 || reps > Int32.max {
-                    throw AIError.invalidResponse("请检查次数")
+                    throw ValidationError(reason: "请检查次数")
                 }
             }
         }
     }
 
     static func saveMeal(_ draft: MealDraft, date: Date, in context: ModelContext) throws -> MealEntry {
+        guard date.timeIntervalSinceReferenceDate.isFinite, date <= Date() else {
+            throw ValidationError(reason: "用餐时间不能晚于现在")
+        }
         guard !draft.items.isEmpty, AIDraftParser.isValidNumber(draft.totalKcal) else {
-            throw AIError.invalidResponse("请检查餐食和总热量")
+            throw ValidationError(reason: "请检查餐食和总热量")
         }
         for item in draft.items {
             guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   AIDraftParser.isValidNumber(item.kcal),
                   [item.proteinG, item.carbsG, item.fatG].compactMap({ $0 }).allSatisfy(AIDraftParser.isValidNumber) else {
-                throw AIError.invalidResponse("请填写食物名称，并检查热量和营养素数值")
+                throw ValidationError(reason: "请填写食物名称，并检查热量和营养素数值")
             }
         }
         let meal = AIDraftParser.makeMealEntry(from: draft, now: date)

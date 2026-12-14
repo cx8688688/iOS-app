@@ -8,28 +8,45 @@ struct TrainLogApp: App {
     @StateObject private var aiConfig = AIConfigurationStore()
     @StateObject private var watchSync = WatchSyncManager()
     @StateObject private var healthKit = HealthKitService()
+    @State private var records: ModelContainer?
+    @State private var loadErrorCode: Int?
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
-                .environmentObject(audioCueService)
-                .environmentObject(restTimer)
-                .environmentObject(aiConfig)
-                .environmentObject(watchSync)
-                .environmentObject(healthKit)
-                .preferredColorScheme(.light)
+            Group {
+                if let records {
+                    RootTabView()
+                        .modelContainer(records)
+                        .environmentObject(audioCueService)
+                        .environmentObject(restTimer)
+                        .environmentObject(aiConfig)
+                        .environmentObject(watchSync)
+                        .environmentObject(healthKit)
+                } else if let loadErrorCode {
+                    ContentUnavailableView {
+                        Label("无法打开本机记录", systemImage: "externaldrive.badge.exclamationmark")
+                    } description: {
+                        Text("请解锁设备并检查剩余空间，然后重试。请勿卸载应用，以免丢失本机记录。\n错误代码 \(loadErrorCode)")
+                    } actions: {
+                        Button("重试") { self.loadErrorCode = nil }
+                            .buttonStyle(.borderedProminent)
+                    }
+                } else {
+                    ProgressView("正在打开本机记录…")
+                        .task {
+                            do {
+                                let container = try await RecordStore.open()
+                                try Task.checkCancellation()
+                                records = container
+                            } catch is CancellationError {
+                                return
+                            } catch {
+                                loadErrorCode = (error as NSError).code
+                            }
+                        }
+                }
+            }
+            .preferredColorScheme(.light)
         }
-        .modelContainer(for: [
-            WorkoutTemplate.self,
-            TemplateExercise.self,
-            TemplateSet.self,
-            WorkoutSession.self,
-            ExerciseEntry.self,
-            SetEntry.self,
-            MealEntry.self,
-            FoodItem.self,
-            WeeklyPlan.self,
-            WeeklyPlanItem.self
-        ])
     }
 }

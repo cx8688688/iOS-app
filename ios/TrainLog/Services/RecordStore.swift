@@ -21,6 +21,23 @@ extension TemplateDraft {
 
 @MainActor
 enum RecordStore {
+    nonisolated static func open(
+        configuration: ModelConfiguration = ModelConfiguration(cloudKitDatabase: .none)
+    ) async throws -> ModelContainer {
+        try Task.checkCancellation()
+        if !configuration.isStoredInMemoryOnly {
+            try FileManager.default.createDirectory(
+                at: configuration.url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+        }
+        return try ModelContainer(
+            for: WorkoutTemplate.self, TemplateExercise.self, TemplateSet.self, WorkoutSession.self,
+            ExerciseEntry.self, SetEntry.self, MealEntry.self, FoodItem.self, WeeklyPlan.self, WeeklyPlanItem.self,
+            configurations: configuration
+        )
+    }
+
     static func commit(in context: ModelContext, _ changes: () throws -> Void) throws {
         if context.hasChanges { try context.save() }
         do {

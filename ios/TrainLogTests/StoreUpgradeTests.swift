@@ -85,11 +85,7 @@ final class StoreUpgradeTests: XCTestCase {
         defer { try? files.removeItem(at: directory) }
         let url = directory.appendingPathComponent("upgrade.store")
         let originalID = try writePreviousStore(at: url)
-        let container = try ModelContainer(
-            for: WorkoutTemplate.self, TemplateExercise.self, TemplateSet.self, WorkoutSession.self,
-            ExerciseEntry.self, SetEntry.self, MealEntry.self, FoodItem.self, WeeklyPlan.self, WeeklyPlanItem.self,
-            configurations: ModelConfiguration(url: url, cloudKitDatabase: .none)
-        )
+        let container = try await RecordStore.open(configuration: ModelConfiguration(url: url, cloudKitDatabase: .none))
         let reader = container.mainContext
         let plan = try XCTUnwrap(reader.fetch(FetchDescriptor<WeeklyPlan>()).first)
         XCTAssertEqual(plan.id, originalID)
@@ -109,5 +105,32 @@ final class StoreUpgradeTests: XCTestCase {
         try reader.save()
         let fresh = ModelContext(container)
         XCTAssertEqual(try fresh.fetch(FetchDescriptor<WeeklyPlan>()).first?.sourceText, "补充的训练要求")
+    }
+
+    @MainActor
+    func testOpeningStorePreservesObstructionAndCanRetryInTheSameLocation() async throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: directory) }
+        let parent = directory.appendingPathComponent("Application Support")
+        let sentinel = Data("已有内容".utf8)
+        try sentinel.write(to: parent)
+        let target = parent.appendingPathComponent("default.store")
+        let configuration = ModelConfiguration(url: target, cloudKitDatabase: .none)
+        do {
+            _ = try await RecordStore.open(configuration: configuration)
+            XCTFail("Storage must report a blocked parent directory")
+        } catch {
+            XCTAssertEqual(try Data(contentsOf: parent), sentinel)
+        }
+        try files.removeItem(at: parent)
+        let container = try await RecordStore.open(configuration: configuration)
+        let meal = MealEntry(rawInput: "测试餐")
+        container.mainContext.insert(meal)
+        try container.mainContext.save()
+        XCTAssertTrue(files.fileExists(atPath: target.path))
+        let reader = ModelContext(container)
+        XCTAssertEqual(try reader.fetch(FetchDescriptor<MealEntry>()).map(\.rawInput), ["测试餐"])
     }
 }

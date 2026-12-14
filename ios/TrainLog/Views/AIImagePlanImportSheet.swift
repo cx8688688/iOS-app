@@ -1,180 +1,84 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
-import UIKit
 
 struct AIImagePlanImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var aiConfig: AIConfigurationStore
-    @EnvironmentObject private var watchSync: WatchSyncManager
-
-    @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var allTemplates: [WorkoutTemplate]
-
-    @State private var selectedItem: PhotosPickerItem?
-    @State private var selectedImageData: Data?
+    @State private var imageData: Data?
     @State private var extraNote = ""
+    @State private var preparingImage = false
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var draft: TemplateDraft?
+    @State private var didSave = false
 
     var body: some View {
         NavigationStack {
             ZStack {
                 AppTheme.background
-
                 ScrollView {
-                    VStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("上传手写训练计划或截图，自动转为模板")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-
-                            PhotosPicker(selection: $selectedItem, matching: .images) {
-                                HStack {
-                                    Image(systemName: selectedImageData == nil ? "photo.badge.plus" : "checkmark.circle.fill")
-                                        .foregroundStyle(selectedImageData == nil ? AppTheme.workingBlue : AppTheme.primaryAccent)
-                                    Text(selectedImageData == nil ? "选择计划图片 / 手写照片" : "已选择图片（点击更换）")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(AppTheme.textPrimary)
-                                    Spacer()
-                                }
-                                .padding(14)
-                                .background(AppTheme.elevatedSurface)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("拍下手写计划，或从相册选择截图").font(.headline)
+                            AIPhotoInput(imageData: $imageData, isPreparing: $preparingImage)
+                            TextField("可补充图片里看不清的内容", text: $extraNote, axis: .vertical)
+                                .textFieldStyle(.roundedBorder)
+                            AIRequestButton(
+                                title: "识别训练模板", userText: extraNote, imageData: imageData,
+                                isLoading: $isLoading, errorMessage: $errorMessage
+                            ) { provider in
+                                guard let imageData else { throw AIError.emptyInput }
+                                draft = try await provider.importTemplateFromImage(text: extraNote, imageJPEGData: imageData)
                             }
-
-                            TextField("补充说明（可选，如：帮我给第一个动作加2组热身）", text: $extraNote)
-                                .padding(10)
-                                .background(AppTheme.elevatedSurface)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                            Button {
-                                Task { await runImport() }
-                            } label: {
-                                HStack {
-                                    if isLoading { ProgressView().tint(.black) }
-                                    else { Image(systemName: "viewfinder") }
-                                    Text(isLoading ? "视觉模型识别中..." : "识别并生成训练模板")
-                                }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                                .background(AppTheme.sunshineYellow)
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .disabled(isLoading || selectedImageData == nil)
-                            .buttonStyle(.plain)
+                            .disabled(preparingImage || imageData == nil)
                         }
                         .glassCard()
-
-                        if isLoading {
-                            AIThinkingCard(scene: .workoutPlan)
+                        .disabled(isLoading)
+                        .onChange(of: imageData) { _, _ in
+                            draft = nil
+                            errorMessage = nil
+                        }
+                        .onChange(of: extraNote) { _, _ in
+                            draft = nil
+                            errorMessage = nil
                         }
 
+                        if isLoading { AIThinkingCard(scene: .workoutPlan) }
                         if let errorMessage {
-                            Text(errorMessage)
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.failureRed)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .glassCard()
+                            Text(verbatim: errorMessage).font(.footnote).foregroundStyle(AppTheme.failureRed)
                         }
 
-                        if let currentDraft = draft {
+                        if let editing = Binding($draft) {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("识别结果预览")
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.primaryAccent)
-
-                                TextField("模板名称", text: Binding(
-                                    get: { draft?.name ?? "" },
-                                    set: { draft?.name = $0 }
-                                ))
-                                .font(.headline)
-                                .padding(10)
-                                .background(AppTheme.elevatedSurface)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                                ForEach(currentDraft.exercises) { ex in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("\(ex.name) · 休息 \(ex.defaultRestSeconds)s")
-                                            .font(.subheadline.weight(.semibold))
-                                        Text(ex.sets.map { "\($0.type.shortLabel) \($0.weightKg.map { String(format: "%.0fkg", $0) } ?? "--")×\($0.reps.map(String.init) ?? "--")" }.joined(separator: "  "))
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundStyle(AppTheme.textSecondary)
-                                    }
-                                    .padding(10)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(AppTheme.elevatedSurface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                }
-
-                                Button {
-                                    saveTemplate(currentDraft)
-                                } label: {
-                                    Text("保存为模板并同步手表")
-                                        .font(.headline)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 13)
-                                        .background(AppTheme.primaryAccent)
-                                        .foregroundStyle(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
+                                Text("核对识别结果").font(.headline)
+                                TemplateDraftEditor(draft: editing)
+                                Button("确认保存为模板") { saveTemplate() }
+                                    .buttonStyle(.borderedProminent)
+                                    .frame(maxWidth: .infinity)
                             }
                             .glassCard()
+                            .disabled(isLoading || didSave || preparingImage)
                         }
                     }
                     .padding()
                 }
             }
-            .navigationTitle("图片 / 手写计划导入")
+            .navigationTitle("图片导入计划")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-            }
-            .onChange(of: selectedItem) { _, newItem in
-                Task {
-                    guard let newItem,
-                          let raw = try? await newItem.loadTransferable(type: Data.self),
-                          let uiImage = UIImage(data: raw),
-                          let jpeg = uiImage.jpegData(compressionQuality: 0.7) else {
-                        return
-                    }
-                    await MainActor.run {
-                        selectedImageData = jpeg
-                    }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
             }
         }
     }
 
-    @MainActor
-    private func runImport() async {
-        guard let imageData = selectedImageData else { return }
-        errorMessage = nil
-        isLoading = true
-        defer { isLoading = false }
-
+    private func saveTemplate() {
+        guard let draft, !didSave, !isLoading else { return }
         do {
-            draft = try await aiConfig.makeProvider().importTemplateFromImage(
-                text: extraNote.isEmpty ? nil : extraNote,
-                imageJPEGData: imageData
-            )
+            try RecordStore.saveTemplate(draft, in: modelContext)
+            didSave = true
+            dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "保存失败，草稿仍在。\(error.localizedDescription)"
         }
-    }
-
-    private func saveTemplate(_ currentDraft: TemplateDraft) {
-        let template = AIDraftParser.makeWorkoutTemplate(from: currentDraft)
-        modelContext.insert(template)
-        try? modelContext.save()
-        watchSync.syncTemplates(allTemplates + [template])
-        dismiss()
     }
 }

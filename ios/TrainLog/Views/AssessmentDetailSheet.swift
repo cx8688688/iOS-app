@@ -1,131 +1,117 @@
+import SwiftData
 import SwiftUI
 
 struct AssessmentDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var healthKit: HealthKitService
-    @EnvironmentObject private var aiConfig: AIConfigurationStore
-
-    let assessment: PersonalAssessment
-    let budget: DailyCalorieBudget
+    @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw == "completed" })
+    private var sessions: [WorkoutSession]
+    @Query private var meals: [MealEntry]
     let profile: BodyProfile
-
+    @State private var question = ""
     @State private var aiAdvice: String?
     @State private var isLoadingAI = false
     @State private var aiError: String?
 
+    private var assessment: PersonalAssessment {
+        let budget = NutritionCalculator.budget(
+            on: Date(), profile: profile, sessions: sessions, meals: meals,
+            healthKitActiveBurn: healthKit.todayActiveBurnKcal
+        )
+        return PersonalAssessmentEngine.evaluate(
+            health: healthKit.snapshot,
+            weeklyWorkoutCount: MuscleRecoveryEngine.summarizeCurrentWeek(sessions: sessions).weeklySessionCount,
+            budget: budget, profile: profile
+        )
+    }
+
     var body: some View {
+        let report = assessment
         NavigationStack {
             ZStack {
-                AppTheme.background.ignoresSafeArea()
-
+                AppTheme.background
                 ScrollView {
-                    VStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 16) {
                         VStack(spacing: 8) {
-                            Text("今日恢复与状态评分")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
-                            Text("\(assessment.score)")
-                                .font(.system(size: 46, weight: .bold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(scoreColor)
-                            Text("\(assessment.level.rawValue) · \(assessment.headline)")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .multilineTextAlignment(.center)
+                            Label("本机评估", systemImage: "lock.fill")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            if let score = report.score {
+                                Text("\(score)")
+                                    .font(.system(size: 46, weight: .bold, design: .rounded).monospacedDigit())
+                            }
+                            Text(report.headline)
+                                .font(.headline).multilineTextAlignment(.center)
+                            Text("仅供训练记录参考，不能用于判断疾病或运动安全。")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
                         .glassCard()
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("苹果健康数据依据")
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                Spacer()
-                                if healthKit.isAvailable {
-                                    Button(healthKit.isAuthorized ? "刷新数据" : "连接苹果健康") {
-                                        Task {
-                                            if healthKit.isAuthorized {
-                                                await healthKit.refreshAllMetrics(for: Date())
-                                            } else {
-                                                await healthKit.requestAuthorization()
-                                            }
-                                        }
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(AppTheme.workingBlue)
-                                }
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("苹果健康与本周训练").font(.headline)
+                            ForEach(report.highlights, id: \.self) { text in
+                                Text(verbatim: text).font(.subheadline)
                             }
-
-                            ForEach(assessment.highlights, id: \.self) { item in
-                                HStack(spacing: 8) {
-                                    Circle()
-                                        .fill(AppTheme.workingBlue)
-                                        .frame(width: 6, height: 6)
-                                    Text(item)
-                                        .font(.subheadline)
-                                        .foregroundStyle(AppTheme.textSecondary)
+                            if let last = healthKit.lastRefresh {
+                                Text("上次刷新 \(last.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            if let message = healthKit.statusMessage {
+                                Text(verbatim: message).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            if healthKit.isAvailable {
+                                Button {
+                                    Task { await healthKit.connectOrRefresh() }
+                                } label: {
+                                    Label(
+                                        healthKit.isRefreshing ? "正在读取…" : (healthKit.hasRequestedAccess ? "刷新数据" : "连接苹果健康"),
+                                        systemImage: "heart.fill"
+                                    )
                                 }
+                                .disabled(healthKit.isRefreshing)
+                                .buttonStyle(.bordered)
+                            }
+                            DisclosureGroup("如何计算") {
+                                Text("昨夜睡眠统计昨日 18 时至今日中午已记录的睡眠区间，重叠时段只算一次。均值只计入有记录的日期。本地参考分以 80 为起点，按睡眠时长和本周训练次数调整。静息心率和个人均值仅作对照。")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .padding(.top, 6)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .glassCard()
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("今日训练建议")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-                            Text(assessment.trainingAdvice)
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.textSecondary)
-
-                            Divider().overlay(AppTheme.cardBorder)
-
-                            Text("今日饮食建议")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-                            Text(assessment.dietAdvice)
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.textSecondary)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("训练参考").font(.headline)
+                            Text(report.trainingAdvice).font(.subheadline)
+                            Divider()
+                            Text("饮食记录").font(.headline)
+                            Text(report.dietAdvice).font(.subheadline)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .glassCard()
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            Button {
-                                Task { await fetchAIAdvice() }
-                            } label: {
-                                HStack {
-                                    if isLoadingAI {
-                                        ProgressView().tint(.white)
-                                    } else {
-                                        Image(systemName: "sparkles")
-                                    }
-                                    Text(isLoadingAI ? "AI 教练分析中..." : "获取 AI 深度个性化建议")
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("单独向 AI 提问").font(.headline)
+                            Text("只发送你在下方填写的文字。上方健康数据、评分和热量预算保留在本机。")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            TextField("例如，明天只有半小时，如何安排训练？", text: $question, axis: .vertical)
+                                .lineLimit(2...5)
+                                .textFieldStyle(.roundedBorder)
+                                .disabled(isLoadingAI)
+                                .onChange(of: question) { _, _ in
+                                    aiAdvice = nil
+                                    aiError = nil
                                 }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(AppTheme.workingBlue)
-                                .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            AIRequestButton(
+                                title: "预览并提问", userText: question,
+                                isLoading: $isLoadingAI, errorMessage: $aiError
+                            ) { provider in
+                                aiAdvice = try await provider.generatePersonalAdvice(text: question)
                             }
-                            .disabled(isLoadingAI)
-                            .buttonStyle(.plain)
-
                             if let aiError {
-                                Text(aiError)
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.failureRed)
+                                Text(verbatim: aiError).font(.caption).foregroundStyle(AppTheme.failureRed)
                             }
-
                             if let aiAdvice {
-                                Text(aiAdvice)
-                                    .font(.subheadline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                    .padding(10)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(AppTheme.elevatedSurface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                Text(verbatim: aiAdvice).font(.subheadline).textSelection(.enabled)
                             }
                         }
                         .glassCard()
@@ -133,41 +119,11 @@ struct AssessmentDetailSheet: View {
                     .padding()
                 }
             }
-            .navigationTitle("个性化状态评估")
+            .navigationTitle("今日状态")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .foregroundStyle(AppTheme.primaryAccent)
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
-        }
-    }
-
-    private var scoreColor: Color {
-        switch assessment.level {
-        case .optimal: return AppTheme.primaryAccent
-        case .steady: return AppTheme.workingBlue
-        case .fatigued: return AppTheme.warmupAmber
-        }
-    }
-
-    @MainActor
-    private func fetchAIAdvice() async {
-        aiError = nil
-        isLoadingAI = true
-        defer { isLoadingAI = false }
-
-        let context = PersonalAssessmentEngine.buildPromptContext(
-            assessment: assessment,
-            health: healthKit.snapshot,
-            budget: budget,
-            profile: profile
-        )
-        do {
-            aiAdvice = try await aiConfig.makeProvider().generatePersonalAdvice(context: context)
-        } catch {
-            aiError = error.localizedDescription
         }
     }
 }

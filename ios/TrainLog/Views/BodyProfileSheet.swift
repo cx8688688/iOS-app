@@ -27,7 +27,7 @@ struct BodyProfileSheet: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         VStack(spacing: 8) {
-                            Text("静息日建议热量上限")
+                            Text("休息日热量参考")
                                 .font(.caption)
                                 .foregroundStyle(AppTheme.textSecondary)
                             Text("\(Int(previewBudget.recommendedMaxKcal)) kcal")
@@ -106,7 +106,7 @@ struct BodyProfileSheet: View {
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(AppTheme.textPrimary)
 
-                            Text("训练日会自动叠加当日训练估算消耗，动态提高可摄入上限。")
+                            Text("有苹果健康活动数据时，仅补入超过日常活动估算的部分。无数据时按已完成训练估算。目标仅供成年人参考。")
                                 .font(.caption)
                                 .foregroundStyle(AppTheme.textSecondary)
                         }

@@ -86,11 +86,12 @@ enum MuscleRecoveryEngine {
 
         for session in sessions where session.status == .completed {
             let referenceDate = session.endedAt ?? session.startedAt
-            let hoursAgo = max(0, now.timeIntervalSince(referenceDate) / 3600.0)
-            guard hoursAgo <= 168 else { continue }
-
-            let names = ([session.title] + session.sortedExercises.map(\.name)).joined(separator: " ")
-            let groups = inferGroups(from: names)
+            let hoursAgo = now.timeIntervalSince(referenceDate) / 3600.0
+            guard (0...168).contains(hoursAgo) else { continue }
+            let performed = session.exercises.filter { $0.sets.contains(where: \.isCompleted) }
+            guard !performed.isEmpty else { continue }
+            let namedGroups = inferGroups(from: performed.map(\.name).joined(separator: " "))
+            let groups = namedGroups.isEmpty ? inferGroups(from: session.title) : namedGroups
             for group in groups {
                 if let existing = latestHitHours[group] {
                     latestHitHours[group] = min(existing, hoursAgo)
@@ -143,14 +144,17 @@ enum MuscleRecoveryEngine {
         var weekCount = 0
         var totalMin = 0
 
-        let completed = sessions.filter { $0.status == .completed }
+        let completed = sessions.filter {
+            $0.status == .completed && $0.startedAt <= now &&
+            $0.exercises.contains { $0.sets.contains(where: \.isCompleted) }
+        }
 
         for session in completed {
             if session.startedAt >= mondayStart && session.startedAt < nextMondayStart {
                 weekCount += 1
                 let day = Weekday.from(date: session.startedAt, calendar: calendar)
                 let end = session.endedAt ?? session.startedAt
-                let mins = max(1, Int(round(end.timeIntervalSince(session.startedAt) / 60.0)))
+                let mins = max(0, Int(round(end.timeIntervalSince(session.startedAt) / 60.0)))
                 dailyMinutes[day, default: 0] += mins
                 totalMin += mins
                 if completedWeekdays[day] == nil {

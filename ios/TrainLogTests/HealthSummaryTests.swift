@@ -1,0 +1,73 @@
+import XCTest
+@testable import TrainLog
+
+final class HealthSummaryTests: XCTestCase {
+    func testSleepClipsAtNightBoundaryAndDoesNotDoubleCountSources() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 8 * 3600))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 9)))
+        let window = try XCTUnwrap(HealthSummary.sleepWindow(at: now, calendar: calendar))
+        XCTAssertEqual(calendar.component(.hour, from: window.start), 18)
+        XCTAssertEqual(window.end, now)
+        let intervals = [
+            DateInterval(start: now.addingTimeInterval(-8 * 3600), duration: 4 * 3600),
+            DateInterval(start: now.addingTimeInterval(-6 * 3600), duration: 7 * 3600),
+            DateInterval(start: now.addingTimeInterval(-8 * 3600), duration: 4 * 3600),
+            DateInterval(start: now.addingTimeInterval(-20 * 3600), duration: 1800)
+        ]
+        XCTAssertEqual(HealthSummary.sleepHours(intervals, in: window), 8)
+        XCTAssertNil(HealthSummary.sleepHours([], in: window))
+        let afternoon = try XCTUnwrap(HealthSummary.sleepWindow(at: now.addingTimeInterval(7 * 3600), calendar: calendar))
+        XCTAssertEqual(calendar.component(.hour, from: afternoon.end), 12)
+    }
+
+    func testMissingDayIsNotCountedAsZero() {
+        let result = HealthSummary.recordedMean([400, nil, .nan, 600, nil, .infinity, nil])
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result.value, 500)
+        XCTAssertNil(HealthSummary.recordedMean([nil, nil]).value)
+        XCTAssertEqual(HealthSummary.recordedMean([0, 100]).value, 50)
+    }
+
+    func testAssessmentWithoutRecoverySignalsHasNoScore() {
+        let profile = BodyProfile()
+        let budget = NutritionCalculator.calculateDailyBudget(
+            profile: profile, todayWorkoutBurnKcal: 0, todayConsumedKcal: 0
+        )
+        for metrics in [HealthSnapshot(), HealthSnapshot(lastNightSleepHours: 7),
+                        HealthSnapshot(restingHeartRateBPM: 60), HealthSnapshot(lastNightSleepHours: .nan, restingHeartRateBPM: 60)] {
+            let result = PersonalAssessmentEngine.evaluate(
+                health: metrics, weeklyWorkoutCount: 0, budget: budget, profile: profile
+            )
+            XCTAssertNil(result.score)
+            XCTAssertEqual(result.level, .insufficient)
+        }
+    }
+
+    func testBudgetSeparatesSelectedDayAndNeverAddsWorkoutOnTopOfMeasuredActivity() {
+        let now = Date()
+        let meal = MealEntry(loggedAt: now, totalKcal: 300)
+        let older = MealEntry(loggedAt: now.addingTimeInterval(-2 * 86400), totalKcal: 500)
+        let session = WorkoutEngine.startSession(from: WorkoutEngine.sampleTemplates()[0], now: now)
+        session.exercises[0].sets[0].isCompleted = true
+        session.status = .completed
+        session.endedAt = now.addingTimeInterval(3600)
+        let profile = BodyProfile()
+        let result = NutritionCalculator.budget(
+            on: now, profile: profile, sessions: [session], meals: [older, meal], healthKitActiveBurn: 500
+        )
+        XCTAssertEqual(result.consumedKcal, 300)
+        XCTAssertEqual(result.workoutBonusKcal, 165)
+        XCTAssertEqual(result.recommendedMaxKcal, 2174)
+        XCTAssertEqual(result.remainingKcal, 1874)
+        let fallback = NutritionCalculator.budget(
+            on: now, profile: profile, sessions: [session], meals: [meal], healthKitActiveBurn: nil
+        )
+        XCTAssertEqual(fallback.workoutBonusKcal, 315)
+        let history = NutritionCalculator.budget(
+            on: older.loggedAt, profile: profile, sessions: [session], meals: [older, meal], healthKitActiveBurn: nil
+        )
+        XCTAssertEqual(history.consumedKcal, 500)
+        XCTAssertEqual(history.workoutBonusKcal, 0)
+    }
+}

@@ -5,6 +5,8 @@ struct RootTabView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var watchSync: WatchSyncManager
     @EnvironmentObject private var restTimer: RestTimerManager
+    @EnvironmentObject private var healthKit: HealthKitService
+    @Environment(\.scenePhase) private var scenePhase
 
     @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var templates: [WorkoutTemplate]
     @Query(
@@ -25,9 +27,6 @@ struct RootTabView: View {
                 },
                 onSwitchToPlan: {
                     selectedTab = 1
-                },
-                onSwitchToRecords: {
-                    selectedTab = 2
                 }
             )
             .tabItem {
@@ -60,6 +59,14 @@ struct RootTabView: View {
             ActiveWorkoutView(session: session) {
                 activeSession = nil
             }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active && healthKit.hasRequestedAccess {
+                Task { await healthKit.refreshAllMetrics(for: Date()) }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            Task { await healthKit.refreshAllMetrics(for: Date()) }
         }
         .onAppear {
             watchSync.syncTemplates(templates)

@@ -4,53 +4,54 @@ import Security
 enum KeychainService {
     private static let service = "com.chenghao.trainlog.apikeys"
 
-    static func save(_ value: String, for account: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            delete(for: account)
+    struct AccessError: LocalizedError {
+        let status: OSStatus
+
+        var errorDescription: String? {
+            "无法访问系统钥匙串（\(status)），请解锁设备后重试。"
+        }
+    }
+
+    private static func query(for account: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+    }
+
+    static func save(_ value: String, for account: String) throws {
+        let key = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filter = query(for: account)
+        if key.isEmpty {
+            let status = SecItemDelete(filter as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw AccessError(status: status) }
             return
         }
-        guard let data = trimmed.data(using: .utf8) else { return }
 
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(key.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
-
-        SecItemDelete(query as CFDictionary)
-
-        var addQuery = query
-        addQuery[kSecValueData as String] = data
-        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(addQuery as CFDictionary, nil)
+        var status = SecItemUpdate(filter as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            let item = filter.merging(attributes) { _, new in new }
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw AccessError(status: status) }
     }
 
-    static func read(for account: String) -> String {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-
+    static func read(for account: String) throws -> String {
+        var filter = query(for: account)
+        filter[kSecReturnData as String] = true
+        filter[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess,
-              let data = item as? Data,
+        let status = SecItemCopyMatching(filter as CFDictionary, &item)
+        if status == errSecItemNotFound { return "" }
+        guard status == errSecSuccess, let data = item as? Data,
               let value = String(data: data, encoding: .utf8) else {
-            return ""
+            throw AccessError(status: status == errSecSuccess ? errSecDecode : status)
         }
         return value
-    }
-
-    static func delete(for account: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        SecItemDelete(query as CFDictionary)
     }
 }

@@ -5,28 +5,11 @@ enum AIThinkingScene {
     case workoutPlan
     case workoutLog
 
-    var phrases: [String] {
+    var hint: String {
         switch self {
-        case .mealCalorie:
-            return [
-                "正在检索中国食物成分表（CFCT）与 USDA 营养库…",
-                "多模态语义解析：估算食材克重与烹调用油系数…",
-                "测算宏量营养素配比与食物热效应（TEF）…",
-                "结合今日 TDEE 与目标热量缺口校验饮食预算…"
-            ]
-        case .workoutPlan:
-            return [
-                "评估目标肌群渐进超负荷（Progressive Overload）曲线…",
-                "编排 RAMP 渐进神经激活热身组与正式组梯度…",
-                "匹配复合动作 90–120s 磷酸原系统恢复窗口…",
-                "校验单周有效训练容量（Effective Volume）与恢复周期…"
-            ]
-        case .workoutLog:
-            return [
-                "语义切分训练动作与逐组重量/次数差异…",
-                "识别热身组、正式组与递减/力竭组标记…",
-                "校对有效训练容量口径与待确认缺失项…"
-            ]
+        case .mealCalorie: return "估算结果需要你核对食物、份量和热量。"
+        case .workoutPlan: return "生成后可逐组检查，确认后才会写入计划。"
+        case .workoutLog: return "请核对每组重量和次数，缺失的数据可以留空。"
         }
     }
 }
@@ -34,76 +17,16 @@ enum AIThinkingScene {
 struct AIThinkingCard: View {
     let scene: AIThinkingScene
 
-    @State private var phraseIndex = 0
-    @State private var ringRotation: Double = 0
-    @State private var pulseScale: CGFloat = 0.92
-
-    private let timer = Timer.publish(every: 1.6, on: .main, in: .common).autoconnect()
-
     var body: some View {
         HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [
-                                AppTheme.sunshineYellow,
-                                AppTheme.primaryAccent,
-                                AppTheme.workingBlue,
-                                AppTheme.dropsetPurple,
-                                AppTheme.sunshineYellow
-                            ],
-                            center: .center
-                        ),
-                        lineWidth: 3.5
-                    )
-                    .frame(width: 40, height: 40)
-                    .rotationEffect(.degrees(ringRotation))
-
-                Image(systemName: "sparkles")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .scaleEffect(pulseScale)
-            }
-
+            ProgressView()
             VStack(alignment: .leading, spacing: 5) {
-                Text("运动营养知识库推理中")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(AppTheme.workingBlue)
-
-                Text(scene.phrases[phraseIndex % scene.phrases.count])
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .id(phraseIndex)
-                    .transition(.opacity)
-                    .lineLimit(2)
-
-                HStack(spacing: 4) {
-                    ForEach(0..<scene.phrases.count, id: \.self) { idx in
-                        Capsule()
-                            .fill(idx == phraseIndex % scene.phrases.count ? AppTheme.sunshineYellow : AppTheme.elevatedSurface)
-                            .frame(width: idx == phraseIndex % scene.phrases.count ? 16 : 6, height: 4)
-                    }
-                }
-                .padding(.top, 2)
+                Text("等待 AI 服务商返回结果").font(.subheadline.bold())
+                Text(scene.hint).font(.footnote).foregroundStyle(.secondary)
             }
-
             Spacer(minLength: 0)
         }
         .glassCard(padding: 14)
-        .onAppear {
-            withAnimation(.linear(duration: 2.0).repeatForever(autoreverses: false)) {
-                ringRotation = 360
-            }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                pulseScale = 1.12
-            }
-        }
-        .onReceive(timer) { _ in
-            withAnimation(.easeInOut(duration: 0.35)) {
-                phraseIndex = (phraseIndex + 1) % scene.phrases.count
-            }
-        }
     }
 }
 

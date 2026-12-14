@@ -4,13 +4,13 @@ import SwiftUI
 struct AITemplateGeneratorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var aiConfig: AIConfigurationStore
 
     @State private var promptText = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var draft: TemplateDraft?
     @State private var showAISettings = false
+    @State private var didSave = false
     @StateObject private var speechRecognizer = SpeechRecognizerService()
 
     var body: some View {
@@ -57,27 +57,13 @@ struct AITemplateGeneratorSheet: View {
                                 }
                                 .buttonStyle(.plain)
 
-                                Button {
-                                    speechRecognizer.stopRecording()
-                                    Task { await generate() }
-                                } label: {
-                                    HStack {
-                                        if isLoading {
-                                            ProgressView().tint(.white)
-                                        } else {
-                                            Image(systemName: "sparkles")
-                                        }
-                                        Text(isLoading ? "生成中..." : "AI 生成模板")
-                                    }
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(AppTheme.primaryAccent)
-                                    .foregroundStyle(.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                AIRequestButton(
+                                    title: "AI 生成模板", userText: promptText,
+                                    beforeReview: { speechRecognizer.stopRecording() },
+                                    isLoading: $isLoading, errorMessage: $errorMessage
+                                ) { provider in
+                                    draft = try await provider.generateTemplate(prompt: promptText)
                                 }
-                                .disabled(isLoading || promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                                .buttonStyle(.plain)
                             }
 
                             if let speechErr = speechRecognizer.errorMessage {
@@ -87,6 +73,11 @@ struct AITemplateGeneratorSheet: View {
                             }
                         }
                         .glassCard()
+                        .disabled(isLoading)
+                        .onChange(of: promptText) { _, _ in
+                            draft = nil
+                            errorMessage = nil
+                        }
 
                         if isLoading {
                             AIThinkingCard(scene: .workoutPlan)
@@ -104,71 +95,16 @@ struct AITemplateGeneratorSheet: View {
                             .glassCard()
                         }
 
-                        if let currentDraft = draft {
+                        if let editing = Binding($draft) {
                             VStack(alignment: .leading, spacing: 14) {
-                                Text("模板预览（保存前可调整）")
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.primaryAccent)
-
-                                TextField("模板名称", text: Binding(
-                                    get: { draft?.name ?? "" },
-                                    set: { draft?.name = $0 }
-                                ))
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .padding(10)
-                                .background(AppTheme.elevatedSurface)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                                ForEach(Array(currentDraft.exercises.enumerated()), id: \.element.id) { exIdx, exercise in
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        HStack {
-                                            Text(exercise.name)
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(AppTheme.textPrimary)
-                                            Spacer()
-                                            Text("休息 \(exercise.defaultRestSeconds)s")
-                                                .font(.caption.monospacedDigit())
-                                                .foregroundStyle(AppTheme.workingBlue)
-                                        }
-
-                                        ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { setIdx, set in
-                                            HStack(spacing: 8) {
-                                                SetTypeBadgeButton(type: set.type) {
-                                                    draft?.exercises[exIdx].sets[setIdx].type = set.type.next()
-                                                }
-
-                                                OptionalWeightField(weight: Binding(
-                                                    get: { draft?.exercises[exIdx].sets[setIdx].weightKg },
-                                                    set: { draft?.exercises[exIdx].sets[setIdx].weightKg = $0 }
-                                                ))
-
-                                                OptionalRepsField(reps: Binding(
-                                                    get: { draft?.exercises[exIdx].sets[setIdx].reps },
-                                                    set: { draft?.exercises[exIdx].sets[setIdx].reps = $0 }
-                                                ))
-                                            }
-                                        }
-                                    }
-                                    .padding(12)
-                                    .background(AppTheme.elevatedSurface.opacity(0.7))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-
-                                Button {
-                                    saveTemplate()
-                                } label: {
-                                    Text("确认保存为训练模板")
-                                        .font(.headline)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 14)
-                                        .background(AppTheme.primaryAccent)
-                                        .foregroundStyle(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
+                                Text("模板预览").font(.headline)
+                                TemplateDraftEditor(draft: editing)
+                                Button("确认保存为训练模板") { saveTemplate() }
+                                    .buttonStyle(.borderedProminent)
+                                    .frame(maxWidth: .infinity)
                             }
                             .glassCard()
+                            .disabled(isLoading || didSave)
                         }
                     }
                     .padding()
@@ -199,26 +135,14 @@ struct AITemplateGeneratorSheet: View {
         }
     }
 
-    @MainActor
-    private func generate() async {
-        errorMessage = nil
-        isLoading = true
-        defer { isLoading = false }
-
-        let provider = aiConfig.makeProvider()
-        do {
-            let result = try await provider.generateTemplate(prompt: promptText)
-            draft = result
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     private func saveTemplate() {
-        guard let currentDraft = draft else { return }
-        let template = AIDraftParser.makeWorkoutTemplate(from: currentDraft)
-        modelContext.insert(template)
-        try? modelContext.save()
-        dismiss()
+        guard let currentDraft = draft, !didSave, !isLoading else { return }
+        do {
+            try RecordStore.saveTemplate(currentDraft, in: modelContext)
+            didSave = true
+            dismiss()
+        } catch {
+            errorMessage = "保存失败，草稿仍在。\(error.localizedDescription)"
+        }
     }
 }

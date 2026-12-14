@@ -29,14 +29,14 @@ enum ScienceEvidenceLibrary {
         ScienceEvidenceTopic(
             id: "calorie_tdee",
             category: .calorie,
-            title: "每日热量上限如何科学测算",
-            subtitle: "Mifflin-St Jeor 基础代谢 + 活动系数 + 运动消耗",
-            practicalRule: "先以 Mifflin-St Jeor 公式估算静息基础代谢（BMR），乘以日常非运动活动系数得到基础 TDEE，再叠加当日实际训练或苹果健康记录的活动消耗，最后按增肌/减脂/减肥目标调整盈余或缺口。",
+            title: "每日参考热量如何计算",
+            subtitle: "静息消耗、日常活动与额外活动",
+            practicalRule: "Vigor 以静息消耗乘日常活动系数为基准。苹果健康记录了活动消耗时，只补入超过已计入日常活动的部分。缺少活动数据时改用已完成训练估算。叠加目标调整后得到参考值。此处的去重方法与下限属于应用设定，不能代替个人营养评估。",
             references: [
                 EvidenceReference(
                     id: "mifflin_1990",
                     citation: "Mifflin MD et al., American Journal of Clinical Nutrition (1990)",
-                    takeaway: "Mifflin-St Jeor 方程在现代成年人群中预测静息能量消耗（REE）误差最小，是目前营养学界主流标准。"
+                    takeaway: "该研究用成年人的体重、身高、年龄和性别估算静息能量消耗。实际消耗存在个体差异。"
                 ),
                 EvidenceReference(
                     id: "hall_2011",
@@ -49,8 +49,8 @@ enum ScienceEvidenceLibrary {
             id: "weight_loss_deficit",
             category: .weightLoss,
             title: "科学减肥：温和热量缺口与保肌策略",
-            subtitle: "为什么不建议极端节食，安全下限为何设为 1200 kcal",
-            practicalRule: "每日制造 300–500 kcal 温和热量缺口（每周减重约 0.3–0.5 kg），配合力量训练与充足蛋白质，可最大限度保留瘦体重并避免基础代谢大幅滑坡。",
+            subtitle: "参考目标的适用范围",
+            practicalRule: "减重向导按体重差与周期粗估调整量，不保证达到目标体重。成人热量估算不适用于未成年人、孕期或哺乳期。需要个体化方案时请咨询专业人员。",
             references: [
                 EvidenceReference(
                     id: "helms_2014",

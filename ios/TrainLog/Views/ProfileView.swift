@@ -89,7 +89,7 @@ struct ProfileView: View {
                                 icon: "sparkles",
                                 iconColor: AppTheme.dropsetPurple,
                                 title: "AI 引擎与视觉模型",
-                                trailing: aiConfig.isCloudConfigured ? aiConfig.preset.displayName : "未配置"
+                                trailing: aiConfig.isCloudConfigured ? aiConfig.settings.preset.displayName : "未配置"
                             ) {
                                 showAISettings = true
                             }
@@ -98,16 +98,17 @@ struct ProfileView: View {
                                 icon: "heart.fill",
                                 iconColor: AppTheme.failureRed,
                                 title: "苹果健康（HealthKit）",
-                                trailing: healthKit.isAuthorized ? "已连接" : "点击授权",
-                                trailingColor: healthKit.isAuthorized ? AppTheme.primaryAccent : AppTheme.workingBlue
+                                trailing: healthKit.isRefreshing ? "刷新中" : (healthKit.hasRequestedAccess ? "刷新" : "点击授权"),
+                                trailingColor: healthKit.snapshot.hasData ? AppTheme.primaryAccent : AppTheme.workingBlue
                             ) {
-                                Task {
-                                    if healthKit.isAuthorized {
-                                        await healthKit.refreshAllMetrics(for: Date())
-                                    } else {
-                                        await healthKit.requestAuthorization()
-                                    }
-                                }
+                                Task { await healthKit.connectOrRefresh() }
+                            }
+                            if let message = healthKit.statusMessage {
+                                Text(verbatim: message)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 12)
+                                    .padding(.bottom, 8)
                             }
                         }
                         .glassCard(padding: 6)

@@ -69,19 +69,30 @@ final class M3CoreTests: XCTestCase {
         XCTAssertEqual(materialized.sortedExercises.first?.sortedSets.count, initialCount + 1)
     }
 
-    @MainActor
-    func testHealthKitEffectiveBurnPrefersRealDataAndFallsBackGracefully() {
-        let withHK = HealthKitService.effectiveWorkoutBurnKcal(healthKitActiveBurn: 420.6, estimatedSessionBurn: 210)
-        XCTAssertEqual(withHK.kcal, 421)
+    func testHealthKitActivityOnlyAddsEnergyBeyondDailyEstimate() {
+        let profile = BodyProfile()
+        let withHK = NutritionCalculator.calculateDailyBudget(
+            profile: profile, todayWorkoutBurnKcal: 210, todayConsumedKcal: 0, healthKitActiveBurn: 420.6
+        )
+        XCTAssertEqual(withHK.healthKitActiveBurn, 421)
+        XCTAssertEqual(withHK.estimatedDailyActivityKcal, 335)
+        XCTAssertEqual(withHK.workoutBonusKcal, 86)
         XCTAssertEqual(withHK.sourceLabel, "苹果健康")
 
-        let withoutHK = HealthKitService.effectiveWorkoutBurnKcal(healthKitActiveBurn: nil, estimatedSessionBurn: 210)
-        XCTAssertEqual(withoutHK.kcal, 210)
-        XCTAssertEqual(withoutHK.sourceLabel, "训练估算")
-
-        let zeroHK = HealthKitService.effectiveWorkoutBurnKcal(healthKitActiveBurn: 0, estimatedSessionBurn: 185)
-        XCTAssertEqual(zeroHK.kcal, 185)
-        XCTAssertEqual(zeroHK.sourceLabel, "训练估算")
+        for missing in [nil, Double.nan, -1, Double.infinity] {
+            let fallback = NutritionCalculator.calculateDailyBudget(
+                profile: profile, todayWorkoutBurnKcal: 210, todayConsumedKcal: 0, healthKitActiveBurn: missing
+            )
+            XCTAssertEqual(fallback.workoutBonusKcal, 210)
+            XCTAssertEqual(fallback.sourceLabel, "训练估算")
+        }
+        for measured in [0.0, 100, 335] {
+            let lowActivity = NutritionCalculator.calculateDailyBudget(
+                profile: profile, todayWorkoutBurnKcal: 185, todayConsumedKcal: 0, healthKitActiveBurn: measured
+            )
+            XCTAssertEqual(lowActivity.workoutBonusKcal, 0)
+            XCTAssertEqual(lowActivity.sourceLabel, "苹果健康")
+        }
     }
 
     func testTemplateLibraryCoversGymAndHomeScenesWithWarmups() {
@@ -98,7 +109,7 @@ final class M3CoreTests: XCTestCase {
         XCTAssertTrue(hasWorking)
     }
 
-    func testPersonalAssessmentDetectsFatigueFromLowSleepAndHighRHR() {
+    func testPersonalAssessmentDetectsFatigueFromLowSleepAndHighRHR() throws {
         let profile = BodyProfile(sex: .male, age: 25, heightCm: 175, weightKg: 70, activityLevel: .sedentary, dietGoal: .cut)
         let budget = NutritionCalculator.calculateDailyBudget(profile: profile, todayWorkoutBurnKcal: 200, todayConsumedKcal: 1500)
 
@@ -116,7 +127,7 @@ final class M3CoreTests: XCTestCase {
             profile: profile
         )
         XCTAssertEqual(fatigued.level, .fatigued)
-        XCTAssertLessThan(fatigued.score, 65)
+        XCTAssertLessThan(try XCTUnwrap(fatigued.score), 65)
 
         let optimalHealth = HealthSnapshot(
             todayActiveBurnKcal: 300,
@@ -132,6 +143,6 @@ final class M3CoreTests: XCTestCase {
             profile: profile
         )
         XCTAssertEqual(optimal.level, .optimal)
-        XCTAssertGreaterThanOrEqual(optimal.score, 82)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(optimal.score), 82)
     }
 }

@@ -3,143 +3,142 @@ import SwiftUI
 struct AISettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var aiConfig: AIConfigurationStore
+    @State private var draft = AISettings()
+    @State private var newKey = ""
+    @State private var hasSavedKey = false
+    @State private var deleteKey = false
+    @State private var confirmDelete = false
+    @State private var confirmDeleteLegacy = false
+    @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                AppTheme.background.ignoresSafeArea()
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("AI 引擎模式")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-
-                            ForEach(AIEngineMode.allCases) { mode in
-                                Button {
-                                    aiConfig.engineMode = mode
-                                } label: {
-                                    HStack {
-                                        Text(mode.displayName)
-                                            .foregroundStyle(AppTheme.textPrimary)
-                                        Spacer()
-                                        Image(systemName: aiConfig.engineMode == mode ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(aiConfig.engineMode == mode ? AppTheme.primaryAccent : AppTheme.textTertiary)
-                                    }
-                                    .padding(.vertical, 6)
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            if aiConfig.engineMode == .localOnDevice {
-                                Text("已预留端侧本地模型接口，国行 iPhone 端侧能力开放后可直接启用；当前请使用云端 API 模式。")
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.warmupAmber)
-                            }
-                        }
-                        .glassCard()
-
-                        if aiConfig.engineMode == .cloudAPI {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("服务商预设（OpenAI 兼容协议）")
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-
-                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                                    ForEach(AIProviderPreset.allCases) { preset in
-                                        Button {
-                                            aiConfig.applyPreset(preset)
-                                        } label: {
-                                            Text(preset.displayName)
-                                                .font(.caption.weight(.semibold))
-                                                .frame(maxWidth: .infinity)
-                                                .padding(.vertical, 9)
-                                                .background(aiConfig.preset == preset ? AppTheme.primaryAccent.opacity(0.22) : AppTheme.elevatedSurface)
-                                                .foregroundStyle(aiConfig.preset == preset ? AppTheme.primaryAccent : AppTheme.textPrimary)
-                                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                        .stroke(aiConfig.preset == preset ? AppTheme.primaryAccent : AppTheme.cardBorder, lineWidth: 1)
-                                                )
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                            .glassCard()
-
-                            VStack(alignment: .leading, spacing: 12) {
-                                fieldLabel("API 地址（Base URL）")
-                                TextField("https://api.siliconflow.cn/v1", text: $aiConfig.baseURL)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .font(.subheadline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                    .padding(10)
-                                    .background(AppTheme.elevatedSurface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                                HStack {
-                                    fieldLabel("API Key（仅存系统 Keychain）")
-                                    Spacer()
-                                    if !aiConfig.apiKey.isEmpty {
-                                        Button("清空") {
-                                            aiConfig.apiKey = ""
-                                        }
-                                        .font(.caption)
-                                        .foregroundStyle(AppTheme.failureRed)
-                                    }
-                                }
-                                SecureField("sk-...", text: $aiConfig.apiKey)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .font(.subheadline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                    .padding(10)
-                                    .background(AppTheme.elevatedSurface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                                fieldLabel("文本模型 ID（训练整理 & 文字估热量）")
-                                TextField("如 Qwen/Qwen2.5-7B-Instruct 或 qwen-plus", text: $aiConfig.textModel)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .font(.subheadline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                    .padding(10)
-                                    .background(AppTheme.elevatedSurface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                                fieldLabel("视觉模型 ID（可选，用于拍照识热量）")
-                                TextField("如 Qwen/Qwen2.5-VL-72B-Instruct 或 gpt-4o-mini", text: $aiConfig.visionModel)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                    .font(.subheadline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                    .padding(10)
-                                    .background(AppTheme.elevatedSurface)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                            .glassCard()
+            Form {
+                Section {
+                    Picker("AI 引擎", selection: $draft.engineMode) {
+                        ForEach(AIEngineMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
                         }
                     }
-                    .padding()
+                    if draft.engineMode == .localOnDevice {
+                        Text("此版本暂未接入端侧模型。手动记录和本机健康分析仍可使用。")
+                            .font(.footnote)
+                    }
+                }
+
+                if draft.engineMode == .cloudAPI {
+                    Section("服务商") {
+                        Picker("预设", selection: Binding(
+                            get: { draft.preset },
+                            set: { draft.applyPreset($0) }
+                        )) {
+                            ForEach(AIProviderPreset.allCases) { preset in
+                                Text(preset.displayName).tag(preset)
+                            }
+                        }
+                        TextField("HTTPS 接口地址", text: $draft.baseURL)
+                            .keyboardType(.URL)
+                            .accessibilityLabel("API 地址")
+                        if let endpoint = draft.endpoint {
+                            Text("实际请求地址\n\(endpoint.url.absoluteString)")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        } else {
+                            Text("请填写 HTTPS 地址，不含密钥、查询参数或片段。")
+                                .font(.footnote)
+                                .foregroundStyle(AppTheme.failureRed)
+                        }
+                    }
+
+                    Section {
+                        SecureField(hasSavedKey ? "已有密钥，留空保持不变" : "填写 API Key", text: $newKey)
+                            .accessibilityLabel("API Key")
+                            .onChange(of: newKey) { _, key in
+                                if !key.isEmpty { deleteKey = false }
+                            }
+                        if hasSavedKey {
+                            if deleteKey {
+                                Button("保存时将删除此地址的密钥，点此撤销") { deleteKey = false }
+                            } else {
+                                Button("移除此地址的密钥", role: .destructive) { confirmDelete = true }
+                            }
+                        }
+                        if aiConfig.hasLegacyKey {
+                            Text("检测到旧版未绑定地址的密钥。为避免误发，请为当前地址重新填写。旧密钥未自动启用。")
+                                .font(.footnote)
+                            Button("删除旧版未绑定密钥", role: .destructive) { confirmDeleteLegacy = true }
+                        }
+                    } header: {
+                        Text("系统钥匙串")
+                    } footer: {
+                        Text("每个接口单独保存密钥。更换地址将清空尚未保存的密钥。")
+                    }
+
+                    Section {
+                        TextField("文本模型 ID", text: $draft.textModel)
+                        TextField("视觉模型 ID（可选）", text: $draft.visionModel)
+                    } header: {
+                        Text("模型")
+                    } footer: {
+                        Text("请按服务商实际开放的模型填写。图片需使用视觉模型。苹果健康数据只在本机分析。")
+                    }
+                }
+
+                if let message = errorMessage ?? aiConfig.keyAccessError {
+                    Text(message).foregroundStyle(AppTheme.failureRed)
                 }
             }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
             .navigationTitle("AI 引擎设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .foregroundStyle(AppTheme.primaryAccent)
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        do {
+                            try aiConfig.save(draft, newKey: newKey.isEmpty ? nil : newKey, deleteKey: deleteKey)
+                            dismiss()
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                    .disabled(draft.engineMode == .cloudAPI && draft.endpoint == nil)
                 }
             }
+            .onAppear {
+                aiConfig.refreshKeyStatus()
+                draft = aiConfig.settings
+                hasSavedKey = aiConfig.hasKey
+            }
+            .onChange(of: draft.baseURL) { _, _ in
+                newKey = ""
+                deleteKey = false
+                hasSavedKey = false
+                errorMessage = nil
+                do {
+                    hasSavedKey = try aiConfig.hasSavedKey(for: draft)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            .alert("移除此接口的密钥？", isPresented: $confirmDelete) {
+                Button("保存时移除", role: .destructive) {
+                    newKey = ""
+                    deleteKey = true
+                }
+                Button("取消", role: .cancel) {}
+            }
+            .alert("立即删除旧版未绑定密钥？", isPresented: $confirmDeleteLegacy) {
+                Button("删除", role: .destructive) {
+                    do { try aiConfig.deleteLegacyKey() }
+                    catch { errorMessage = error.localizedDescription }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("删除后无法恢复，不会影响已绑定地址的新密钥。")
+            }
         }
-    }
-
-    private func fieldLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(AppTheme.textSecondary)
     }
 }

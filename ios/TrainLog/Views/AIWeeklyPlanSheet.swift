@@ -3,473 +3,283 @@ import SwiftUI
 
 struct AIWeeklyPlanSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var aiConfig: AIConfigurationStore
-    @EnvironmentObject private var healthKit: HealthKitService
-    @EnvironmentObject private var watchSync: WatchSyncManager
 
-    @Query private var existingPlans: [WeeklyPlan]
-    @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var allTemplates: [WorkoutTemplate]
-
-    @State private var profile = BodyProfile.load()
-    @State private var daysPerWeek = 4
-    @State private var scene: TemplateScene = .gym
-    @State private var extraNotes = ""
+    @State private var input = WeeklyPlanInput(
+        daysPerWeek: 4, scene: .gym, goal: BodyProfile.load().dietGoal, extraNotes: ""
+    )
     @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var draft: WeeklyPlanDraft?
-    @State private var showAISettings = false
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
             ZStack {
                 AppTheme.background
-
                 ScrollView {
                     VStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("根据你的个人档案与恢复状态排一周训练")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-
-                            Text("当前档案：\(profile.sex.displayName) · \(Int(profile.heightCm))cm · \(String(format: "%.1f", profile.weightKg))kg · 目标：\(profile.dietGoal.displayName)")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
-
-                            Stepper("每周训练天数：\(daysPerWeek) 天", value: $daysPerWeek, in: 2...6)
-                                .font(.subheadline.weight(.medium))
-
-                            Picker("训练场景", selection: $scene) {
-                                ForEach(TemplateScene.allCases) { item in
-                                    Text(item.displayName).tag(item)
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("这一周怎么练").font(.headline)
+                            Picker("训练目标", selection: $input.goal) {
+                                ForEach(DietGoalMode.allCases) { goal in
+                                    Text(goal.displayName).tag(goal)
                                 }
                             }
                             .pickerStyle(.segmented)
-
-                            TextField("补充要求（可选，如：侧重胸背、膝盖有旧伤避开大重量深蹲）", text: $extraNotes, axis: .vertical)
-                                .lineLimit(2...4)
-                                .padding(10)
-                                .background(AppTheme.elevatedSurface)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                            Button {
-                                Task { await generatePlan() }
-                            } label: {
-                                HStack {
-                                    if isLoading { ProgressView().tint(.black) }
-                                    else { Image(systemName: "sparkles") }
-                                    Text(isLoading ? "AI 编排整周计划中..." : "让 AI 帮我排一周训练")
-                                }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                                .background(AppTheme.sunshineYellow)
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .disabled(isLoading)
-                            .buttonStyle(.plain)
+                            TrainingScheduleFields(days: $input.daysPerWeek, scene: $input.scene)
+                            TextField("例如，周三休息，每次 45 分钟，优先胸背", text: $input.extraNotes, axis: .vertical)
+                                .lineLimit(2...5)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel("补充训练要求")
+                            Text("此处的目标只用于排计划。身体档案和苹果健康数据不会自动发送。")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                         .glassCard()
-
-                        if isLoading {
-                            AIThinkingCard(scene: .workoutPlan)
-                        }
-
-                        if let errorMessage {
-                            Text(errorMessage)
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.failureRed)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .glassCard()
-                        }
-
-                        if let currentDraft = draft {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text(currentDraft.name)
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                if !currentDraft.goalSummary.isEmpty {
-                                    Text(currentDraft.goalSummary)
-                                        .font(.caption)
-                                        .foregroundStyle(AppTheme.textSecondary)
-                                }
-
-                                ForEach(currentDraft.days) { day in
-                                    HStack {
-                                        Text(day.weekday.fullLabel)
-                                            .font(.caption.weight(.bold))
-                                            .frame(width: 38, alignment: .leading)
-                                            .foregroundStyle(day.isRestDay ? AppTheme.textTertiary : AppTheme.textPrimary)
-
-                                        Text(day.label)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(day.isRestDay ? AppTheme.textTertiary : AppTheme.textPrimary)
-
-                                        Spacer()
-
-                                        if let tpl = day.templateDraft {
-                                            Text("\(tpl.exercises.count) 动作")
-                                                .font(.caption2.monospacedDigit())
-                                                .foregroundStyle(AppTheme.workingBlue)
-                                        } else {
-                                            Text("恢复")
-                                                .font(.caption2)
-                                                .foregroundStyle(AppTheme.textTertiary)
-                                        }
-                                    }
-                                    .padding(.vertical, 4)
-                                }
-
-                                Button {
-                                    saveWeeklyPlan(currentDraft)
-                                } label: {
-                                    Text("确认启用周计划并同步到手表")
-                                        .font(.headline)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 13)
-                                        .background(AppTheme.primaryAccent)
-                                        .foregroundStyle(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .glassCard()
-                        }
+                        .disabled(isLoading)
+                        WeeklyPlanComposer(input: input, isLoading: $isLoading)
                     }
                     .padding()
                 }
             }
-            .navigationTitle("AI 个性化周计划")
+            .navigationTitle("AI 周计划")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("AI 设置")
+                        .disabled(isLoading)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showAISettings = true } label: {
-                        Image(systemName: "gearshape")
-                            .foregroundStyle(AppTheme.workingBlue)
+            }
+            .sheet(isPresented: $showSettings) { AISettingsSheet() }
+        }
+    }
+}
+
+private struct TrainingScheduleFields: View {
+    @Binding var days: Int
+    @Binding var scene: TemplateScene
+
+    var body: some View {
+        Stepper("每周训练 \(days) 天", value: $days, in: 2...6)
+        Picker("训练场景", selection: $scene) {
+            ForEach(TemplateScene.allCases) { item in
+                Text(item.displayName).tag(item)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+private struct WeeklyPlanComposer: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Query private var existingPlans: [WeeklyPlan]
+
+    let input: WeeklyPlanInput
+    var dietaryRequest: String?
+    @Binding var isLoading: Bool
+    var onActivated: () -> Void = {}
+
+    @State private var draft: WeeklyPlanDraft?
+    @State private var generatedInput: WeeklyPlanInput?
+    @State private var generatedDietaryRequest: String?
+    @State private var errorMessage: String?
+    @State private var saveError: String?
+    @State private var showReplaceConfirmation = false
+    @State private var didSave = false
+
+    private var inputChanged: Bool {
+        generatedInput != input || generatedDietaryRequest != dietaryRequest
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            AIRequestButton(
+                title: dietaryRequest == nil ? "生成一周训练计划" : "生成训练计划和饮食建议",
+                userText: input.userText, secondRequestText: dietaryRequest,
+                isLoading: $isLoading, errorMessage: $errorMessage
+            ) { provider in
+                var result = try await provider.generateWeeklyPlan(input)
+                if let dietaryRequest {
+                    do {
+                        result.dietAdvice = try await provider.generatePersonalAdvice(text: dietaryRequest)
+                    } catch {
+                        try Task.checkCancellation()
+                        errorMessage = "训练计划已生成。饮食建议未生成，可先保存训练计划。\(error.localizedDescription)"
                     }
                 }
+                try Task.checkCancellation()
+                generatedInput = input
+                generatedDietaryRequest = dietaryRequest
+                draft = result
             }
-            .sheet(isPresented: $showAISettings) {
-                AISettingsSheet()
+
+            if isLoading { AIThinkingCard(scene: .workoutPlan) }
+            if let errorMessage {
+                Text(verbatim: errorMessage).font(.footnote).foregroundStyle(AppTheme.failureRed)
             }
+            if let editing = Binding($draft) {
+                WeeklyPlanEditor(draft: editing)
+                    .glassCard()
+                    .disabled(isLoading || didSave)
+
+                if inputChanged {
+                    Text("要求已更改。请重新生成，或恢复原要求后启用这份草稿。")
+                        .font(.footnote).foregroundStyle(AppTheme.failureRed)
+                }
+
+                Button {
+                    if existingPlans.isEmpty { activate() }
+                    else { showReplaceConfirmation = true }
+                } label: {
+                    Text(dietaryRequest == nil ? "确认启用周计划" : "确认启用周计划和热量目标")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(AppTheme.textPrimary)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .disabled(inputChanged || isLoading || didSave)
+                Text("每个训练日会生成独立模板。已配对的手表会在可用时接收更新。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .alert("替换当前周计划？", isPresented: $showReplaceConfirmation) {
+            Button("替换并启用") { activate() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("旧的周安排和配套建议会被替换，原有训练模板和历史记录将保留。")
+        }
+        .alert("未能保存周计划", isPresented: Binding(
+            get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
         }
     }
 
-    @MainActor
-    private func generatePlan() async {
-        errorMessage = nil
-        isLoading = true
-        defer { isLoading = false }
-
+    private func activate() {
+        guard let draft, !inputChanged, !didSave, !isLoading else { return }
         do {
-            draft = try await aiConfig.makeProvider().generateWeeklyPlan(
-                profile: profile,
-                health: healthKit.snapshot,
-                daysPerWeek: daysPerWeek,
-                scene: scene,
-                extraNotes: extraNotes
-            )
+            try RecordStore.activate(draft, in: modelContext)
+            didSave = true
+            onActivated()
+            dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            saveError = "草稿已保留，可以重试。\(error.localizedDescription)"
         }
-    }
-
-    private func saveWeeklyPlan(_ currentDraft: WeeklyPlanDraft) {
-        for old in existingPlans {
-            modelContext.delete(old)
-        }
-        let materialized = AIDraftParser.materializeWeeklyPlan(from: currentDraft)
-        modelContext.insert(materialized.plan)
-        for tpl in materialized.templates {
-            modelContext.insert(tpl)
-        }
-        try? modelContext.save()
-        watchSync.syncTemplates(allTemplates + materialized.templates)
-        dismiss()
     }
 }
 
 struct WeightLossPlanSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var aiConfig: AIConfigurationStore
-    @EnvironmentObject private var healthKit: HealthKitService
-    @EnvironmentObject private var watchSync: WatchSyncManager
-
-    @Query private var existingPlans: [WeeklyPlan]
-    @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var allTemplates: [WorkoutTemplate]
-
-    @State private var profile = BodyProfile.load()
-    @State private var targetWeightKg: Double = 65
-    @State private var durationWeeks: Int = 8
-    @State private var experienceLevel: String = "有一定基础"
-    @State private var daysPerWeek: Int = 4
+    @State private var profile: BodyProfile
+    @State private var targetWeightKg: Double
+    @State private var durationWeeks = 8
+    @State private var experienceLevel = "有一定基础"
+    @State private var daysPerWeek = 4
     @State private var scene: TemplateScene = .gym
-    @State private var dietHabit: String = "外食为主，希望控油控碳水"
-
+    @State private var dietHabit = ""
     @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var generatedPlanDraft: WeeklyPlanDraft?
-    @State private var dietAdviceText: String?
     @State private var showWeightLossEvidence = false
 
-    private let experienceOptions = ["新手零基础", "有一定基础", "经常锻炼"]
+    init() {
+        let profile = BodyProfile.load()
+        _profile = State(initialValue: profile)
+        _targetWeightKg = State(initialValue: min(150, max(38, (profile.weightKg - 5).rounded())))
+    }
 
-    private var computedDailyDeficit: Int {
-        let weightDiff = max(0, profile.weightKg - targetWeightKg)
-        guard weightDiff > 0, durationWeeks > 0 else { return -450 }
-        let rawDeficit = Int((weightDiff * 7700.0) / Double(durationWeeks * 7))
-        return -min(700, max(300, rawDeficit))
+    private var targetProfile: BodyProfile {
+        var target = profile
+        target.dietGoal = .weightLoss
+        let deficit = Int(max(0, profile.weightKg - targetWeightKg) * 7700 / Double(durationWeeks * 7))
+        target.customDeltaKcal = -min(700, max(300, deficit))
+        return target
     }
 
     private var previewBudget: DailyCalorieBudget {
-        var previewProfile = profile
-        previewProfile.dietGoal = .weightLoss
-        previewProfile.customDeltaKcal = computedDailyDeficit
-        return NutritionCalculator.calculateDailyBudget(
-            profile: previewProfile,
-            todayWorkoutBurnKcal: 0,
-            todayConsumedKcal: 0
+        NutritionCalculator.calculateDailyBudget(
+            profile: targetProfile, todayWorkoutBurnKcal: 0, todayConsumedKcal: 0
         )
+    }
+
+    private var input: WeeklyPlanInput {
+        WeeklyPlanInput(
+            daysPerWeek: daysPerWeek, scene: scene, goal: .weightLoss,
+            extraNotes: "计划周期 \(durationWeeks) 周，运动基础为\(experienceLevel)。"
+        )
+    }
+
+    private var dietaryRequest: String {
+        let habit = dietHabit.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = "减重期间每周训练 \(daysPerWeek) 天。请提供三餐搭配参考。"
+        return habit.isEmpty ? base : "\(base)\n饮食习惯或忌口：\(habit)"
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 AppTheme.background
-
                 ScrollView {
                     VStack(spacing: 16) {
-                        VStack(spacing: 8) {
-                            Text("科学减肥每日建议热量上限")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
-                            Text("\(Int(previewBudget.recommendedMaxKcal)) kcal")
-                                .font(.system(size: 36, weight: .bold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(AppTheme.textPrimary)
-                            Text("每日热量缺口 \(computedDailyDeficit) kcal · 三餐参考：早 \(Int(previewBudget.recommendedMaxKcal * 0.30)) / 午 \(Int(previewBudget.recommendedMaxKcal * 0.40)) / 晚 \(Int(previewBudget.recommendedMaxKcal * 0.30))")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(AppTheme.textSecondary)
-                                .multilineTextAlignment(.center)
-
-                            Button {
-                                showWeightLossEvidence = true
-                            } label: {
-                                Label("查看科学减肥与热量缺口依据", systemImage: "book.closed")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(AppTheme.workingBlue)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .glassCard()
-
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("1. 减肥目标与周期")
-                                .font(.headline)
-                            Stepper("当前体重：\(String(format: "%.1f", profile.weightKg)) kg", value: $profile.weightKg, in: 40...180, step: 0.5)
-                            Stepper("目标体重：\(String(format: "%.1f", targetWeightKg)) kg", value: $targetWeightKg, in: 38...150, step: 0.5)
-                            Stepper("计划周期：\(durationWeeks) 周", value: $durationWeeks, in: 2...24)
-                        }
-                        .font(.subheadline)
-                        .glassCard()
-
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("2. 训练基础与饮食习惯")
-                                .font(.headline)
-
-                            Picker("运动基础", selection: $experienceLevel) {
-                                ForEach(experienceOptions, id: \.self) { level in
-                                    Text(level).tag(level)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-
-                            Stepper("每周可练：\(daysPerWeek) 天", value: $daysPerWeek, in: 2...6)
-
-                            Picker("训练场景", selection: $scene) {
-                                ForEach(TemplateScene.allCases) { item in
-                                    Text(item.displayName).tag(item)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-
-                            TextField("饮食习惯或忌口", text: $dietHabit)
-                                .padding(10)
-                                .background(AppTheme.elevatedSurface)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .font(.subheadline)
-                        .glassCard()
-
-                        VStack(spacing: 10) {
-                            Button {
-                                applyCalorieGoalOnly()
-                            } label: {
-                                Text("先启用每日减肥热量目标（离线可用）")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(AppTheme.elevatedSurface)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                Task { await generateFullWeightLossPlan() }
-                            } label: {
-                                HStack {
-                                    if isLoading { ProgressView().tint(.black) }
-                                    else { Image(systemName: "sparkles") }
-                                    Text(isLoading ? "生成训练+饮食减肥方案中..." : "AI 生成整周减肥训练 + 饮食方案")
-                                }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                                .background(AppTheme.sunshineYellow)
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                            .disabled(isLoading)
-                            .buttonStyle(.plain)
-                        }
-                        .glassCard()
-
-                        if isLoading {
-                            AIThinkingCard(scene: .workoutPlan)
-                        }
-
-                        if let errorMessage {
-                            Text(errorMessage)
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.failureRed)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .glassCard()
-                        }
-
-                        if let dietAdviceText {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("AI 减肥饮食执行建议")
-                                    .font(.headline)
-                                Text(dietAdviceText)
-                                    .font(.subheadline)
+                            Text("减重目标").font(.headline)
+                            Stepper("当前体重 \(profile.weightKg, specifier: "%.1f") kg", value: $profile.weightKg, in: 30...200, step: 0.5)
+                            Stepper("目标体重 \(targetWeightKg, specifier: "%.1f") kg", value: $targetWeightKg, in: 38...150, step: 0.5)
+                            Stepper("计划周期 \(durationWeeks) 周", value: $durationWeeks, in: 2...24)
+                            if profile.age < 18 {
+                                Text("此热量估算面向成年人。你仍可手动记录饮食。")
                                     .foregroundStyle(AppTheme.textSecondary)
+                            } else if targetWeightKg >= profile.weightKg {
+                                Text("减重目标需低于当前体重。").foregroundStyle(AppTheme.failureRed)
+                            } else {
+                                Text("本机估算 · 休息日目标").font(.caption).foregroundStyle(.secondary)
+                                Text("\(Int(previewBudget.recommendedMaxKcal)) kcal")
+                                    .font(.largeTitle.bold().monospacedDigit())
+                                Text("仅供参考，实际体重变化不一定符合设定周期。体重和计算结果留在本机。")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Button("查看计算依据") { showWeightLossEvidence = true }
+                                    .font(.footnote.bold())
+                                Button("仅启用热量目标（无需 AI）") {
+                                    targetProfile.save()
+                                    dismiss()
+                                }
+                                .buttonStyle(.bordered)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .glassCard()
                         }
+                        .glassCard()
+                        .disabled(isLoading)
 
-                        if let planDraft = generatedPlanDraft {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("生成的减肥周计划：\(planDraft.name)")
-                                    .font(.headline)
-                                ForEach(planDraft.days) { day in
-                                    HStack {
-                                        Text(day.weekday.fullLabel).font(.caption.weight(.bold)).frame(width: 36, alignment: .leading)
-                                        Text(day.label).font(.subheadline)
-                                        Spacer()
-                                        Text(day.isRestDay ? "恢复" : "\(day.templateDraft?.exercises.count ?? 0) 动作")
-                                            .font(.caption2)
-                                            .foregroundStyle(AppTheme.textSecondary)
-                                    }
+                        if profile.age >= 18 && targetWeightKg < profile.weightKg {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("训练与饮食偏好").font(.headline)
+                                Picker("运动基础", selection: $experienceLevel) {
+                                    ForEach(["新手零基础", "有一定基础", "经常锻炼"], id: \.self) { Text($0) }
                                 }
-
-                                Button {
-                                    confirmSaveWeightLossPlan(planDraft)
-                                } label: {
-                                    Text("确认启用减肥方案并同步手表模板")
-                                        .font(.headline)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 13)
-                                        .background(AppTheme.primaryAccent)
-                                        .foregroundStyle(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
+                                .pickerStyle(.segmented)
+                                TrainingScheduleFields(days: $daysPerWeek, scene: $scene)
+                                TextField("饮食习惯或忌口（可选）", text: $dietHabit, axis: .vertical)
+                                    .textFieldStyle(.roundedBorder)
                             }
                             .glassCard()
+                            .disabled(isLoading)
+
+                            WeeklyPlanComposer(input: input, dietaryRequest: dietaryRequest, isLoading: $isLoading) {
+                                targetProfile.save()
+                            }
                         }
                     }
                     .padding()
                 }
             }
-            .navigationTitle("减肥专属方案定制")
+            .navigationTitle("减重计划")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                targetWeightKg = max(42, (profile.weightKg - 5).rounded())
-            }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
             }
             .sheet(isPresented: $showWeightLossEvidence) {
                 ScienceEvidenceSheet(initialTopic: ScienceEvidenceLibrary.topics(for: .weightLoss).first)
             }
         }
-    }
-
-    private func applyCalorieGoalOnly() {
-        profile.dietGoal = .weightLoss
-        profile.customDeltaKcal = computedDailyDeficit
-        profile.save()
-        dismiss()
-    }
-
-    @MainActor
-    private func generateFullWeightLossPlan() async {
-        errorMessage = nil
-        isLoading = true
-        defer { isLoading = false }
-
-        var targetProfile = profile
-        targetProfile.dietGoal = .weightLoss
-        targetProfile.customDeltaKcal = computedDailyDeficit
-
-        let notes = "减肥专项：当前\(String(format: "%.1f", profile.weightKg))kg，目标\(String(format: "%.1f", targetWeightKg))kg，周期\(durationWeeks)周，运动基础：\(experienceLevel)，饮食习惯：\(dietHabit)。优先保肌减重与关节友好。"
-
-        let provider = aiConfig.makeProvider()
-        do {
-            async let planTask = provider.generateWeeklyPlan(
-                profile: targetProfile,
-                health: healthKit.snapshot,
-                daysPerWeek: daysPerWeek,
-                scene: scene,
-                extraNotes: notes
-            )
-            let dietContext = "减肥目标：\(notes)，每日建议上限 \(Int(previewBudget.recommendedMaxKcal)) kcal。请给出早中晚三餐具体搭配建议与控卡注意事项。"
-            async let adviceTask = provider.generatePersonalAdvice(context: dietContext)
-
-            let (plan, advice) = try await (planTask, adviceTask)
-            generatedPlanDraft = plan
-            dietAdviceText = advice
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func confirmSaveWeightLossPlan(_ planDraft: WeeklyPlanDraft) {
-        profile.dietGoal = .weightLoss
-        profile.customDeltaKcal = computedDailyDeficit
-        profile.save()
-
-        for old in existingPlans {
-            modelContext.delete(old)
-        }
-        let materialized = AIDraftParser.materializeWeeklyPlan(from: planDraft)
-        modelContext.insert(materialized.plan)
-        for tpl in materialized.templates {
-            modelContext.insert(tpl)
-        }
-        try? modelContext.save()
-        watchSync.syncTemplates(allTemplates + materialized.templates)
-        dismiss()
     }
 }

@@ -50,6 +50,8 @@ final class WeeklyPlan {
     var id: UUID
     var name: String
     var goalSummary: String
+    var sourceText: String?
+    var dietAdvice: String?
     var createdAt: Date
     var updatedAt: Date
 

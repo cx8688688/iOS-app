@@ -6,16 +6,56 @@ struct HealthSnapshot: Equatable {
     var lastNightSleepHours: Double?
     var restingHeartRateBPM: Double?
     var latestWeightKg: Double?
+    var activityDays = 0
+    var averageRestingHeartRate: Double?
+    var heartRateDays = 0
+    var weightDate: Date?
+
+    var hasData: Bool {
+        [todayActiveBurnKcal, sevenDayAvgActiveBurnKcal, lastNightSleepHours,
+         restingHeartRateBPM, latestWeightKg, averageRestingHeartRate].contains { $0 != nil }
+    }
+}
+
+enum HealthSummary {
+    static func sleepWindow(at date: Date, calendar: Calendar = .current) -> DateInterval? {
+        let today = calendar.startOfDay(for: date)
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
+              let start = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: yesterday),
+              let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: today) else { return nil }
+        return DateInterval(start: start, end: min(noon, date))
+    }
+
+    static func sleepHours(_ intervals: [DateInterval], in window: DateInterval) -> Double? {
+        var end = window.start
+        var seconds: TimeInterval = 0
+        for interval in intervals.sorted(by: { $0.start < $1.start }) {
+            let lower = max(interval.start, end)
+            let upper = min(interval.end, window.end)
+            if upper > lower {
+                seconds += upper.timeIntervalSince(lower)
+                end = upper
+            }
+        }
+        return seconds > 0 ? seconds / 3600 : nil
+    }
+
+    static func recordedMean(_ days: [Double?]) -> (value: Double?, count: Int) {
+        let values = days.compactMap { $0 }.filter { $0.isFinite && $0 >= 0 }
+        guard !values.isEmpty else { return (nil, 0) }
+        return (values.reduce(0, +) / Double(values.count), values.count)
+    }
 }
 
 enum ReadinessLevel: String {
-    case optimal = "状态极佳"
-    case steady = "状态良好"
-    case fatigued = "建议减载恢复"
+    case insufficient = "数据不足"
+    case optimal = "状态较好"
+    case steady = "状态平稳"
+    case fatigued = "建议关注恢复"
 }
 
 struct PersonalAssessment: Equatable {
-    let score: Int
+    let score: Int?
     let level: ReadinessLevel
     let headline: String
     let trainingAdvice: String
@@ -30,104 +70,74 @@ enum PersonalAssessmentEngine {
         budget: DailyCalorieBudget,
         profile: BodyProfile
     ) -> PersonalAssessment {
-        var score = 80
         var highlights: [String] = []
-        var trainingNotes: [String] = []
-        var dietNotes: [String] = []
-
-        if let sleep = health.lastNightSleepHours {
-            let formatted = String(format: "%.1f", sleep)
-            highlights.append("昨晚睡眠 \(formatted) 小时")
-            if sleep >= 7.5 {
-                score += 10
-                trainingNotes.append("睡眠充足，适合冲击正式组重量或进阶容量。")
-            } else if sleep >= 6.0 {
-                trainingNotes.append("睡眠中等，按模板正常完成，核心动作先做足 2 组热身。")
-            } else {
-                score -= 18
-                trainingNotes.append("昨晚睡眠偏少（\(formatted)h），建议适当多加 1 组热身、避免盲目冲极限重量。")
-            }
+        let sleep = health.lastNightSleepHours.flatMap { $0.isFinite && $0 > 0 && $0 <= 24 ? $0 : nil }
+        let heartRate = health.restingHeartRateBPM.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        if let sleep {
+            highlights.append("昨夜睡眠 \(String(format: "%.1f", sleep)) 小时")
         } else {
-            highlights.append("未读取到睡眠数据（连接苹果健康可解锁恢复评估）")
+            highlights.append("未读到昨夜睡眠")
         }
-
-        if let rhr = health.restingHeartRateBPM {
-            highlights.append("静息心率 \(Int(rhr.rounded())) bpm")
-            if rhr > 78 {
-                score -= 10
-                trainingNotes.append("静息心率偏高，注意组间多休 30 秒并关注体感。")
-            } else if rhr <= 62 {
-                score += 6
+        if let heartRate {
+            var label = "今日静息心率 \(String(format: "%.0f", heartRate)) 次/分"
+            if let mean = health.averageRestingHeartRate, health.heartRateDays > 0 {
+                label += "，前 7 天有记录的 \(health.heartRateDays) 天平均 \(String(format: "%.0f", mean)) 次/分"
             }
-        }
-
-        if let avgBurn = health.sevenDayAvgActiveBurnKcal, avgBurn > 0 {
-            highlights.append("近 7 日均活动消耗 \(Int(avgBurn.rounded())) kcal")
-            if avgBurn > 600 && profile.dietGoal == .cut {
-                dietNotes.append("近期活动消耗较高且处于减脂期，练前/练后优先保证碳水与蛋白质，避免过度掉肌。")
-            }
-        }
-
-        if weeklyWorkoutCount >= 5 {
-            score -= 8
-            highlights.append("近 7 天已练 \(weeklyWorkoutCount) 次")
-            trainingNotes.append("本周训练频次较高，可安排一次轻重量或核心/拉伸日促进恢复。")
+            highlights.append(label)
         } else {
-            highlights.append("近 7 天已练 \(weeklyWorkoutCount) 次")
+            highlights.append("未读到今日静息心率")
         }
+        if let active = health.todayActiveBurnKcal {
+            highlights.append("今日活动消耗 \(String(format: "%.0f", active)) kcal")
+        }
+        if let mean = health.sevenDayAvgActiveBurnKcal, health.activityDays > 0 {
+            highlights.append("前 7 天有记录的 \(health.activityDays) 天平均活动消耗 \(String(format: "%.0f", mean)) kcal")
+        }
+        if let weight = health.latestWeightKg, let date = health.weightDate {
+            highlights.append("健康记录体重 \(String(format: "%.1f", weight)) kg（\(date.formatted(date: .abbreviated, time: .omitted))），未改动档案")
+        }
+        highlights.append("本周已完成 \(weeklyWorkoutCount) 次训练")
 
-        if budget.isOverBudget {
-            dietNotes.append("今日已超出\(profile.dietGoal.displayName)上限 \(Int(abs(budget.remainingKcal))) kcal，下一餐以高蛋白低脂为主。")
+        let diet: String
+        if profile.age < 18 {
+            diet = "今日已记录 \(Int(budget.consumedKcal)) kcal。成人热量估算不适用于未成年人。"
         } else if budget.consumedKcal == 0 {
-            dietNotes.append("今日上限 \(Int(budget.recommendedMaxKcal)) kcal（\(profile.dietGoal.displayName)模式），记得按餐拍照或文字记录。")
+            diet = "今天还没有记录摄入热量。可以拍照或手动记录饮食。"
         } else {
-            dietNotes.append("今日还可摄入 \(Int(budget.remainingKcal)) kcal，按\(profile.dietGoal.displayName)节奏推进即可。")
+            let difference = budget.isOverBudget ? "高于" : "低于"
+            diet = "今日记录 \(Int(budget.consumedKcal)) kcal，\(difference)参考目标 \(Int(abs(budget.remainingKcal))) kcal。食物份量和运动消耗都是估算值。"
         }
 
-        let clampedScore = max(35, min(98, score))
-        let level: ReadinessLevel
+        guard let sleep, heartRate != nil else {
+            return PersonalAssessment(
+                score: nil, level: .insufficient,
+                headline: "睡眠或静息心率缺失，暂不评分",
+                trainingAdvice: "可查看本周训练量和身体感受。缺少记录或没有读取权限时，仍可正常记训练和饮食。",
+                dietAdvice: diet, highlights: highlights
+            )
+        }
+
+        var score = 80
+        if sleep >= 7.5 { score += 10 }
+        if sleep < 6 { score -= 18 }
+        if weeklyWorkoutCount >= 5 { score -= 8 }
+        let level: ReadinessLevel = score >= 82 ? .optimal : (score >= 65 ? .steady : .fatigued)
         let headline: String
-        if clampedScore >= 82 {
-            level = .optimal
-            headline = "恢复充分，今天适合高质量进阶训练"
-        } else if clampedScore >= 65 {
-            level = .steady
-            headline = "状态平稳，按计划推进并做好热身"
-        } else {
-            level = .fatigued
-            headline = "疲劳信号偏高，建议降强度或安排主动恢复"
+        let advice: String
+        switch level {
+        case .optimal:
+            headline = "睡眠记录较充足，先看看今天的计划"
+            advice = "按计划热身，再根据当下感受决定是否调整重量。"
+        case .steady:
+            headline = "查看本周训练量，按感受调整"
+            advice = "关注热身时的身体感受，训练中可随时调整组数和重量。"
+        case .fatigued, .insufficient:
+            headline = "留意睡眠和疲劳感，今天可安排轻松一些"
+            advice = "可考虑减少正式组或安排休息。若有不适，请停止训练。"
         }
-
         return PersonalAssessment(
-            score: clampedScore,
-            level: level,
-            headline: headline,
-            trainingAdvice: trainingNotes.isEmpty ? "先完成 1–2 组渐进热身，再按正式组稳步推进。" : trainingNotes.joined(separator: " "),
-            dietAdvice: dietNotes.joined(separator: " "),
-            highlights: highlights
+            score: score, level: level, headline: headline, trainingAdvice: advice,
+            dietAdvice: diet, highlights: highlights
         )
-    }
-
-    static func buildPromptContext(
-        assessment: PersonalAssessment,
-        health: HealthSnapshot,
-        budget: DailyCalorieBudget,
-        profile: BodyProfile
-    ) -> String {
-        var lines: [String] = [
-            "身体档案：\(profile.sex.displayName)，\(profile.age)岁，\(Int(profile.heightCm))cm，\(String(format: "%.1f", profile.weightKg))kg，目标模式：\(profile.dietGoal.displayName)",
-            "今日热量预算：上限 \(Int(budget.recommendedMaxKcal)) kcal，已摄入 \(Int(budget.consumedKcal)) kcal，剩余 \(Int(budget.remainingKcal)) kcal",
-            "本地评估：\(assessment.score)分（\(assessment.level.rawValue)）"
-        ]
-        if let sleep = health.lastNightSleepHours {
-            lines.append("昨晚睡眠：\(String(format: "%.1f", sleep)) 小时")
-        }
-        if let rhr = health.restingHeartRateBPM {
-            lines.append("静息心率：\(Int(rhr.rounded())) bpm")
-        }
-        if let burn = health.todayActiveBurnKcal {
-            lines.append("今日苹果健康活动消耗：\(Int(burn.rounded())) kcal")
-        }
-        return lines.joined(separator: "\n")
     }
 }

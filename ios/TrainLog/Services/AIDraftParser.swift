@@ -3,15 +3,9 @@ import Foundation
 enum AIDraftParser {
     private struct RawWorkoutPayload: Decodable {
         let title: String?
-        let exercises: [RawWorkoutExercise]?
+        let exercises: [RawTemplateExercise]?
         let notes: String?
         let uncertainties: [String]?
-    }
-
-    private struct RawWorkoutExercise: Decodable {
-        let name: String?
-        let notes: String?
-        let sets: [RawWorkoutSet]?
     }
 
     private struct RawWorkoutSet: Decodable {
@@ -92,35 +86,8 @@ enum AIDraftParser {
             throw AIError.invalidResponse("未识别到已完成的训练动作")
         }
 
-        var exercises: [WorkoutDraftExercise] = []
-        for rawEx in rawExercises {
-            let name = (rawEx.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else {
-                throw AIError.invalidResponse("存在空动作名称")
-            }
-
-            let rawSets = rawEx.sets ?? []
-            guard !rawSets.isEmpty else {
-                throw AIError.invalidResponse("动作「\(name)」缺少组数据")
-            }
-
-            var sets: [WorkoutDraftSet] = []
-            for rawSet in rawSets {
-                if let w = rawSet.weight_kg, (!w.isFinite || w < 0) {
-                    throw AIError.invalidResponse("动作「\(name)」存在非法重量")
-                }
-                if let r = rawSet.reps, r < 0 {
-                    throw AIError.invalidResponse("动作「\(name)」存在非法次数")
-                }
-                let setType = mapSetType(rawSet.type)
-                sets.append(WorkoutDraftSet(type: setType, weightKg: rawSet.weight_kg, reps: rawSet.reps))
-            }
-
-            exercises.append(WorkoutDraftExercise(
-                name: name,
-                notes: (rawEx.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                sets: sets
-            ))
+        let exercises = try parseExercises(rawExercises).map {
+            WorkoutDraftExercise(name: $0.name, notes: $0.notes, sets: $0.sets)
         }
 
         let title = (decoded.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -150,41 +117,7 @@ enum AIDraftParser {
             throw AIError.invalidResponse("未生成任何训练动作")
         }
 
-        var exercises: [TemplateDraftExercise] = []
-        for rawEx in rawExercises {
-            let exName = (rawEx.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !exName.isEmpty else {
-                throw AIError.invalidResponse("存在空动作名称")
-            }
-
-            let rawSets = rawEx.sets ?? []
-            guard !rawSets.isEmpty else {
-                throw AIError.invalidResponse("动作「\(exName)」缺少组配置")
-            }
-
-            var sets: [WorkoutDraftSet] = []
-            for rawSet in rawSets {
-                if let w = rawSet.weight_kg, (!w.isFinite || w < 0) {
-                    throw AIError.invalidResponse("动作「\(exName)」存在非法重量")
-                }
-                if let r = rawSet.reps, r < 0 {
-                    throw AIError.invalidResponse("动作「\(exName)」存在非法次数")
-                }
-                sets.append(WorkoutDraftSet(
-                    type: mapSetType(rawSet.type),
-                    weightKg: rawSet.weight_kg,
-                    reps: rawSet.reps
-                ))
-            }
-
-            let rest = max(0, min(600, rawEx.default_rest_seconds ?? 90))
-            exercises.append(TemplateDraftExercise(
-                name: exName,
-                defaultRestSeconds: rest,
-                notes: (rawEx.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                sets: sets
-            ))
-        }
+        let exercises = try parseExercises(rawExercises)
 
         let templateName = (decoded.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return TemplateDraft(
@@ -196,10 +129,43 @@ enum AIDraftParser {
         )
     }
 
+    private static func parseExercises(_ raw: [RawTemplateExercise]) throws -> [TemplateDraftExercise] {
+        try raw.map { exercise in
+            let name = (exercise.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { throw AIError.invalidResponse("存在空动作名称") }
+            guard let rows = exercise.sets, !rows.isEmpty else {
+                throw AIError.invalidResponse("动作「\(name)」缺少组数据")
+            }
+            let rest = exercise.default_rest_seconds ?? 90
+            guard (0...600).contains(rest) else {
+                throw AIError.invalidResponse("动作「\(name)」的休息时间应为 0 到 600 秒")
+            }
+            let sets = try rows.map { row -> WorkoutDraftSet in
+                if let weight = row.weight_kg, !isValidNumber(weight) {
+                    throw AIError.invalidResponse("动作「\(name)」存在非法重量")
+                }
+                if let reps = row.reps, reps < 0 || reps > Int32.max {
+                    throw AIError.invalidResponse("动作「\(name)」存在非法次数")
+                }
+                return WorkoutDraftSet(type: try mapSetType(row.type), weightKg: row.weight_kg, reps: row.reps)
+            }
+            return TemplateDraftExercise(
+                name: name, defaultRestSeconds: rest,
+                notes: (exercise.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                sets: sets
+            )
+        }
+    }
+
+    static func isValidNumber(_ value: Double) -> Bool {
+        value.isFinite && value >= 0 && value <= Double(Int32.max)
+    }
+
     static func makeWorkoutTemplate(from draft: TemplateDraft, now: Date = Date()) -> WorkoutTemplate {
         let template = WorkoutTemplate(
             name: draft.name.isEmpty ? "AI 训练模板" : draft.name,
-            notes: draft.notes,
+            notes: [draft.notes, draft.rawInput.isEmpty ? "" : "原文：\(draft.rawInput)"]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n"),
             createdAt: now,
             updatedAt: now
         )
@@ -226,7 +192,9 @@ enum AIDraftParser {
         return template
     }
 
-    static func parseWeeklyPlanDraft(from content: String, rawInput: String) throws -> WeeklyPlanDraft {
+    static func parseWeeklyPlanDraft(
+        from content: String, rawInput: String, expectedTrainingDays: Int? = nil
+    ) throws -> WeeklyPlanDraft {
         let jsonString = extractJSONString(from: content)
         guard let data = jsonString.data(using: .utf8) else {
             throw AIError.invalidResponse("响应不是有效 UTF-8 文本")
@@ -245,73 +213,37 @@ enum AIDraftParser {
 
         var mappedByDay: [Weekday: WeeklyPlanDayDraft] = [:]
         for rawDay in rawDays {
-            guard let wInt = rawDay.weekday, let weekday = Weekday(rawValue: wInt) else { continue }
-            let isRest = rawDay.is_rest_day ?? ((rawDay.exercises ?? []).isEmpty)
+            guard let number = rawDay.weekday, let weekday = Weekday(rawValue: number) else {
+                throw AIError.invalidResponse("星期编号应为 1 到 7")
+            }
+            guard mappedByDay[weekday] == nil else {
+                throw AIError.invalidResponse("\(weekday.fullLabel)出现多次，请重新生成")
+            }
+            guard let isRest = rawDay.is_rest_day else {
+                throw AIError.invalidResponse("\(weekday.fullLabel)未注明是否休息")
+            }
+            let exercises = rawDay.exercises ?? []
+            guard isRest == exercises.isEmpty else {
+                throw AIError.invalidResponse("\(weekday.fullLabel)的训练安排与休息标记不一致")
+            }
             let label = (rawDay.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = label.isEmpty ? (isRest ? "休息日" : "\(weekday.fullLabel)训练") : label
+            let template = isRest ? nil : TemplateDraft(
+                name: title, notes: decoded.goal_summary ?? "",
+                exercises: try parseExercises(exercises), uncertainties: [], rawInput: ""
+            )
+            mappedByDay[weekday] = WeeklyPlanDayDraft(
+                weekday: weekday, isRestDay: isRest, label: title, templateDraft: template
+            )
+        }
 
-            if isRest {
-                mappedByDay[weekday] = WeeklyPlanDayDraft(
-                    weekday: weekday,
-                    isRestDay: true,
-                    label: label.isEmpty ? "休息日" : label,
-                    templateDraft: nil
-                )
-            } else {
-                let rawExercises = rawDay.exercises ?? []
-                guard !rawExercises.isEmpty else {
-                    mappedByDay[weekday] = WeeklyPlanDayDraft(
-                        weekday: weekday,
-                        isRestDay: true,
-                        label: label.isEmpty ? "休息日" : label,
-                        templateDraft: nil
-                    )
-                    continue
-                }
-
-                var parsedExercises: [TemplateDraftExercise] = []
-                for rawEx in rawExercises {
-                    let exName = (rawEx.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !exName.isEmpty else { continue }
-                    let rawSets = rawEx.sets ?? []
-                    guard !rawSets.isEmpty else { continue }
-
-                    var sets: [WorkoutDraftSet] = []
-                    for rawSet in rawSets {
-                        if let w = rawSet.weight_kg, (!w.isFinite || w < 0) {
-                            throw AIError.invalidResponse("周计划动作「\(exName)」存在非法重量")
-                        }
-                        if let r = rawSet.reps, r < 0 {
-                            throw AIError.invalidResponse("周计划动作「\(exName)」存在非法次数")
-                        }
-                        sets.append(WorkoutDraftSet(
-                            type: mapSetType(rawSet.type),
-                            weightKg: rawSet.weight_kg,
-                            reps: rawSet.reps
-                        ))
-                    }
-                    let rest = max(0, min(600, rawEx.default_rest_seconds ?? 90))
-                    parsedExercises.append(TemplateDraftExercise(
-                        name: exName,
-                        defaultRestSeconds: rest,
-                        notes: (rawEx.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                        sets: sets
-                    ))
-                }
-
-                let finalLabel = label.isEmpty ? "\(weekday.fullLabel)训练" : label
-                let templateDraft = TemplateDraft(
-                    name: finalLabel,
-                    notes: decoded.goal_summary ?? "",
-                    exercises: parsedExercises,
-                    uncertainties: [],
-                    rawInput: rawInput
-                )
-                mappedByDay[weekday] = WeeklyPlanDayDraft(
-                    weekday: weekday,
-                    isRestDay: parsedExercises.isEmpty,
-                    label: finalLabel,
-                    templateDraft: parsedExercises.isEmpty ? nil : templateDraft
-                )
+        if let expectedTrainingDays {
+            guard mappedByDay.count == Weekday.allCases.count else {
+                throw AIError.invalidResponse("未返回完整的七天计划，请重新生成")
+            }
+            let actual = mappedByDay.values.filter { !$0.isRestDay }.count
+            guard actual == expectedTrainingDays else {
+                throw AIError.invalidResponse("要求每周练 \(expectedTrainingDays) 天，AI 返回了 \(actual) 个训练日。请调整要求或重新生成。")
             }
         }
 
@@ -329,6 +261,7 @@ enum AIDraftParser {
             name: planName.isEmpty ? "AI 个性化周计划" : planName,
             goalSummary: (decoded.goal_summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
             days: orderedDays,
+            rawInput: rawInput,
             uncertainties: (decoded.uncertainties ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         )
     }
@@ -343,12 +276,15 @@ enum AIDraftParser {
             createdAt: now,
             updatedAt: now
         )
+        plan.sourceText = draft.rawInput
+        plan.dietAdvice = draft.dietAdvice
         var createdTemplates: [WorkoutTemplate] = []
         var planItems: [WeeklyPlanItem] = []
 
         for dayDraft in draft.days {
             if !dayDraft.isRestDay, let tplDraft = dayDraft.templateDraft {
                 let template = makeWorkoutTemplate(from: tplDraft, now: now)
+                template.name = dayDraft.label
                 createdTemplates.append(template)
                 let item = WeeklyPlanItem(
                     weekday: dayDraft.weekday,
@@ -397,16 +333,16 @@ enum AIDraftParser {
             guard !name.isEmpty else {
                 throw AIError.invalidResponse("存在空食物名称")
             }
-            guard let kcal = rawItem.kcal, kcal.isFinite, kcal >= 0 else {
+            guard let kcal = rawItem.kcal, isValidNumber(kcal) else {
                 throw AIError.invalidResponse("食物「\(name)」的热量数值无效")
             }
-            if let p = rawItem.protein_g, (!p.isFinite || p < 0) {
+            if let p = rawItem.protein_g, !isValidNumber(p) {
                 throw AIError.invalidResponse("食物「\(name)」蛋白质数值无效")
             }
-            if let c = rawItem.carbs_g, (!c.isFinite || c < 0) {
+            if let c = rawItem.carbs_g, !isValidNumber(c) {
                 throw AIError.invalidResponse("食物「\(name)」碳水数值无效")
             }
-            if let f = rawItem.fat_g, (!f.isFinite || f < 0) {
+            if let f = rawItem.fat_g, !isValidNumber(f) {
                 throw AIError.invalidResponse("食物「\(name)」脂肪数值无效")
             }
 
@@ -420,7 +356,9 @@ enum AIDraftParser {
             ))
         }
 
-        let mealType = MealType(rawValue: (decoded.meal_type ?? "").lowercased()) ?? .lunch
+        guard let mealType = MealType(rawValue: (decoded.meal_type ?? "").lowercased()) else {
+            throw AIError.invalidResponse("餐次缺失或无法识别，请补充餐次后重试")
+        }
         return MealDraft(
             mealType: mealType,
             items: items,
@@ -494,7 +432,7 @@ enum AIDraftParser {
         return entry
     }
 
-    private static func mapSetType(_ raw: String?) -> SetType {
+    private static func mapSetType(_ raw: String?) throws -> SetType {
         guard let normalized = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
             return .working
         }
@@ -505,8 +443,10 @@ enum AIDraftParser {
             return .dropset
         case "failure", "力竭", "力竭组":
             return .failure
-        default:
+        case "working", "正式", "正式组":
             return .working
+        default:
+            throw AIError.invalidResponse("组类型无法识别，请核对热身、正式、递减或力竭组")
         }
     }
 }

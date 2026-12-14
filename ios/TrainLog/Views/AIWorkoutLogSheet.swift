@@ -4,13 +4,13 @@ import SwiftUI
 struct AIWorkoutLogSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var aiConfig: AIConfigurationStore
 
     @State private var rawText = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var draft: WorkoutDraft?
     @State private var showAISettings = false
+    @State private var didSave = false
     @StateObject private var speechRecognizer = SpeechRecognizerService()
 
     var body: some View {
@@ -21,6 +21,11 @@ struct AIWorkoutLogSheet: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         inputCard
+                            .disabled(isLoading)
+                            .onChange(of: rawText) { _, _ in
+                                draft = nil
+                                errorMessage = nil
+                            }
 
                         if isLoading {
                             AIThinkingCard(scene: .workoutLog)
@@ -39,7 +44,7 @@ struct AIWorkoutLogSheet: View {
                         }
 
                         if draft != nil {
-                            draftEditorSection
+                            draftEditorSection.disabled(isLoading || didSave)
                         }
                     }
                     .padding()
@@ -108,28 +113,13 @@ struct AIWorkoutLogSheet: View {
                 }
                 .buttonStyle(.plain)
 
-                Button {
-                    speechRecognizer.stopRecording()
-                    Task { await runParse() }
-                } label: {
-                    HStack {
-                        if isLoading {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Image(systemName: "sparkles")
-                        }
-                        Text(isLoading ? "整理中..." : "AI 整理草稿")
-                    }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(AppTheme.primaryAccent)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                AIRequestButton(
+                    title: "AI 整理草稿", userText: rawText,
+                    beforeReview: { speechRecognizer.stopRecording() },
+                    isLoading: $isLoading, errorMessage: $errorMessage
+                ) { provider in
+                    draft = try await provider.parseWorkout(text: rawText, referenceDate: Date())
                 }
-                .disabled(isLoading || rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .buttonStyle(.plain)
             }
 
             if let speechErr = speechRecognizer.errorMessage {
@@ -225,26 +215,16 @@ struct AIWorkoutLogSheet: View {
         }
     }
 
-    @MainActor
-    private func runParse() async {
-        errorMessage = nil
-        isLoading = true
-        defer { isLoading = false }
-
-        let provider = aiConfig.makeProvider()
-        do {
-            let parsed = try await provider.parseWorkout(text: rawText, referenceDate: Date())
-            draft = parsed
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     private func saveDraftToHistory() {
-        guard let currentDraft = draft else { return }
-        let session = AIDraftParser.makeWorkoutSession(from: currentDraft)
-        modelContext.insert(session)
-        try? modelContext.save()
-        dismiss()
+        guard let currentDraft = draft, !didSave, !isLoading else { return }
+        do {
+            try RecordStore.commit(in: modelContext) {
+                modelContext.insert(AIDraftParser.makeWorkoutSession(from: currentDraft))
+            }
+            didSave = true
+            dismiss()
+        } catch {
+            errorMessage = "保存失败，草稿仍在。\(error.localizedDescription)"
+        }
     }
 }

@@ -24,86 +24,81 @@ struct SetTypeBadgeButton: View {
 
 struct OptionalWeightField: View {
     @Binding var weight: Double?
-    @State private var text: String = ""
+    @State private var text = ""
 
     var body: some View {
-        TextField("--", text: $text)
+        TextField("--", text: Binding(get: { text }, set: update))
             .keyboardType(.decimalPad)
-            .multilineTextAlignment(.center)
-            .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(AppTheme.textPrimary)
-            .padding(.vertical, 7)
-            .padding(.horizontal, 6)
-            .background(AppTheme.elevatedSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .onAppear { syncFromModel() }
-            .onChange(of: weight) { _, _ in syncFromModel() }
-            .onChange(of: text) { _, newValue in
-                let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.isEmpty {
-                    weight = nil
-                } else if let parsed = Double(trimmed), parsed >= 0 {
-                    weight = parsed
+            .accessibilityLabel("重量，公斤")
+            .trainingNumberStyle()
+            .onChange(of: weight, initial: true) { _, value in
+                if Double(text) != value {
+                    text = value.map(Formatters.weight) ?? ""
                 }
             }
     }
 
-    private func syncFromModel() {
-        guard let value = weight else {
-            if !text.isEmpty { text = "" }
-            return
-        }
-        let formatted = value.truncatingRemainder(dividingBy: 1) == 0
-            ? String(Int(value))
-            : String(format: "%.1f", value)
-        if Double(text) != value {
-            text = formatted
+    private func update(_ value: String) {
+        let number = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        if number.isEmpty || number == "." {
+            text = number
+            weight = nil
+        } else if let parsed = Double(number), AIDraftParser.isValidNumber(parsed),
+                  number.allSatisfy({ $0.isNumber || $0 == "." }) {
+            text = number
+            weight = parsed
         }
     }
 }
 
 struct OptionalRepsField: View {
     @Binding var reps: Int?
-    @State private var text: String = ""
+    @State private var text = ""
 
     var body: some View {
-        TextField("--", text: $text)
+        TextField("--", text: Binding(get: { text }, set: update))
             .keyboardType(.numberPad)
-            .multilineTextAlignment(.center)
-            .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(AppTheme.textPrimary)
-            .padding(.vertical, 7)
-            .padding(.horizontal, 6)
-            .background(AppTheme.elevatedSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .onAppear { syncFromModel() }
-            .onChange(of: reps) { _, _ in syncFromModel() }
-            .onChange(of: text) { _, newValue in
-                let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.isEmpty {
-                    reps = nil
-                } else if let parsed = Int(trimmed), parsed >= 0 {
-                    reps = parsed
-                }
+            .accessibilityLabel("次数")
+            .trainingNumberStyle()
+            .onChange(of: reps, initial: true) { _, value in
+                if Int(text) != value { text = value.map(String.init) ?? "" }
             }
     }
 
-    private func syncFromModel() {
-        guard let value = reps else {
-            if !text.isEmpty { text = "" }
-            return
-        }
-        let formatted = String(value)
-        if text != formatted {
-            text = formatted
+    private func update(_ value: String) {
+        let number = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if number.isEmpty {
+            text = ""
+            reps = nil
+        } else if let parsed = Int(number), parsed >= 0, parsed <= Int32.max {
+            text = number
+            reps = parsed
         }
     }
 }
 
+private extension View {
+    func trainingNumberStyle() -> some View {
+        multilineTextAlignment(.center)
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundStyle(AppTheme.textPrimary)
+            .frame(minHeight: 42)
+            .padding(.horizontal, 4)
+            .background(AppTheme.elevatedSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
 enum Formatters {
+    static func weight(_ value: Double) -> String {
+        if let whole = Int(exactly: value) { return String(whole) }
+        return String(value)
+    }
+
     static func volume(_ kg: Double) -> String {
-        if kg.truncatingRemainder(dividingBy: 1) == 0 {
-            return "\(Int(kg)) kg"
+        if let whole = Int(exactly: kg) {
+            return "\(whole) kg"
         }
         return String(format: "%.1f kg", kg)
     }

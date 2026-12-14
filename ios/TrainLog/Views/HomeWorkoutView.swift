@@ -4,9 +4,6 @@ import SwiftUI
 struct HomeWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var healthKit: HealthKitService
-    @EnvironmentObject private var watchSync: WatchSyncManager
-
-    @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var templates: [WorkoutTemplate]
     @Query(
         filter: #Predicate<WorkoutSession> { $0.statusRaw == "inProgress" },
         sort: \WorkoutSession.startedAt,
@@ -21,22 +18,19 @@ struct HomeWorkoutView: View {
 
     let onOpenSession: (WorkoutSession) -> Void
     let onSwitchToPlan: () -> Void
-    let onSwitchToRecords: () -> Void
 
     @State private var profile = BodyProfile.load()
+    @State private var showMealCapture = false
     @State private var showAudioSettings = false
     @State private var showAISettings = false
     @State private var showAIWorkoutLog = false
     @State private var showAssessmentDetail = false
     @State private var showWeightLossSheet = false
     @State private var showConflictAlert = false
+    @State private var saveError: String?
 
     private var activeInProgressSession: WorkoutSession? {
         inProgressSessions.first
-    }
-
-    private var todaySessions: [WorkoutSession] {
-        completedSessions.filter { Calendar.current.isDateInToday($0.startedAt) }
     }
 
     private var weekSummary: WeeklyTrainingSummary {
@@ -47,24 +41,10 @@ struct HomeWorkoutView: View {
         MuscleRecoveryEngine.evaluateRecovery(sessions: completedSessions)
     }
 
-    private var recommendedMuscle: MuscleGroup {
-        MuscleRecoveryEngine.recommendedGroupToday(from: recoveryStatuses)
-    }
-
     private var todayBudget: DailyCalorieBudget {
-        let estimatedBurn = NutritionCalculator.estimateWorkoutBurnKcal(sessions: todaySessions, bodyWeightKg: profile.weightKg)
-        let effectiveBurn = HealthKitService.effectiveWorkoutBurnKcal(
-            healthKitActiveBurn: healthKit.todayActiveBurnKcal,
-            estimatedSessionBurn: estimatedBurn
-        ).kcal
-        let consumed = allMeals
-            .filter { Calendar.current.isDateInToday($0.loggedAt) }
-            .reduce(0) { $0 + $1.totalKcal }
-
-        return NutritionCalculator.calculateDailyBudget(
-            profile: profile,
-            todayWorkoutBurnKcal: effectiveBurn,
-            todayConsumedKcal: consumed
+        NutritionCalculator.budget(
+            on: Date(), profile: profile, sessions: completedSessions, meals: allMeals,
+            healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
     }
 
@@ -88,19 +68,16 @@ struct HomeWorkoutView: View {
                             inProgressBanner(current)
                         }
 
-                        // Row 1: AI Coach Sticky Note + Tear-off Calendar
                         HStack(spacing: 12) {
                             aiStickyNoteCard
                             tearOffCalendarCard
                         }
 
-                        // Row 2: Big Calorie Remaining Card + Dark Muscle Recovery Card
                         HStack(spacing: 12) {
                             calorieHeroCard
                             muscleRecoveryDarkCard
                         }
 
-                        // Row 3: Quick Start Strip
                         quickActionsCard
                     }
                     .padding(.horizontal, 16)
@@ -142,6 +119,7 @@ struct HomeWorkoutView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showMealCapture) { MealCaptureSheet(targetDate: Date()) }
             .sheet(isPresented: $showAudioSettings) {
                 AudioSettingsSheet()
             }
@@ -152,16 +130,15 @@ struct HomeWorkoutView: View {
                 AIWorkoutLogSheet()
             }
             .sheet(isPresented: $showAssessmentDetail) {
-                AssessmentDetailSheet(
-                    assessment: todayAssessment,
-                    budget: todayBudget,
-                    profile: profile
-                )
+                AssessmentDetailSheet(profile: profile)
             }
             .sheet(isPresented: $showWeightLossSheet) {
                 WeightLossPlanSheet()
                     .onDisappear { profile = BodyProfile.load() }
             }
+            .alert("未能开始训练", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) { Button("好", role: .cancel) {} } message: { Text(saveError ?? "") }
             .alert("已有进行中的训练", isPresented: $showConflictAlert) {
                 Button("继续当前训练") {
                     if let current = activeInProgressSession {
@@ -189,7 +166,7 @@ struct HomeWorkoutView: View {
                 Spacer(minLength: 10)
 
                 HStack {
-                    Text("— AI 教练 · \(todayAssessment.score)分")
+                    Text(todayAssessment.score.map { "本机评估 · \($0) 分" } ?? "查看数据与权限")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(AppTheme.textSecondary)
                     Spacer()
@@ -261,7 +238,7 @@ struct HomeWorkoutView: View {
     }
 
     private var calorieHeroCard: some View {
-        Button(action: onSwitchToRecords) {
+        Button { showMealCapture = true } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(todayBudget.isOverBudget ? "已超出" : "还能吃")
@@ -283,7 +260,7 @@ struct HomeWorkoutView: View {
                     .minimumScaleFactor(0.75)
                     .lineLimit(1)
 
-                Text("千卡 · 上限 \(Int(todayBudget.recommendedMaxKcal))")
+                Text("千卡 · 目标 \(Int(todayBudget.recommendedMaxKcal))")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(AppTheme.textSecondary)
 
@@ -303,17 +280,20 @@ struct HomeWorkoutView: View {
             .glassCard(padding: 14)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("home.meal")
     }
 
     private var muscleRecoveryDarkCard: some View {
         let displayGroups: [MuscleGroup] = [.chest, .shoulders, .back, .legs]
+        let statuses = recoveryStatuses
+        let hasRecords = statuses.contains { $0.hoursSinceLastTrained != nil }
         return Button(action: onSwitchToPlan) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("肌肉恢复")
+                Text("恢复估算")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
 
-                Text("今天练 \(recommendedMuscle.shortLabel) 最合适")
+                Text(hasRecords ? "按训练间隔估算" : "近 7 天暂无记录")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(AppTheme.neonLime)
 
@@ -321,16 +301,16 @@ struct HomeWorkoutView: View {
 
                 HStack(alignment: .bottom, spacing: 8) {
                     ForEach(displayGroups) { group in
-                        let pct = recoveryStatuses.first { $0.group == group }?.recoveryPercent ?? 100
-                        let isTop = group == recommendedMuscle
+                        let match = statuses.first { $0.group == group && $0.hoursSinceLastTrained != nil }
+                        let pct = match?.recoveryPercent ?? 0
                         VStack(spacing: 4) {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(isTop ? AppTheme.neonLime : AppTheme.primaryAccent)
+                                .fill(match != nil ? AppTheme.neonLime : Color.white.opacity(0.15))
                                 .frame(height: max(18, CGFloat(pct) * 0.62))
                             Text(group.shortLabel)
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.85))
-                            Text("\(pct)%")
+                            Text(match == nil ? "—" : "\(pct)%")
                                 .font(.system(size: 9).monospacedDigit())
                                 .foregroundStyle(.white.opacity(0.55))
                         }
@@ -362,9 +342,10 @@ struct HomeWorkoutView: View {
                         return
                     }
                     let session = WorkoutEngine.createBlankSession()
-                    modelContext.insert(session)
-                    try? modelContext.save()
-                    onOpenSession(session)
+                    do {
+                        try RecordStore.commit(in: modelContext) { modelContext.insert(session) }
+                        onOpenSession(session)
+                    } catch { saveError = error.localizedDescription }
                 }
 
                 quickPill(title: "AI 随手记", icon: "mic.fill", tint: AppTheme.workingBlue) {

@@ -3,7 +3,6 @@ import SwiftUI
 
 struct TemplatesView: View {
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var watchSync: WatchSyncManager
 
     @Query(sort: \WorkoutTemplate.updatedAt, order: .reverse) private var templates: [WorkoutTemplate]
     @Query(sort: \WeeklyPlan.updatedAt, order: .reverse) private var weeklyPlans: [WeeklyPlan]
@@ -18,6 +17,7 @@ struct TemplatesView: View {
 
     let onStartSession: (WorkoutSession) -> Void
 
+    @State private var saveError: String?
     @State private var editingTemplate: WorkoutTemplate?
     @State private var templateToDelete: WorkoutTemplate?
     @State private var showConflictAlert = false
@@ -44,6 +44,9 @@ struct TemplatesView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         weeklyBannerCard
+                        if let plan = currentPlan {
+                            planDetails(plan)
+                        }
 
                         if templates.isEmpty {
                             emptyTemplatesCard
@@ -125,8 +128,17 @@ struct TemplatesView: View {
             )) {
                 Button("删除", role: .destructive) {
                     if let target = templateToDelete {
-                        modelContext.delete(target)
-                        try? modelContext.save()
+                        do {
+                            try RecordStore.commit(in: modelContext) {
+                                for plan in weeklyPlans {
+                                    for day in plan.days where day.templateId == target.id {
+                                        day.templateId = nil
+                                        day.label = "模板已删除"
+                                    }
+                                }
+                                modelContext.delete(target)
+                            }
+                        } catch { saveError = error.localizedDescription }
                     }
                     templateToDelete = nil
                 }
@@ -134,14 +146,54 @@ struct TemplatesView: View {
                     templateToDelete = nil
                 }
             } message: {
-                Text("删除模板不会影响已保存的历史训练记录。")
+                Text("若周计划使用了该模板，将同时取消关联。已保存的训练历史会保留。")
             }
+            .alert("未能保存更改", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) { Button("好", role: .cancel) {} } message: { Text(saveError ?? "") }
             .alert("已有进行中的训练", isPresented: $showConflictAlert) {
                 Button("好的", role: .cancel) {}
             } message: {
                 Text("请先在「主页」继续或结束当前训练。")
             }
         }
+    }
+
+    private func planDetails(_ plan: WeeklyPlan) -> some View {
+        DisclosureGroup("查看本周安排和建议") {
+            VStack(alignment: .leading, spacing: 10) {
+                if !plan.goalSummary.isEmpty { Text(verbatim: plan.goalSummary) }
+                ForEach(plan.sortedDays) { day in
+                    HStack {
+                        Text(day.weekday.fullLabel).bold()
+                        if let template = templates.first(where: { $0.id == day.templateId }) {
+                            Text(verbatim: template.name)
+                            Spacer()
+                            Button("查看") { editingTemplate = template }
+                                .accessibilityLabel("查看\(day.weekday.fullLabel)模板")
+                            Button("开练") { startWorkout(from: template) }
+                                .accessibilityLabel("开始\(day.weekday.fullLabel)训练")
+                        } else {
+                            Text(day.isRestDay ? "休息" : "模板已删除")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(minHeight: 40)
+                }
+                if let advice = plan.dietAdvice, !advice.isEmpty {
+                    Text("饮食建议").font(.headline)
+                    Text(verbatim: advice)
+                }
+                if let source = plan.sourceText, !source.isEmpty {
+                    DisclosureGroup("生成时的要求") {
+                        Text(verbatim: source).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .font(.subheadline)
+            .padding(.top, 8)
+        }
+        .glassCard()
     }
 
     private var weeklyBannerCard: some View {
@@ -182,12 +234,10 @@ struct TemplatesView: View {
                     let doneTitle = weekSummary.completedWeekdays[day]
                     let plannedItem = currentPlan?.item(for: day)
                     let isToday = day == today
+                    let linked = templates.first { $0.id == plannedItem?.templateId }
 
                     Button {
-                        if let tid = plannedItem?.templateId,
-                           let targetTpl = templates.first(where: { $0.id == tid }) {
-                            startWorkout(from: targetTpl)
-                        }
+                        if let linked { startWorkout(from: linked) }
                     } label: {
                         VStack(spacing: 5) {
                             Text(day.shortLabel)
@@ -213,7 +263,7 @@ struct TemplatesView: View {
                                 }
                             }
 
-                            Text(doneTitle ?? (plannedItem?.isRestDay == false ? (plannedItem?.label ?? "") : ""))
+                            Text(doneTitle ?? linked?.name ?? (plannedItem?.isRestDay == true ? "休息" : ""))
                                 .font(.system(size: 9))
                                 .foregroundStyle(AppTheme.textSecondary)
                                 .lineLimit(1)
@@ -222,6 +272,8 @@ struct TemplatesView: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
+                    .disabled(linked == nil)
+                    .accessibilityLabel("\(day.fullLabel)，\(doneTitle ?? linked?.name ?? "无训练模板")")
                 }
             }
             .padding(.horizontal, 10)
@@ -394,9 +446,10 @@ struct TemplatesView: View {
             return
         }
         let session = WorkoutEngine.startSession(from: template)
-        modelContext.insert(session)
-        try? modelContext.save()
-        onStartSession(session)
+        do {
+            try RecordStore.commit(in: modelContext) { modelContext.insert(session) }
+            onStartSession(session)
+        } catch { saveError = error.localizedDescription }
     }
 
     private func dayNumberText(for weekday: Weekday) -> String {
@@ -445,7 +498,8 @@ struct TemplatesView: View {
             }
             return ex
         }
-        modelContext.insert(copy)
-        try? modelContext.save()
+        do {
+            try RecordStore.commit(in: modelContext) { modelContext.insert(copy) }
+        } catch { saveError = error.localizedDescription }
     }
 }

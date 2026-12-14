@@ -23,25 +23,14 @@ struct RecordsView: View {
         allMeals.filter { Calendar.current.isDateInToday($0.loggedAt) }
     }
 
-    private var todaySessions: [WorkoutSession] {
-        completedSessions.filter { Calendar.current.isDateInToday($0.startedAt) }
-    }
-
     private var weekSummary: WeeklyTrainingSummary {
         MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
     }
 
     private var budget: DailyCalorieBudget {
-        let estimatedBurn = NutritionCalculator.estimateWorkoutBurnKcal(sessions: todaySessions, bodyWeightKg: profile.weightKg)
-        let effectiveBurn = HealthKitService.effectiveWorkoutBurnKcal(
-            healthKitActiveBurn: healthKit.todayActiveBurnKcal,
-            estimatedSessionBurn: estimatedBurn
-        ).kcal
-        let consumed = todayMeals.reduce(0) { $0 + $1.totalKcal }
-        return NutritionCalculator.calculateDailyBudget(
-            profile: profile,
-            todayWorkoutBurnKcal: effectiveBurn,
-            todayConsumedKcal: consumed
+        NutritionCalculator.budget(
+            on: Date(), profile: profile, sessions: completedSessions, meals: allMeals,
+            healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
     }
 
@@ -95,7 +84,7 @@ struct RecordsView: View {
                     .onDisappear { profile = BodyProfile.load() }
             }
             .sheet(isPresented: $showAssessmentSheet) {
-                AssessmentDetailSheet(assessment: assessment, budget: budget, profile: profile)
+                AssessmentDetailSheet(profile: profile)
             }
             .alert("更新当前体重 (kg)", isPresented: $showWeightEditor) {
                 TextField("例如：72.5", text: $weightInputText)
@@ -244,12 +233,12 @@ struct RecordsView: View {
                     Text(assessment.level.rawValue)
                         .font(.title3.weight(.black))
                         .foregroundStyle(AppTheme.textPrimary)
-                    if let sleep = healthKit.lastNightSleepHours {
+                    if let sleep = healthKit.snapshot.lastNightSleepHours {
                         Text("昨晚睡了 \(String(format: "%.1f", sleep)) 小时")
                             .font(.caption2)
                             .foregroundStyle(AppTheme.textSecondary)
                     } else {
-                        Text("评分 \(assessment.score) · 点此查看完整评估")
+                        Text("轻点查看数据与权限")
                             .font(.caption2)
                             .foregroundStyle(AppTheme.textSecondary)
                     }
@@ -333,7 +322,7 @@ struct RecordsView: View {
                                 .lineLimit(1)
                         }
                         Spacer()
-                        Text("\(Int(meal.totalKcal)) kcal")
+                        Text("\(Int(meal.totalKcal.rounded())) kcal")
                             .font(.subheadline.weight(.bold).monospacedDigit())
                             .foregroundStyle(AppTheme.warmupAmber)
                     }

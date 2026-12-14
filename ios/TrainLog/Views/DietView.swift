@@ -1,7 +1,5 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
-import UIKit
 
 struct DietView: View {
     @Environment(\.modelContext) private var modelContext
@@ -21,30 +19,17 @@ struct DietView: View {
     @State private var showManualMealSheet = false
     @State private var showEvidenceSheet = false
     @State private var mealToDelete: MealEntry?
+    @State private var deleteError: String?
+    @State private var historicalActivity: Double?
 
     private var dayMeals: [MealEntry] {
         allMeals.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: selectedDate) }
     }
 
-    private var daySessions: [WorkoutSession] {
-        completedSessions.filter { Calendar.current.isDate($0.startedAt, inSameDayAs: selectedDate) }
-    }
-
-    private var effectiveBurnInfo: (kcal: Double, sourceLabel: String) {
-        let estimated = NutritionCalculator.estimateWorkoutBurnKcal(sessions: daySessions, bodyWeightKg: profile.weightKg)
-        let hkBurn = Calendar.current.isDateInToday(selectedDate) ? healthKit.todayActiveBurnKcal : nil
-        return HealthKitService.effectiveWorkoutBurnKcal(
-            healthKitActiveBurn: hkBurn,
-            estimatedSessionBurn: estimated
-        )
-    }
-
     private var budget: DailyCalorieBudget {
-        let consumed = dayMeals.reduce(0) { $0 + $1.totalKcal }
-        return NutritionCalculator.calculateDailyBudget(
-            profile: profile,
-            todayWorkoutBurnKcal: effectiveBurnInfo.kcal,
-            todayConsumedKcal: consumed
+        NutritionCalculator.budget(
+            on: selectedDate, profile: profile, sessions: completedSessions, meals: dayMeals,
+            healthKitActiveBurn: Calendar.current.isDateInToday(selectedDate) ? healthKit.todayActiveBurnKcal : historicalActivity
         )
     }
 
@@ -69,22 +54,21 @@ struct DietView: View {
                 }
             }
             .navigationTitle("饮食热量")
-            .task {
-                if healthKit.isAuthorized {
-                    await healthKit.refreshActiveBurn(for: selectedDate)
-                }
+            .task(id: selectedDate) { await refreshActivity() }
+            .onChange(of: healthKit.hasRequestedAccess) { _, _ in
+                Task { await refreshActivity() }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 14) {
                         if healthKit.isAvailable {
                             Button {
-                                Task { await healthKit.requestAuthorization() }
+                                Task { await healthKit.connectOrRefresh() }
                             } label: {
-                                Image(systemName: healthKit.isAuthorized ? "heart.fill" : "heart")
-                                    .foregroundStyle(healthKit.isAuthorized ? AppTheme.failureRed : AppTheme.textSecondary)
+                                Image(systemName: healthKit.hasRequestedAccess ? "heart.fill" : "heart")
+                                    .foregroundStyle(healthKit.hasRequestedAccess ? AppTheme.failureRed : AppTheme.textSecondary)
                             }
-                            .accessibilityLabel(healthKit.isAuthorized ? "已连接苹果健康" : "连接苹果健康")
+                            .accessibilityLabel(healthKit.hasRequestedAccess ? "刷新苹果健康" : "连接苹果健康")
                         }
 
                         Button {
@@ -112,10 +96,10 @@ struct DietView: View {
                 AISettingsSheet()
             }
             .sheet(isPresented: $showAIMealSheet) {
-                AIMealEstimatorSheet(targetDate: selectedDate)
+                MealCaptureSheet(targetDate: selectedDate)
             }
             .sheet(isPresented: $showManualMealSheet) {
-                ManualMealSheet(targetDate: selectedDate)
+                MealCaptureSheet(targetDate: selectedDate, manual: true)
             }
             .sheet(isPresented: $showEvidenceSheet) {
                 ScienceEvidenceSheet(initialTopic: ScienceEvidenceLibrary.all.first)
@@ -126,15 +110,36 @@ struct DietView: View {
             )) {
                 Button("删除", role: .destructive) {
                     if let target = mealToDelete {
-                        modelContext.delete(target)
-                        try? modelContext.save()
+                        do {
+                            try RecordStore.commit(in: modelContext) { modelContext.delete(target) }
+                        } catch {
+                            deleteError = error.localizedDescription
+                        }
                     }
                     mealToDelete = nil
                 }
                 Button("取消", role: .cancel) {
                     mealToDelete = nil
                 }
+            } message: {
+                Text("仅删除 Vigor 中的记录。若已同步到苹果健康，需在健康 App 中另行管理。")
             }
+            .alert("未能删除这餐", isPresented: Binding(
+                get: { deleteError != nil }, set: { if !$0 { deleteError = nil } }
+            )) { Button("好", role: .cancel) {} } message: { Text(deleteError ?? "") }
+        }
+    }
+
+    @MainActor
+    private func refreshActivity() async {
+        historicalActivity = nil
+        let date = selectedDate
+        guard healthKit.hasRequestedAccess else { return }
+        if Calendar.current.isDateInToday(date) {
+            await healthKit.refreshAllMetrics(for: Date())
+        } else {
+            let energy = await healthKit.activeBurn(for: date)
+            if !Task.isCancelled && selectedDate == date { historicalActivity = energy }
         }
     }
 
@@ -190,7 +195,7 @@ struct DietView: View {
             .pickerStyle(.segmented)
 
             VStack(spacing: 4) {
-                Text(budget.isOverBudget ? "今日已超出上限" : "今日还可摄入")
+                Text(budget.isOverBudget ? "超出当日参考目标" : "当日参考余额")
                     .font(.caption)
                     .foregroundStyle(AppTheme.textSecondary)
                 Text("\(Int(abs(budget.remainingKcal))) kcal")
@@ -202,12 +207,31 @@ struct DietView: View {
                 .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.primaryAccent)
 
             HStack(spacing: 0) {
-                budgetMetric("今日上限", "\(Int(budget.recommendedMaxKcal))", AppTheme.textPrimary)
+                budgetMetric("参考目标", "\(Int(budget.recommendedMaxKcal))", AppTheme.textPrimary)
                 Divider().frame(height: 26).overlay(AppTheme.cardBorder)
                 budgetMetric("已摄入", "\(Int(budget.consumedKcal))", AppTheme.workingBlue)
                 Divider().frame(height: 26).overlay(AppTheme.cardBorder)
-                budgetMetric("运动加成(\(effectiveBurnInfo.sourceLabel))", "+\(Int(budget.workoutBonusKcal))", AppTheme.warmupAmber)
+                budgetMetric("额外活动", "+\(Int(budget.workoutBonusKcal))", AppTheme.warmupAmber)
             }
+
+            DisclosureGroup("查看热量计算 · \(budget.sourceLabel)") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("静息估算 \(Int(budget.bmrKcal)) + 日常活动 \(Int(budget.estimatedDailyActivityKcal)) kcal")
+                    if let active = budget.healthKitActiveBurn {
+                        Text("苹果健康记录 \(Int(active)) kcal，扣除已计入的日常活动后，额外增加 \(Int(budget.workoutBonusKcal)) kcal。")
+                    } else {
+                        Text("没有当日活动数据，使用已完成训练估算 \(Int(budget.workoutBonusKcal)) kcal。")
+                    }
+                    Text("目标调整 \(budget.goalDeltaKcal) kcal。结果仅供参考，使用当前档案计算。")
+                    if budget.isFloorApplied {
+                        Text("已应用程序的估算下限，不能据此判断个人最低摄入需要。")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+                .foregroundStyle(AppTheme.textSecondary)
+            }
+            .font(.footnote)
 
             Button {
                 showBodyProfile = true
@@ -228,7 +252,7 @@ struct DietView: View {
                     Image(systemName: "book.closed.fill")
                         .font(.caption2)
                         .foregroundStyle(AppTheme.workingBlue)
-                    Text("热量与减肥测算依据：Mifflin-St Jeor & ACSM 指南")
+                    Text("查看热量估算方法与适用范围")
                     Spacer()
                     Text("2 篇依据")
                     Image(systemName: "chevron.right")
@@ -259,7 +283,7 @@ struct DietView: View {
             Button {
                 showAIMealSheet = true
             } label: {
-                Label("AI 识热量", systemImage: "sparkles")
+                Label("拍照 / 文字", systemImage: "camera.fill")
                     .font(.subheadline.weight(.bold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
@@ -296,7 +320,7 @@ struct DietView: View {
 
             if dayMeals.isEmpty {
                 VStack(spacing: 8) {
-                    Text("今天还没有饮食记录")
+                    Text("这一天还没有饮食记录")
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.textSecondary)
                     Text("可用 AI 拍照/文字快速估算热量，或手动录入。")
@@ -330,7 +354,7 @@ struct DietView: View {
 
                 Spacer()
 
-                Text("\(Int(meal.totalKcal)) kcal")
+                Text("\(Int(meal.totalKcal.rounded())) kcal")
                     .font(.headline.monospacedDigit())
                     .foregroundStyle(AppTheme.primaryAccent)
 
@@ -350,12 +374,21 @@ struct DietView: View {
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.textPrimary)
                     Spacer()
-                    Text("\(Int(item.kcal)) kcal")
+                    Text("\(Int(item.kcal.rounded())) kcal")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(AppTheme.textSecondary)
                 }
             }
 
+            if !meal.notes.isEmpty {
+                Text(verbatim: meal.notes).font(.footnote).foregroundStyle(.secondary)
+            }
+            if !meal.rawInput.isEmpty {
+                DisclosureGroup("原始描述") {
+                    Text(verbatim: meal.rawInput).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(.footnote)
+            }
             if meal.proteinG > 0 || meal.carbsG > 0 || meal.fatG > 0 {
                 Text("参考：蛋白 \(Int(meal.proteinG))g · 碳水 \(Int(meal.carbsG))g · 脂肪 \(Int(meal.fatG))g")
                     .font(.caption2.monospacedDigit())
@@ -363,334 +396,5 @@ struct DietView: View {
             }
         }
         .glassCard()
-    }
-}
-
-private struct AIMealEstimatorSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var aiConfig: AIConfigurationStore
-    @EnvironmentObject private var healthKit: HealthKitService
-
-    let targetDate: Date
-
-    @State private var descriptionText = ""
-    @State private var selectedPhotoItem: PhotosPickerItem?
-    @State private var selectedImageData: Data?
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var draft: MealDraft?
-    @State private var showAISettings = false
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                AppTheme.background.ignoresSafeArea()
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("描述这顿吃了什么，或选择食物照片")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.textPrimary)
-
-                            TextEditor(text: $descriptionText)
-                                .scrollContentBackground(.hidden)
-                                .frame(minHeight: 86)
-                                .padding(8)
-                                .background(AppTheme.elevatedSurface)
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                            HStack(spacing: 10) {
-                                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                                    Label(selectedImageData == nil ? "选食物照片（需视觉模型）" : "已选照片（点击更换）", systemImage: "photo")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(AppTheme.workingBlue)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 8)
-                                        .background(AppTheme.workingBlue.opacity(0.14))
-                                        .clipShape(Capsule())
-                                }
-
-                                if selectedImageData != nil {
-                                    Button("移除照片") {
-                                        selectedImageData = nil
-                                        selectedPhotoItem = nil
-                                    }
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.failureRed)
-                                }
-                            }
-
-                            Button {
-                                Task { await estimate() }
-                            } label: {
-                                HStack {
-                                    if isLoading { ProgressView().tint(.black) }
-                                    else { Image(systemName: "sparkles") }
-                                    Text(isLoading ? "正在估算热量..." : "AI 识别热量")
-                                }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(AppTheme.primaryAccent)
-                                .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                            .disabled(isLoading || (descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedImageData == nil))
-                            .buttonStyle(.plain)
-                        }
-                        .glassCard()
-
-                        if isLoading {
-                            AIThinkingCard(scene: .mealCalorie)
-                        }
-
-                        if let errorMessage {
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(AppTheme.failureRed)
-                                Text(errorMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                Spacer()
-                            }
-                            .glassCard()
-                        }
-
-                        if let currentDraft = draft {
-                            VStack(alignment: .leading, spacing: 12) {
-                                HStack {
-                                    Text("估算结果（可微调）")
-                                        .font(.headline)
-                                        .foregroundStyle(AppTheme.primaryAccent)
-                                    Spacer()
-                                    Text("共 \(Int(currentDraft.totalKcal)) kcal")
-                                        .font(.headline.monospacedDigit())
-                                        .foregroundStyle(AppTheme.primaryAccent)
-                                }
-
-                                Picker("餐次", selection: Binding(
-                                    get: { draft?.mealType ?? .lunch },
-                                    set: { draft?.mealType = $0 }
-                                )) {
-                                    ForEach(MealType.allCases) { type in
-                                        Text(type.displayName).tag(type)
-                                    }
-                                }
-                                .pickerStyle(.segmented)
-
-                                if !currentDraft.uncertainties.isEmpty {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        ForEach(currentDraft.uncertainties, id: \.self) { note in
-                                            Text("• \(note)")
-                                                .font(.caption)
-                                                .foregroundStyle(AppTheme.warmupAmber)
-                                        }
-                                    }
-                                }
-
-                                ForEach(Array(currentDraft.items.enumerated()), id: \.element.id) { idx, item in
-                                    HStack(spacing: 8) {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(item.name)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(AppTheme.textPrimary)
-                                            if !item.portion.isEmpty {
-                                                Text(item.portion)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(AppTheme.textSecondary)
-                                            }
-                                        }
-                                        Spacer()
-                                        TextField("kcal", value: Binding(
-                                            get: { draft?.items[idx].kcal ?? 0 },
-                                            set: { draft?.items[idx].kcal = max(0, $0) }
-                                        ), format: .number)
-                                        .keyboardType(.decimalPad)
-                                        .multilineTextAlignment(.trailing)
-                                        .font(.subheadline.weight(.bold).monospacedDigit())
-                                        .frame(width: 72)
-                                        .padding(6)
-                                        .background(AppTheme.elevatedSurface)
-                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                        Text("kcal")
-                                            .font(.caption)
-                                            .foregroundStyle(AppTheme.textSecondary)
-                                    }
-                                }
-
-                                Button {
-                                    saveMeal()
-                                } label: {
-                                    Text("确认保存这餐热量")
-                                        .font(.headline)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 13)
-                                        .background(AppTheme.primaryAccent)
-                                        .foregroundStyle(.white)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .glassCard()
-                        }
-                    }
-                    .padding()
-                }
-            }
-            .navigationTitle("AI 识别热量")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showAISettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .foregroundStyle(AppTheme.workingBlue)
-                    }
-                }
-            }
-            .sheet(isPresented: $showAISettings) {
-                AISettingsSheet()
-            }
-            .onChange(of: selectedPhotoItem) { _, newItem in
-                Task {
-                    guard let newItem,
-                          let rawData = try? await newItem.loadTransferable(type: Data.self),
-                          let uiImage = UIImage(data: rawData),
-                          let jpeg = uiImage.jpegData(compressionQuality: 0.65) else {
-                        return
-                    }
-                    await MainActor.run {
-                        selectedImageData = jpeg
-                    }
-                }
-            }
-        }
-    }
-
-    @MainActor
-    private func estimate() async {
-        errorMessage = nil
-        isLoading = true
-        defer { isLoading = false }
-
-        let provider = aiConfig.makeProvider()
-        do {
-            let result = try await provider.estimateMeal(
-                text: descriptionText.isEmpty ? nil : descriptionText,
-                imageJPEGData: selectedImageData
-            )
-            draft = result
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func saveMeal() {
-        guard let currentDraft = draft else { return }
-        let entry = AIDraftParser.makeMealEntry(from: currentDraft, now: targetDate)
-        modelContext.insert(entry)
-        try? modelContext.save()
-        let kcal = entry.totalKcal
-        Task { await healthKit.saveDietaryEnergy(kcal: kcal, date: targetDate) }
-        dismiss()
-    }
-}
-
-private struct ManualMealSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var healthKit: HealthKitService
-
-    let targetDate: Date
-
-    @State private var mealType: MealType = .lunch
-    @State private var foodName = ""
-    @State private var portion = ""
-    @State private var kcalText = ""
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                AppTheme.background.ignoresSafeArea()
-
-                VStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Picker("餐次", selection: $mealType) {
-                            ForEach(MealType.allCases) { type in
-                                Text(type.displayName).tag(type)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-
-                        TextField("食物名称（如：鸡胸肉便当）", text: $foodName)
-                            .padding(10)
-                            .background(AppTheme.elevatedSurface)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                        TextField("份量（可选，如：1份）", text: $portion)
-                            .padding(10)
-                            .background(AppTheme.elevatedSurface)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                        TextField("热量（大卡 kcal）", text: $kcalText)
-                            .keyboardType(.decimalPad)
-                            .padding(10)
-                            .background(AppTheme.elevatedSurface)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .glassCard()
-
-                    Button {
-                        saveManual()
-                    } label: {
-                        Text("保存记录")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(AppTheme.primaryAccent)
-                            .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .disabled(foodName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (Double(kcalText) ?? -1) < 0)
-                    .buttonStyle(.plain)
-
-                    Spacer()
-                }
-                .padding()
-            }
-            .navigationTitle("手动记一餐")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-            }
-        }
-    }
-
-    private func saveManual() {
-        let trimmedName = foodName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty, let kcal = Double(kcalText), kcal >= 0 else { return }
-
-        let entry = MealEntry(loggedAt: targetDate, mealType: mealType)
-        let item = FoodItem(order: 0, name: trimmedName, portion: portion.trimmingCharacters(in: .whitespacesAndNewlines), kcal: kcal)
-        item.meal = entry
-        entry.items = [item]
-        entry.recalculateTotals()
-
-        modelContext.insert(entry)
-        try? modelContext.save()
-        let savedKcal = entry.totalKcal
-        Task { await healthKit.saveDietaryEnergy(kcal: savedKcal, date: targetDate) }
-        dismiss()
     }
 }

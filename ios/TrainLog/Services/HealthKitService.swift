@@ -3,182 +3,177 @@ import HealthKit
 
 @MainActor
 final class HealthKitService: ObservableObject {
-    @Published private(set) var isAvailable = HKHealthStore.isHealthDataAvailable()
-    @Published private(set) var isAuthorized = false
-    @Published private(set) var todayActiveBurnKcal: Double?
-    @Published private(set) var sevenDayAvgActiveBurnKcal: Double?
-    @Published private(set) var lastNightSleepHours: Double?
-    @Published private(set) var restingHeartRateBPM: Double?
-    @Published private(set) var latestWeightKg: Double?
-    @Published private(set) var statusMessage: String?
-
+    private static let requestKey = "trainlog.health.didRequest.v1"
     private let healthStore = HKHealthStore()
+    private var refreshID = UUID()
+
+    let isAvailable = HKHealthStore.isHealthDataAvailable()
+    @Published private(set) var hasRequestedAccess = UserDefaults.standard.bool(forKey: HealthKitService.requestKey)
+    @Published private(set) var isRefreshing = false
+    @Published private(set) var lastRefresh: Date?
+    @Published private(set) var statusMessage: String?
+    @Published private var metrics = HealthSnapshot()
 
     var snapshot: HealthSnapshot {
-        HealthSnapshot(
-            todayActiveBurnKcal: todayActiveBurnKcal,
-            sevenDayAvgActiveBurnKcal: sevenDayAvgActiveBurnKcal,
-            lastNightSleepHours: lastNightSleepHours,
-            restingHeartRateBPM: restingHeartRateBPM,
-            latestWeightKg: latestWeightKg
-        )
+        guard let lastRefresh, Calendar.current.isDateInToday(lastRefresh) else { return HealthSnapshot() }
+        return metrics
     }
 
-    func requestAuthorization() async {
+    var todayActiveBurnKcal: Double? { snapshot.todayActiveBurnKcal }
+
+    var canWriteDietaryEnergy: Bool {
+        guard isAvailable, let type = HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed) else {
+            return false
+        }
+        return healthStore.authorizationStatus(for: type) == .sharingAuthorized
+    }
+
+    func connectOrRefresh() async {
         guard isAvailable else {
-            statusMessage = "当前设备不支持苹果健康"
+            statusMessage = "当前设备不支持苹果健康。"
             return
         }
-
-        var readTypes: Set<HKObjectType> = [HKObjectType.workoutType()]
-        for id in [HKQuantityTypeIdentifier.activeEnergyBurned, .heartRate, .restingHeartRate, .bodyMass] {
-            if let type = HKQuantityType.quantityType(forIdentifier: id) {
-                readTypes.insert(type)
+        guard !isRefreshing else { return }
+        if !hasRequestedAccess {
+            var reads = Set<HKObjectType>()
+            for identifier in [HKQuantityTypeIdentifier.activeEnergyBurned, .restingHeartRate, .bodyMass] {
+                if let type = HKQuantityType.quantityType(forIdentifier: identifier) { reads.insert(type) }
+            }
+            if let sleep = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) { reads.insert(sleep) }
+            var writes = Set<HKSampleType>()
+            if let energy = HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed) { writes.insert(energy) }
+            do {
+                isRefreshing = true
+                try await healthStore.requestAuthorization(toShare: writes, read: reads)
+                hasRequestedAccess = true
+                UserDefaults.standard.set(true, forKey: Self.requestKey)
+                isRefreshing = false
+            } catch {
+                isRefreshing = false
+                statusMessage = "权限请求未完成，请稍后再试。"
+                return
             }
         }
-        if let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
-            readTypes.insert(sleepType)
-        }
-
-        var shareTypes: Set<HKSampleType> = [HKObjectType.workoutType()]
-        if let dietaryEnergy = HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed) {
-            shareTypes.insert(dietaryEnergy)
-        }
-
-        do {
-            try await healthStore.requestAuthorization(toShare: shareTypes, read: readTypes)
-            isAuthorized = true
-            statusMessage = "已连接苹果健康"
-            await refreshAllMetrics(for: Date())
-        } catch {
-            isAuthorized = false
-            statusMessage = "未授权苹果健康：\(error.localizedDescription)"
-        }
+        await refreshAllMetrics(for: Date())
     }
 
     func refreshAllMetrics(for date: Date) async {
-        await refreshActiveBurn(for: date)
-        await refreshSevenDayAverageBurn()
-        await refreshLastNightSleep()
-        await refreshLatestRestingHeartRate()
-        await refreshLatestWeight()
+        guard isAvailable, hasRequestedAccess, Calendar.current.isDateInToday(date) else { return }
+        let id = UUID()
+        refreshID = id
+        isRefreshing = true
+        defer { if id == refreshID { isRefreshing = false } }
+
+        async let activity = activeBurn(for: date)
+        async let history = previousWeek(.activeEnergyBurned, unit: .kilocalorie(), asOf: date)
+        async let sleep = sleepDuration(asOf: date)
+        async let heart = latest(.restingHeartRate, unit: .count().unitDivided(by: .minute()),
+                                 since: Calendar.current.startOfDay(for: date), until: date)
+        async let restingHistory = previousWeek(.restingHeartRate, unit: .count().unitDivided(by: .minute()), asOf: date)
+        async let weight = latest(.bodyMass, unit: .gramUnit(with: .kilo),
+                                  since: Calendar.current.date(byAdding: .day, value: -30, to: date), until: date)
+        let (burn, previous, hours, pulse, priorHeart, mass) = await (activity, history, sleep, heart, restingHistory, weight)
+        guard id == refreshID, !Task.isCancelled, Calendar.current.isDateInToday(date) else { return }
+        metrics = HealthSnapshot(
+            todayActiveBurnKcal: burn, sevenDayAvgActiveBurnKcal: previous.value,
+            lastNightSleepHours: hours, restingHeartRateBPM: pulse?.value, latestWeightKg: mass?.value,
+            activityDays: previous.count, averageRestingHeartRate: priorHeart.value,
+            heartRateDays: priorHeart.count, weightDate: mass?.date
+        )
+        lastRefresh = date
+        statusMessage = metrics.hasData
+            ? "已刷新可读数据。缺项可在健康 App 中检查记录与权限。"
+            : "未读取到健康数据，可能暂无记录或未开放读取权限。"
     }
 
-    func refreshActiveBurn(for date: Date) async {
-        guard isAvailable, isAuthorized,
-              let energyType = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) else {
-            return
+    func activeBurn(for date: Date) async -> Double? {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: date)
+        guard isAvailable, hasRequestedAccess, start <= Date(),
+              let type = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned),
+              let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: min(end, Date()), options: .strictStartDate)
+        return await withCheckedContinuation { continuation in
+            let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, result, _ in
+                continuation.resume(returning: result?.sumQuantity()?.doubleValue(for: .kilocalorie()))
+            }
+            healthStore.execute(query)
         }
-
-        let startOfDay = Calendar.current.startOfDay(for: date)
-        guard let endOfDay = Calendar.current.date(byAdding: .day, value: 1, to: startOfDay) else { return }
-        let predicate = HKQuery.predicateForSamples(withStart: startOfDay, end: endOfDay, options: .strictStartDate)
-
-        todayActiveBurnKcal = await queryCumulativeSum(type: energyType, unit: .kilocalorie(), predicate: predicate)
     }
 
-    private func refreshSevenDayAverageBurn() async {
-        guard isAvailable, isAuthorized,
-              let energyType = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) else {
-            return
-        }
-        let end = Date()
-        guard let start = Calendar.current.date(byAdding: .day, value: -7, to: end) else { return }
+    private func previousWeek(
+        _ identifier: HKQuantityTypeIdentifier, unit: HKUnit, asOf date: Date
+    ) async -> (value: Double?, count: Int) {
+        let calendar = Calendar.current
+        let end = calendar.startOfDay(for: date)
+        guard let start = calendar.date(byAdding: .day, value: -7, to: end),
+              let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return (nil, 0) }
+        let cumulative = identifier == .activeEnergyBurned
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
-        if let total = await queryCumulativeSum(type: energyType, unit: .kilocalorie(), predicate: predicate), total > 0 {
-            sevenDayAvgActiveBurnKcal = (total / 7.0).rounded()
+        let query = HKStatisticsCollectionQuery(
+            quantityType: type, quantitySamplePredicate: predicate,
+            options: cumulative ? .cumulativeSum : .discreteAverage, anchorDate: start,
+            intervalComponents: DateComponents(day: 1)
+        )
+        return await withCheckedContinuation { continuation in
+            query.initialResultsHandler = { _, result, _ in
+                var values: [Double?] = []
+                result?.enumerateStatistics(from: start, to: end.addingTimeInterval(-1)) { row, _ in
+                    let quantity = cumulative ? row.sumQuantity() : row.averageQuantity()
+                    values.append(quantity?.doubleValue(for: unit))
+                }
+                continuation.resume(returning: HealthSummary.recordedMean(values))
+            }
+            healthStore.execute(query)
         }
     }
 
-    private func refreshLastNightSleep() async {
-        guard isAvailable, isAuthorized,
-              let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else {
-            return
-        }
-        let now = Date()
-        guard let start = Calendar.current.date(byAdding: .hour, value: -24, to: now) else { return }
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: now, options: .strictStartDate)
-
-        let totalSeconds: Double? = await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(sampleType: sleepType, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
-                guard let categorySamples = samples as? [HKCategorySample], !categorySamples.isEmpty else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let asleepValues: Set<Int> = [
+    private func sleepDuration(asOf date: Date) async -> Double? {
+        guard let type = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis),
+              let window = HealthSummary.sleepWindow(at: date) else { return nil }
+        let predicate = HKQuery.predicateForSamples(withStart: window.start, end: window.end, options: [])
+        return await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
+                let asleep: Set<Int> = [
                     HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
                     HKCategoryValueSleepAnalysis.asleepCore.rawValue,
                     HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
                     HKCategoryValueSleepAnalysis.asleepREM.rawValue
                 ]
-                let seconds = categorySamples
-                    .filter { asleepValues.contains($0.value) }
-                    .reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) }
-                continuation.resume(returning: seconds > 0 ? seconds : nil)
-            }
-            healthStore.execute(query)
-        }
-
-        if let seconds = totalSeconds {
-            lastNightSleepHours = seconds / 3600.0
-        }
-    }
-
-    private func refreshLatestRestingHeartRate() async {
-        guard isAvailable, isAuthorized,
-              let rhrType = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) else {
-            return
-        }
-        let unit = HKUnit.count().unitDivided(by: .minute())
-        restingHeartRateBPM = await queryLatestSample(type: rhrType, unit: unit)
-    }
-
-    private func refreshLatestWeight() async {
-        guard isAvailable, isAuthorized,
-              let weightType = HKQuantityType.quantityType(forIdentifier: .bodyMass) else {
-            return
-        }
-        latestWeightKg = await queryLatestSample(type: weightType, unit: .gramUnit(with: .kilo))
-    }
-
-    func saveDietaryEnergy(kcal: Double, date: Date) async {
-        guard isAvailable, isAuthorized, kcal > 0,
-              let dietaryType = HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed) else {
-            return
-        }
-
-        let quantity = HKQuantity(unit: .kilocalorie(), doubleValue: kcal)
-        let sample = HKQuantitySample(type: dietaryType, quantity: quantity, start: date, end: date)
-        try? await healthStore.save(sample)
-    }
-
-    private func queryCumulativeSum(type: HKQuantityType, unit: HKUnit, predicate: NSPredicate) async -> Double? {
-        await withCheckedContinuation { continuation in
-            let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, statistics, _ in
-                continuation.resume(returning: statistics?.sumQuantity()?.doubleValue(for: unit))
+                let intervals = (samples as? [HKCategorySample] ?? []).compactMap { sample -> DateInterval? in
+                    guard asleep.contains(sample.value), sample.endDate > sample.startDate else { return nil }
+                    return DateInterval(start: sample.startDate, end: sample.endDate)
+                }
+                continuation.resume(returning: HealthSummary.sleepHours(intervals, in: window))
             }
             healthStore.execute(query)
         }
     }
 
-    private func queryLatestSample(type: HKQuantityType, unit: HKUnit) async -> Double? {
+    private func latest(
+        _ identifier: HKQuantityTypeIdentifier, unit: HKUnit, since: Date?, until: Date
+    ) async -> (value: Double, date: Date)? {
+        guard let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return nil }
+        let predicate = HKQuery.predicateForSamples(withStart: since, end: until, options: .strictStartDate)
         let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
         return await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(sampleType: type, predicate: nil, limit: 1, sortDescriptors: [sort]) { _, samples, _ in
-                let value = (samples?.first as? HKQuantitySample)?.quantity.doubleValue(for: unit)
-                continuation.resume(returning: value)
+            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: 1, sortDescriptors: [sort]) { _, samples, _ in
+                let item = samples?.first as? HKQuantitySample
+                continuation.resume(returning: item.map { ($0.quantity.doubleValue(for: unit), $0.endDate) })
             }
             healthStore.execute(query)
         }
     }
 
-    static func effectiveWorkoutBurnKcal(
-        healthKitActiveBurn: Double?,
-        estimatedSessionBurn: Double
-    ) -> (kcal: Double, sourceLabel: String) {
-        if let hk = healthKitActiveBurn, hk.isFinite, hk > 0 {
-            return (hk.rounded(), "苹果健康")
-        }
-        return (max(0, estimatedSessionBurn).rounded(), "训练估算")
+    func saveDietaryEnergy(mealID: UUID, kcal: Double, date: Date) async throws {
+        guard canWriteDietaryEnergy, kcal.isFinite, kcal > 0,
+              let type = HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed) else { return }
+        let quantity = HKQuantity(unit: .kilocalorie(), doubleValue: kcal)
+        let sample = HKQuantitySample(
+            type: type, quantity: quantity, start: date, end: date,
+            metadata: [HKMetadataKeySyncIdentifier: "com.chenghao.trainlog.meal.\(mealID.uuidString)",
+                       HKMetadataKeySyncVersion: 1]
+        )
+        try await healthStore.save(sample)
     }
 }

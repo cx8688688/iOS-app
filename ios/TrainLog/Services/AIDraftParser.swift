@@ -176,7 +176,6 @@ enum AIDraftParser {
                 defaultRestSeconds: draftEx.defaultRestSeconds,
                 notes: draftEx.notes
             )
-            ex.template = template
             ex.sets = draftEx.sets.enumerated().map { setIdx, draftSet in
                 let set = TemplateSet(
                     order: setIdx,
@@ -184,7 +183,6 @@ enum AIDraftParser {
                     targetWeightKg: draftSet.weightKg,
                     targetReps: draftSet.reps
                 )
-                set.exercise = ex
                 return set
             }
             return ex
@@ -292,7 +290,6 @@ enum AIDraftParser {
                     templateId: template.id,
                     isRestDay: false
                 )
-                item.plan = plan
                 planItems.append(item)
             } else {
                 let item = WeeklyPlanItem(
@@ -301,7 +298,6 @@ enum AIDraftParser {
                     templateId: nil,
                     isRestDay: true
                 )
-                item.plan = plan
                 planItems.append(item)
             }
         }
@@ -389,7 +385,6 @@ enum AIDraftParser {
 
         session.exercises = draft.exercises.enumerated().map { exIdx, draftEx in
             let entry = ExerciseEntry(order: exIdx, name: draftEx.name, defaultRestSeconds: 90, notes: draftEx.notes)
-            entry.session = session
             entry.sets = draftEx.sets.enumerated().map { setIdx, draftSet in
                 let setEntry = SetEntry(
                     order: setIdx,
@@ -399,7 +394,6 @@ enum AIDraftParser {
                     isCompleted: true,
                     completedAt: now
                 )
-                setEntry.exercise = entry
                 return setEntry
             }
             return entry
@@ -425,7 +419,6 @@ enum AIDraftParser {
                 carbsG: item.carbsG,
                 fatG: item.fatG
             )
-            food.meal = entry
             return food
         }
         entry.recalculateTotals()

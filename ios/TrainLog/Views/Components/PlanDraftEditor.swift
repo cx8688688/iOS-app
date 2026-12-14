@@ -69,6 +69,11 @@ struct TemplateDraftEditor: View {
                         }
                     }
                     HStack {
+                        Button("加热身组") {
+                            let index = exercise.sets.firstIndex { $0.type != .warmup } ?? exercise.sets.count
+                            exercise.sets.insert(WorkoutDraftSet(type: .warmup), at: index)
+                        }
+                        Spacer()
                         Button("加一组") {
                             let last = exercise.sets.last
                             exercise.sets.append(WorkoutDraftSet(
@@ -94,7 +99,7 @@ struct TemplateDraftEditor: View {
                     sets: [WorkoutDraftSet(type: .working, weightKg: nil, reps: nil)]
                 ))
             } label: {
-                Label("补充动作", systemImage: "plus.circle")
+                Label("添加动作", systemImage: "plus.circle")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }

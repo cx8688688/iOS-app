@@ -103,11 +103,8 @@ enum TemplateLibrary {
         let template = WorkoutTemplate(name: name, notes: notes)
         template.exercises = specs.enumerated().map { exIdx, item in
             let ex = TemplateExercise(order: exIdx, name: item.0, defaultRestSeconds: item.1)
-            ex.template = template
             ex.sets = item.2.enumerated().map { setIdx, s in
-                let set = TemplateSet(order: setIdx, type: s.0, targetWeightKg: s.1, targetReps: s.2)
-                set.exercise = ex
-                return set
+                TemplateSet(order: setIdx, type: s.0, targetWeightKg: s.1, targetReps: s.2)
             }
             return ex
         }

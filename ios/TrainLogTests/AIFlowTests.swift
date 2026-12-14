@@ -118,6 +118,44 @@ final class AIFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testTemplateDraftIsDetachedAndPreservesExistingIdentifiers() async throws {
+        let container = try ModelContainer(
+            for: WorkoutTemplate.self, TemplateExercise.self, TemplateSet.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let template = WorkoutEngine.sampleTemplates()[0]
+        context.insert(template)
+        try context.save()
+        let original = TemplateDraft(editing: template)
+        var draft = original
+        draft.name = "改版"
+        draft.exercises.removeLast()
+        draft.exercises[0].sets.removeFirst()
+        draft.exercises[0].sets[0].weightKg = -1
+        XCTAssertThrowsError(try RecordStore.saveTemplate(draft, replacing: template, in: context))
+        XCTAssertEqual(original, TemplateDraft(editing: template))
+        draft.exercises[0].sets[0].weightKg = 12.5
+        draft.exercises[0].sets.insert(WorkoutDraftSet(type: .warmup), at: 0)
+        draft.exercises.append(TemplateDraftExercise(
+            name: "平板支撑", defaultRestSeconds: 45, notes: "", sets: [WorkoutDraftSet(type: .working)]
+        ))
+        try RecordStore.saveTemplate(draft, replacing: template, in: context)
+        let reader = ModelContext(container)
+        let edited = try XCTUnwrap(reader.fetch(FetchDescriptor<WorkoutTemplate>()).first)
+        XCTAssertEqual(edited.id, template.id)
+        XCTAssertEqual(TemplateDraft(editing: edited), draft)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<TemplateExercise>()), 2)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<TemplateSet>()), 6)
+        XCTAssertTrue(edited.exercises.allSatisfy { $0.template?.id == template.id })
+        try RecordStore.saveTemplate(draft, in: context)
+        let copies = try context.fetch(FetchDescriptor<WorkoutTemplate>())
+        XCTAssertEqual(copies.count, 2)
+        let copy = try XCTUnwrap(copies.first { $0.id != template.id })
+        XCTAssertNotEqual(copy.sortedExercises.first?.id, draft.exercises.first?.id)
+    }
+
+    @MainActor
     func testPlanActivationRollbackAndMealRetryInSwiftData() async throws {
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(
@@ -142,22 +180,43 @@ final class AIFlowTests: XCTestCase {
 
         struct Interrupted: Error {}
         XCTAssertThrowsError(try RecordStore.commit(in: context) {
-            context.delete(first)
+            first.name = "未保存"
             context.insert(MealEntry())
             throw Interrupted()
         })
         XCTAssertEqual(try context.fetch(FetchDescriptor<WeeklyPlan>()).first?.id, firstID)
+        XCTAssertEqual(first.name, "居家练习")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MealEntry>()), 0)
+        let dayIDs = Set(first.days.map(\.id))
+        XCTAssertThrowsError(try RecordStore.replaceRecords(in: context) { writer in
+            let old = try XCTUnwrap(writer.fetch(FetchDescriptor<WeeklyPlan>()).first)
+            XCTAssertEqual(old.id, firstID)
+            writer.delete(old)
+            writer.insert(MealEntry())
+            throw Interrupted()
+        }) { XCTAssertTrue($0 is Interrupted) }
+        let restored = try XCTUnwrap(context.fetch(FetchDescriptor<WeeklyPlan>()).first)
+        XCTAssertEqual(restored.id, firstID)
+        XCTAssertEqual(Set(restored.days.map(\.id)), dayIDs)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<MealEntry>()), 0)
         draft.days[0].templateDraft?.exercises[0].name = "窄距俯卧撑"
         try RecordStore.activate(draft, in: context)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<WeeklyPlan>()), 1)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutTemplate>()), 4)
+        let saved = try XCTUnwrap(context.fetch(FetchDescriptor<WeeklyPlan>()).first)
+        XCTAssertNotEqual(saved.id, firstID)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WeeklyPlanItem>()), 7)
+        XCTAssertTrue(saved.days.allSatisfy { $0.plan?.id == saved.id })
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutTemplate>()).contains {
+            $0.exercises.first?.name == "窄距俯卧撑"
+        })
         var meal = MealDraft(mealType: .lunch, items: [], notes: "", uncertainties: [], rawInput: "午餐")
         XCTAssertThrowsError(try RecordStore.saveMeal(meal, date: Date(), in: context))
         meal.items = [MealDraftItem(name: "饭", portion: "一碗", kcal: 230)]
         let entry = try RecordStore.saveMeal(meal, date: Date(), in: context)
         XCTAssertEqual(entry.totalKcal, 230)
         XCTAssertEqual(entry.rawInput, "午餐")
+        XCTAssertEqual(entry.items.first?.meal?.id, entry.id)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<MealEntry>()), 1)
     }
 }

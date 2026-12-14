@@ -18,6 +18,7 @@ struct TemplatesView: View {
     let onStartSession: (WorkoutSession) -> Void
 
     @State private var saveError: String?
+    @State private var creatingTemplate = false
     @State private var editingTemplate: WorkoutTemplate?
     @State private var templateToDelete: WorkoutTemplate?
     @State private var showConflictAlert = false
@@ -86,7 +87,7 @@ struct TemplatesView: View {
                             Button { showTemplateLibrary = true } label: {
                                 Label("浏览 8 套场景模板库", systemImage: "books.vertical")
                             }
-                            Button { createNewTemplate() } label: {
+                            Button { creatingTemplate = true } label: {
                                 Label("新建空白模板", systemImage: "square.and.pencil")
                             }
                         }
@@ -101,6 +102,7 @@ struct TemplatesView: View {
                     .accessibilityLabel("添加计划或模板")
                 }
             }
+            .sheet(isPresented: $creatingTemplate) { TemplateEditorView() }
             .sheet(item: $editingTemplate) { template in
                 TemplateEditorView(template: template)
             }
@@ -460,46 +462,11 @@ struct TemplatesView: View {
         return "\(Calendar.current.component(.day, from: targetDate))"
     }
 
-    private func createNewTemplate() {
-        let template = WorkoutTemplate(name: "新训练模板")
-        let exercise = TemplateExercise(order: 0, name: "杠铃平板卧推", defaultRestSeconds: 90)
-        exercise.template = template
-        let warmup = TemplateSet(order: 0, type: .warmup, targetWeightKg: 20, targetReps: 12)
-        warmup.exercise = exercise
-        let working = TemplateSet(order: 1, type: .working, targetWeightKg: 60, targetReps: 8)
-        working.exercise = exercise
-        exercise.sets = [warmup, working]
-        template.exercises = [exercise]
-
-        modelContext.insert(template)
-        try? modelContext.save()
-        editingTemplate = template
-    }
-
     private func duplicateTemplate(_ source: WorkoutTemplate) {
-        let copy = WorkoutTemplate(name: "\(source.name) 副本", notes: source.notes)
-        copy.exercises = source.sortedExercises.enumerated().map { exIndex, srcEx in
-            let ex = TemplateExercise(
-                order: exIndex,
-                name: srcEx.name,
-                defaultRestSeconds: srcEx.defaultRestSeconds,
-                notes: srcEx.notes
-            )
-            ex.template = copy
-            ex.sets = srcEx.sortedSets.enumerated().map { setIndex, srcSet in
-                let set = TemplateSet(
-                    order: setIndex,
-                    type: srcSet.type,
-                    targetWeightKg: srcSet.targetWeightKg,
-                    targetReps: srcSet.targetReps
-                )
-                set.exercise = ex
-                return set
-            }
-            return ex
-        }
+        var draft = TemplateDraft(editing: source)
+        draft.name += " 副本"
         do {
-            try RecordStore.commit(in: modelContext) { modelContext.insert(copy) }
+            try RecordStore.saveTemplate(draft, in: modelContext)
         } catch { saveError = error.localizedDescription }
     }
 }

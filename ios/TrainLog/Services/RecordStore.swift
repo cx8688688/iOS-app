@@ -1,23 +1,84 @@
 import Foundation
 import SwiftData
 
+extension TemplateDraft {
+    init(editing template: WorkoutTemplate?) {
+        let exercises = (template?.sortedExercises ?? []).map { exercise in
+            TemplateDraftExercise(
+                id: exercise.id, name: exercise.name,
+                defaultRestSeconds: exercise.defaultRestSeconds, notes: exercise.notes,
+                sets: exercise.sortedSets.map {
+                    WorkoutDraftSet(id: $0.id, type: $0.type, weightKg: $0.targetWeightKg, reps: $0.targetReps)
+                }
+            )
+        }
+        self.init(
+            name: template?.name ?? "", notes: template?.notes ?? "",
+            exercises: exercises, uncertainties: [], rawInput: ""
+        )
+    }
+}
+
 @MainActor
 enum RecordStore {
     static func commit(in context: ModelContext, _ changes: () throws -> Void) throws {
         if context.hasChanges { try context.save() }
         do {
-            try changes()
-            try context.save()
+            try context.transaction(block: changes)
         } catch {
-            context.rollback()
+            if context.hasChanges { context.rollback() }
             throw error
         }
     }
 
-    static func saveTemplate(_ draft: TemplateDraft, in context: ModelContext) throws {
+    static func replaceRecords(in context: ModelContext, _ changes: (ModelContext) throws -> Void) throws {
+        if context.hasChanges { try context.save() }
+        let writer = ModelContext(context.container)
+        writer.autosaveEnabled = false
+        try changes(writer)
+        try writer.save()
+    }
+
+    static func saveTemplate(
+        _ draft: TemplateDraft, replacing existing: WorkoutTemplate? = nil, in context: ModelContext
+    ) throws {
         try validate(draft)
         try commit(in: context) {
-            context.insert(AIDraftParser.makeWorkoutTemplate(from: draft))
+            guard let existing else {
+                context.insert(AIDraftParser.makeWorkoutTemplate(from: draft))
+                return
+            }
+            guard existing.modelContext === context, !existing.isDeleted else {
+                throw AIError.invalidResponse("原模板已不可用")
+            }
+            existing.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            existing.notes = draft.notes
+            let previous = existing.exercises
+            for old in previous where !draft.exercises.contains(where: { $0.id == old.id }) {
+                context.delete(old)
+            }
+            existing.exercises = draft.exercises.enumerated().map { index, item in
+                let exercise = previous.first { $0.id == item.id }
+                    ?? TemplateExercise(id: item.id, order: index, name: item.name)
+                exercise.order = index
+                exercise.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                exercise.defaultRestSeconds = item.defaultRestSeconds
+                exercise.notes = item.notes
+                let rows = exercise.sets
+                for old in rows where !item.sets.contains(where: { $0.id == old.id }) {
+                    context.delete(old)
+                }
+                exercise.sets = item.sets.enumerated().map { position, row in
+                    let set = rows.first { $0.id == row.id } ?? TemplateSet(id: row.id, order: position)
+                    set.order = position
+                    set.type = row.type
+                    set.targetReps = row.reps
+                    set.targetWeightKg = row.weightKg
+                    return set
+                }
+                return exercise
+            }
+            existing.updatedAt = Date()
         }
     }
 
@@ -36,23 +97,25 @@ enum RecordStore {
             if let template = day.templateDraft { try validate(template) }
         }
 
-        let existing = try context.fetch(FetchDescriptor<WeeklyPlan>())
-        let result = AIDraftParser.materializeWeeklyPlan(from: draft)
-        try commit(in: context) {
-            for plan in existing { context.delete(plan) }
-            for template in result.templates { context.insert(template) }
-            context.insert(result.plan)
+        try replaceRecords(in: context) { writer in
+            let existing = try writer.fetch(FetchDescriptor<WeeklyPlan>())
+            let result = AIDraftParser.materializeWeeklyPlan(from: draft)
+            for plan in existing { writer.delete(plan) }
+            for template in result.templates { writer.insert(template) }
+            writer.insert(result.plan)
         }
     }
 
     static func validate(_ template: TemplateDraft) throws {
         guard !template.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !template.exercises.isEmpty else {
+              !template.exercises.isEmpty,
+              Set(template.exercises.map(\.id)).count == template.exercises.count else {
             throw AIError.invalidResponse("请填写模板名称并保留至少一个动作")
         }
         for exercise in template.exercises {
             guard !exercise.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  (0...600).contains(exercise.defaultRestSeconds), !exercise.sets.isEmpty else {
+                  (0...600).contains(exercise.defaultRestSeconds), !exercise.sets.isEmpty,
+                  Set(exercise.sets.map(\.id)).count == exercise.sets.count else {
                 throw AIError.invalidResponse("请检查动作名、组数和休息时间")
             }
             for set in exercise.sets {

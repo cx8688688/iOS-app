@@ -15,21 +15,24 @@ struct EditableFood: Identifiable, Equatable {
     init(_ item: MealDraftItem) {
         id = item.id
         name = item.name
-        portion = item.portion
-        energy = Formatters.weight(item.kcal)
-        protein = item.proteinG.map(Formatters.weight) ?? ""
-        carbs = item.carbsG.map(Formatters.weight) ?? ""
-        fat = item.fatG.map(Formatters.weight) ?? ""
+        scaleEstimate(item, by: 1)
+    }
+
+    static func estimateText(_ value: Double, by factor: Double) -> String {
+        guard let amount = Decimal(string: String(value), locale: Locale(identifier: "en_US_POSIX")) else {
+            return Formatters.weight(value * factor)
+        }
+        return NSDecimalNumber(decimal: amount * Decimal(factor)).stringValue
     }
 
     mutating func scaleEstimate(_ original: MealDraftItem, by factor: Double) {
         guard id == original.id, [0.5, 1, 1.5, 2].contains(factor) else { return }
         let base = original.portion.isEmpty ? "原估算量" : original.portion
         portion = factor == 1 ? original.portion : "\(base) × \(Formatters.weight(factor))"
-        energy = Formatters.weight(original.kcal * factor)
-        protein = original.proteinG.map { Formatters.weight($0 * factor) } ?? ""
-        carbs = original.carbsG.map { Formatters.weight($0 * factor) } ?? ""
-        fat = original.fatG.map { Formatters.weight($0 * factor) } ?? ""
+        energy = Self.estimateText(original.kcal, by: factor)
+        protein = original.proteinG.map { Self.estimateText($0, by: factor) } ?? ""
+        carbs = original.carbsG.map { Self.estimateText($0, by: factor) } ?? ""
+        fat = original.fatG.map { Self.estimateText($0, by: factor) } ?? ""
     }
 
     private func number(_ raw: String) -> Double? {
@@ -145,7 +148,7 @@ struct MealDraftEditor: View {
                     if let original = source.items.first(where: { $0.id == row.id }) {
                         Menu {
                             ForEach([0.5, 1, 1.5, 2], id: \.self) { factor in
-                                let kcal = Formatters.weight(original.kcal * factor)
+                                let kcal = EditableFood.estimateText(original.kcal, by: factor)
                                 Button("原估算 × \(Formatters.weight(factor)) · \(kcal) kcal") {
                                     row.scaleEstimate(original, by: factor)
                                 }

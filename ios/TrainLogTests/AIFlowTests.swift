@@ -198,6 +198,16 @@ final class AIFlowTests: XCTestCase {
         XCTAssertEqual(row.validated?.portion, "一碗")
         XCTAssertEqual(row.validated?.kcal, original.kcal)
 
+        let fractional = MealDraftItem(name: "豆浆", portion: "一杯", kcal: 80.1, proteinG: 7.1, carbsG: 1.1, fatG: 0.1)
+        var drink = EditableFood(fractional)
+        drink.scaleEstimate(fractional, by: 1.5)
+        XCTAssertEqual(drink.energy, "120.15")
+        XCTAssertEqual(drink.protein, "10.65")
+        XCTAssertEqual(drink.carbs, "1.65")
+        XCTAssertEqual(drink.fat, "0.15")
+        drink.scaleEstimate(fractional, by: 1)
+        XCTAssertEqual(drink.validated, fractional)
+
         let entry = MealEntry(items: [
             FoodItem(order: 0, name: "面", kcal: 550.5, proteinG: 14, fatG: 0),
             FoodItem(order: 1, name: "汤", kcal: 10)

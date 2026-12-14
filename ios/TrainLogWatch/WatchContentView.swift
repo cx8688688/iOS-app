@@ -3,10 +3,12 @@ import SwiftUI
 struct WatchContentView: View {
     @EnvironmentObject private var manager: WatchWorkoutManager
 
-    @State private var crownWeight: Double = 60
-    @State private var editableReps: Int = 8
+    @State private var crownWeight: Double = 0
+    @State private var weightSpecified = false
+    @State private var editableReps: Int?
+    @State private var confirmFinish = false
     @State private var editableType: WatchSetType = .working
-    @State private var activeSetID: UUID?
+    @State private var displayedSet: WatchSetSnapshot?
     @State private var selectedExerciseIndex: Int?
     @State private var activePage = 0
 
@@ -21,6 +23,12 @@ struct WatchContentView: View {
                         .tag(1)
                 }
                 .tabViewStyle(.page)
+                .alert("结束本次训练？", isPresented: $confirmFinish) {
+                    Button("结束并同步") { manager.finishWorkout() }
+                    Button("继续练", role: .cancel) {}
+                } message: {
+                    Text("未完成组不计入容量。")
+                }
             } else {
                 idleTemplatesView
             }
@@ -37,6 +45,10 @@ struct WatchContentView: View {
                         .font(.headline)
                 }
 
+                if !manager.pendingFinishes.isEmpty {
+                    Button("待回传 \(manager.pendingFinishes.count) 次 · 重试") { manager.retrySync() }
+                        .font(.caption2)
+                }
                 if manager.templates.isEmpty {
                     Text("在 iPhone 上打开 App 同步模板后，可离线直接在手表开练")
                         .font(.caption2)
@@ -60,6 +72,7 @@ struct WatchContentView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .disabled(template.exercises.isEmpty)
                     }
                 }
             }
@@ -87,7 +100,7 @@ struct WatchContentView: View {
                         .font(.system(size: 36, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.yellow)
                     Button("跳过休息") {
-                        manager.stopRestCountdown()
+                        manager.skipRest()
                     }
                     .tint(.yellow)
                 }
@@ -135,22 +148,28 @@ struct WatchContentView: View {
 
                     HStack(spacing: 10) {
                         VStack(spacing: 1) {
-                            Text("\(String(format: "%.1f", crownWeight))")
+                            Text(weightSpecified ? crownWeight.formatted(.number.precision(.fractionLength(0...3))) : "—")
                                 .font(.title3.weight(.bold).monospacedDigit())
                             Text("kg (表冠)")
                                 .font(.system(size: 9))
                                 .foregroundStyle(.secondary)
                         }
                         .focusable(true)
-                        .digitalCrownRotation($crownWeight, from: 0, through: 300, by: 2.5, sensitivity: .medium)
+                        .digitalCrownRotation(Binding(
+                            get: { crownWeight },
+                            set: { value in
+                                crownWeight = value
+                                weightSpecified = true
+                            }
+                        ), from: 0, through: max(300, crownWeight), by: 2.5, sensitivity: .medium)
 
                         VStack(spacing: 1) {
                             HStack(spacing: 6) {
-                                Button("-") { editableReps = max(1, editableReps - 1) }
+                                Button("-") { editableReps = max(0, (editableReps ?? 0) - 1) }
                                     .buttonStyle(.plain)
-                                Text("\(editableReps)")
+                                Text(editableReps.map(String.init) ?? "—")
                                     .font(.title3.weight(.bold).monospacedDigit())
-                                Button("+") { editableReps += 1 }
+                                Button("+") { editableReps = (editableReps ?? 0) + 1 }
                                     .buttonStyle(.plain)
                             }
                             Text("次")
@@ -160,10 +179,11 @@ struct WatchContentView: View {
                     }
 
                     Button {
+                        guard displayedSet?.id == set.id else { return }
                         manager.completeSet(
                             exerciseIndex: ptr.exerciseIndex,
                             setIndex: ptr.setIndex,
-                            weightKg: crownWeight,
+                            weightKg: weightSpecified ? crownWeight : nil,
                             reps: editableReps,
                             type: editableType
                         )
@@ -188,16 +208,16 @@ struct WatchContentView: View {
                     }
                 }
                 .onAppear { syncControls(with: set) }
-                .onChange(of: set.id) { _, _ in syncControls(with: set) }
+                .onChange(of: set) { _, _ in syncControls(with: set) }
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title)
                         .foregroundStyle(.green)
-                    Text("全部组已完成")
+                    Text(session.exercises.isEmpty ? "请在手机添加动作" : "全部组已完成")
                         .font(.headline)
                     Button("结束并同步") {
-                        manager.finishWorkout()
+                        confirmFinish = true
                     }
                     .tint(.green)
                 }
@@ -243,8 +263,12 @@ struct WatchContentView: View {
                     }
                 }
 
+                if let message = manager.syncError {
+                    Text(message).font(.caption2)
+                    Button("重试同步") { manager.retrySync() }
+                }
                 Button("结束训练并同步") {
-                    manager.finishWorkout()
+                    confirmFinish = true
                 }
                 .font(.caption.weight(.bold))
                 .tint(.red)
@@ -255,10 +279,11 @@ struct WatchContentView: View {
     }
 
     private func syncControls(with set: WatchSetSnapshot) {
-        if activeSetID != set.id {
-            activeSetID = set.id
-            crownWeight = set.weightKg ?? 20
-            editableReps = set.reps ?? 10
+        if displayedSet != set {
+            displayedSet = set
+            crownWeight = set.weightKg ?? 0
+            weightSpecified = set.weightKg != nil
+            editableReps = set.reps
             editableType = set.type
         }
     }

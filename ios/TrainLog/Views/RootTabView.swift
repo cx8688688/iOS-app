@@ -14,7 +14,8 @@ struct RootTabView: View {
         sort: \WorkoutSession.startedAt,
         order: .reverse
     ) private var inProgressSessions: [WorkoutSession]
-    @Query private var allSessions: [WorkoutSession]
+    @EnvironmentObject private var audioCue: AudioCueService
+    @State private var watchError: String?
 
     @State private var selectedTab = 0
     @State private var activeSession: WorkoutSession?
@@ -69,54 +70,86 @@ struct RootTabView: View {
             Task { await healthKit.refreshAllMetrics(for: Date()) }
         }
         .onAppear {
+            if let current = inProgressSessions.first {
+                watchSync.syncActiveSession(current, restEndDate: restTimer.endDateSnapshot)
+            }
             watchSync.syncTemplates(templates)
             watchSync.onCommandReceived = { command in
-                handleWatchCommand(command)
+                do {
+                    try handleWatchCommand(command)
+                } catch {
+                    watchError = "手表记录未能保存，请保留手表上的训练记录并重试。\(error.localizedDescription)"
+                }
             }
         }
-        .onChange(of: templates.count) { _, _ in
+        .onChange(of: templates.map(\.updatedAt)) { _, _ in
             watchSync.syncTemplates(templates)
         }
+        .alert("手表同步提示", isPresented: Binding(
+            get: { watchError != nil }, set: { if !$0 { watchError = nil } }
+        )) { Button("好", role: .cancel) {} } message: { Text(watchError ?? "") }
     }
 
-    private func handleWatchCommand(_ command: WatchActionCommand) {
+    private func handleWatchCommand(_ command: WatchActionCommand) throws {
         switch command {
         case let .startTemplate(templateId):
             guard inProgressSessions.isEmpty,
-                  let template = templates.first(where: { $0.id == templateId }) else {
-                return
-            }
+                  let template = templates.first(where: { $0.id == templateId }) else { return }
             let session = WorkoutEngine.startSession(from: template)
-            modelContext.insert(session)
-            try? modelContext.save()
+            try RecordStore.commit(in: modelContext) { modelContext.insert(session) }
             activeSession = session
-            watchSync.syncActiveSession(session, restEndDate: restTimer.endDateSnapshot)
+            watchSync.syncActiveSession(session, restEndDate: nil)
 
         case .completeSet, .addSet, .finishSession:
             guard let target = activeSession ?? inProgressSessions.first else { return }
-            if WatchSyncManager.applyCommand(command, to: target) {
-                try? modelContext.save()
-                if target.status == .completed {
-                    restTimer.skip()
-                    watchSync.syncActiveSession(nil, restEndDate: nil)
-                    activeSession = nil
-                } else {
-                    watchSync.syncActiveSession(target, restEndDate: restTimer.endDateSnapshot)
-                }
+            let wasCurrent = isCurrent(target.id)
+            try RecordStore.commit(in: modelContext) {
+                WatchSyncManager.applyCommand(command, to: target)
+            }
+            if target.status == .completed {
+                finishWatchSession(target.id, wasCurrent: wasCurrent)
+            } else {
+                watchSync.syncActiveSession(target, restEndDate: restTimer.endDateSnapshot)
             }
 
-        case let .syncCompletedSession(snapshot):
-            if let existing = allSessions.first(where: { $0.id == snapshot.sessionId }) {
-                if existing.status != .completed {
-                    existing.endedAt = snapshot.updatedAt
-                    existing.status = .completed
-                    try? modelContext.save()
-                }
+        case let .syncProgress(snapshot):
+            guard !watchSync.hasEnded(snapshot.sessionId) else {
+                watchSync.endSession(snapshot.sessionId)
                 return
             }
-            let materialized = WatchSyncManager.materializeCompletedSession(from: snapshot)
-            modelContext.insert(materialized)
-            try? modelContext.save()
+            guard let session = try WatchSyncManager.receive(snapshot, completed: false, in: modelContext) else {
+                watchError = "手机上另有一场训练。手表训练可独立继续，结束后将单独保存。"
+                return
+            }
+            guard session.status == .inProgress else {
+                watchSync.endSession(snapshot.sessionId)
+                return
+            }
+            if let end = snapshot.restEndDate, end > Date(), let next = WorkoutEngine.nextIncompleteSet(in: session) {
+                restTimer.start(seconds: Int(ceil(end.timeIntervalSinceNow)), nextSet: next, audioCue: audioCue)
+            } else {
+                restTimer.skip()
+            }
+            watchSync.syncActiveSession(session, restEndDate: restTimer.endDateSnapshot, acknowledging: snapshot.editID)
+
+        case let .syncCompletedSession(snapshot):
+            let wasCurrent = isCurrent(snapshot.sessionId)
+            if !watchSync.hasEnded(snapshot.sessionId) {
+                _ = try WatchSyncManager.receive(snapshot, completed: true, in: modelContext)
+            }
+            finishWatchSession(snapshot.sessionId, wasCurrent: wasCurrent)
         }
+    }
+
+    private func isCurrent(_ id: UUID) -> Bool {
+        (activeSession ?? inProgressSessions.first)?.id == id
+    }
+
+    private func finishWatchSession(_ id: UUID, wasCurrent: Bool) {
+        if wasCurrent {
+            restTimer.skip()
+            activeSession = nil
+        }
+        watchSync.endSession(id)
     }
 }

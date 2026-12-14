@@ -7,6 +7,7 @@ struct TemplateLibrarySheet: View {
 
     @State private var selectedScene: TemplateScene = .gym
     @State private var importedIDs: Set<String> = []
+    @State private var saveError: String?
 
     var body: some View {
         NavigationStack {
@@ -47,10 +48,11 @@ struct TemplateLibrarySheet: View {
 
                                 let alreadyImported = importedIDs.contains(spec.id)
                                 Button {
-                                    let built = spec.builder()
-                                    modelContext.insert(built)
-                                    try? modelContext.save()
-                                    importedIDs.insert(spec.id)
+                                    guard !importedIDs.contains(spec.id) else { return }
+                                    do {
+                                        try RecordStore.commit(in: modelContext) { modelContext.insert(spec.builder()) }
+                                        importedIDs.insert(spec.id)
+                                    } catch { saveError = error.localizedDescription }
                                 } label: {
                                     Text(alreadyImported ? "已添加" : "导入")
                                         .font(.caption.weight(.bold))
@@ -69,6 +71,9 @@ struct TemplateLibrarySheet: View {
                     .padding()
                 }
             }
+            .alert("模板导入失败", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) { Button("好", role: .cancel) {} } message: { Text(saveError ?? "") }
             .navigationTitle("场景化模板库")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

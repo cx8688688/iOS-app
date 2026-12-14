@@ -16,6 +16,7 @@ struct ActiveWorkoutView: View {
     @State private var newExerciseName = ""
     @State private var showFinishSheet = false
     @State private var showAudioSettings = false
+    @State private var saveError: String?
 
     private var linkedTemplate: WorkoutTemplate? {
         guard let tid = session.templateId else { return nil }
@@ -34,9 +35,8 @@ struct ActiveWorkoutView: View {
                         ForEach(session.sortedExercises) { exercise in
                             ActiveExerciseCard(
                                 exercise: exercise,
-                                onSetCompleted: { restSeconds in
-                                    handleSetCompleted(restSeconds: restSeconds)
-                                },
+                                onChange: { saveProgress() },
+                                onSetCompleted: { seconds in saveProgress(restSeconds: seconds) },
                                 onDeleteExercise: {
                                     deleteExercise(exercise)
                                 }
@@ -82,8 +82,7 @@ struct ActiveWorkoutView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("收起") {
-                        try? modelContext.save()
-                        onClose()
+                        if saveProgress() { onClose() }
                     }
                     .foregroundStyle(AppTheme.textSecondary)
                 }
@@ -98,7 +97,7 @@ struct ActiveWorkoutView: View {
                         }
 
                         Button("结束") {
-                            showFinishSheet = true
+                            if saveProgress() { showFinishSheet = true }
                         }
                         .fontWeight(.bold)
                         .foregroundStyle(AppTheme.primaryAccent)
@@ -115,13 +114,18 @@ struct ActiveWorkoutView: View {
                         name: trimmed,
                         defaultRestSeconds: 90
                     )
-                    entry.session = session
                     _ = WorkoutEngine.addSet(to: entry)
                     session.exercises.append(entry)
-                    try? modelContext.save()
+                    saveProgress()
                 }
                 Button("取消", role: .cancel) {}
             }
+            .alert("训练进度未保存", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) {
+                Button("重试") { saveProgress() }
+                Button("继续编辑", role: .cancel) {}
+            } message: { Text(saveError ?? "") }
             .sheet(isPresented: $showAudioSettings) {
                 AudioSettingsSheet()
             }
@@ -131,7 +135,7 @@ struct ActiveWorkoutView: View {
                     linkedTemplate: linkedTemplate,
                     onConfirmedFinish: {
                         restTimer.skip()
-                        watchSync.syncActiveSession(nil, restEndDate: nil)
+                        watchSync.endSession(session.id)
                         onClose()
                     }
                 )
@@ -186,11 +190,9 @@ struct ActiveWorkoutView: View {
                 Spacer()
 
                 HStack(spacing: 8) {
-                    restAdjustButton("-15s") { restTimer.adjust(by: -15) }
-                    restAdjustButton("+15s") { restTimer.adjust(by: 15) }
-                    Button("跳过") {
-                        restTimer.skip()
-                    }
+                    restAdjustButton("-15s") { adjustRest(by: -15) }
+                    restAdjustButton("+15s") { adjustRest(by: 15) }
+                    Button("跳过") { adjustRest(by: nil) }
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
@@ -219,27 +221,44 @@ struct ActiveWorkoutView: View {
             .clipShape(Capsule())
     }
 
-    private func handleSetCompleted(restSeconds: Int) {
-        try? modelContext.save()
-        if restSeconds > 0, let nextSet = WorkoutEngine.nextIncompleteSet(in: session) {
-            restTimer.start(seconds: restSeconds, nextSet: nextSet, audioCue: audioCueService)
-        } else {
-            restTimer.skip()
-        }
+    private func adjustRest(by delta: Int?) {
+        if let delta { restTimer.adjust(by: delta) }
+        else { restTimer.skip() }
         watchSync.syncActiveSession(session, restEndDate: restTimer.endDateSnapshot)
+    }
+
+    @discardableResult
+    private func saveProgress(restSeconds: Int? = nil) -> Bool {
+        guard session.status == .inProgress else { return false }
+        do {
+            try modelContext.save()
+            if let restSeconds {
+                if restSeconds > 0, let nextSet = WorkoutEngine.nextIncompleteSet(in: session) {
+                    restTimer.start(seconds: restSeconds, nextSet: nextSet, audioCue: audioCueService)
+                } else {
+                    restTimer.skip()
+                }
+            }
+            watchSync.syncActiveSession(session, restEndDate: restTimer.endDateSnapshot)
+            return true
+        } catch {
+            saveError = "修改暂留在当前页面，请重试。\n\(error.localizedDescription)"
+            return false
+        }
     }
 
     private func deleteExercise(_ exercise: ExerciseEntry) {
         session.exercises.removeAll { $0.id == exercise.id }
         modelContext.delete(exercise)
         WorkoutEngine.reindexExercises(in: session)
-        try? modelContext.save()
+        saveProgress()
     }
 }
 
 private struct ActiveExerciseCard: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var exercise: ExerciseEntry
+    let onChange: () -> Void
     let onSetCompleted: (Int) -> Void
     let onDeleteExercise: () -> Void
 
@@ -273,7 +292,7 @@ private struct ActiveExerciseCard: View {
                     ForEach(restOptions, id: \.self) { seconds in
                         Button(seconds == 0 ? "关闭组间休息" : "休息 \(seconds) 秒") {
                             exercise.defaultRestSeconds = seconds
-                            try? modelContext.save()
+                            onChange()
                         }
                     }
                 } label: {
@@ -314,18 +333,15 @@ private struct ActiveExerciseCard: View {
             ForEach(exercise.sortedSets) { set in
                 ActiveSetRow(
                     set: set,
-                    onToggleComplete: { nowCompleted in
-                        if nowCompleted {
-                            onSetCompleted(exercise.defaultRestSeconds)
-                        } else {
-                            try? modelContext.save()
-                        }
+                    onChange: onChange,
+                    onToggleComplete: { completed in
+                        onSetCompleted(completed ? exercise.defaultRestSeconds : 0)
                     },
                     onDelete: {
                         exercise.sets.removeAll { $0.id == set.id }
                         modelContext.delete(set)
                         WorkoutEngine.reindexSets(in: exercise)
-                        try? modelContext.save()
+                        onChange()
                     }
                 )
             }
@@ -334,7 +350,7 @@ private struct ActiveExerciseCard: View {
                 Button {
                     let added = WorkoutEngine.addSet(to: exercise)
                     added.type = .warmup
-                    try? modelContext.save()
+                    onChange()
                 } label: {
                     Label("加热身组", systemImage: "plus")
                         .font(.caption.weight(.semibold))
@@ -348,7 +364,7 @@ private struct ActiveExerciseCard: View {
 
                 Button {
                     _ = WorkoutEngine.addSet(to: exercise)
-                    try? modelContext.save()
+                    onChange()
                 } label: {
                     Label("加一组", systemImage: "plus")
                         .font(.caption.weight(.semibold))
@@ -368,7 +384,7 @@ private struct ActiveExerciseCard: View {
                 let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     exercise.name = trimmed
-                    try? modelContext.save()
+                    onChange()
                 }
             }
             Button("取消", role: .cancel) {}
@@ -382,17 +398,24 @@ private struct ActiveExerciseCard: View {
 
 private struct ActiveSetRow: View {
     @Bindable var set: SetEntry
+    let onChange: () -> Void
     let onToggleComplete: (Bool) -> Void
     let onDelete: () -> Void
+    @State private var confirmDelete = false
 
     var body: some View {
         HStack(spacing: 8) {
             SetTypeBadgeButton(type: set.type) {
                 set.type = set.type.next()
+                onChange()
             }
 
-            OptionalWeightField(weight: $set.weightKg)
-            OptionalRepsField(reps: $set.reps)
+            OptionalWeightField(weight: Binding(
+                get: { set.weightKg }, set: { set.weightKg = $0; onChange() }
+            ))
+            OptionalRepsField(reps: Binding(
+                get: { set.reps }, set: { set.reps = $0; onChange() }
+            ))
 
             Button {
                 set.isCompleted.toggle()
@@ -405,13 +428,21 @@ private struct ActiveSetRow: View {
                     .frame(width: 36, height: 32)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(set.isCompleted ? "撤销完成" : "完成这组")
 
-            Button(action: onDelete) {
+            Button(role: .destructive) {
+                confirmDelete = true
+            } label: {
                 Image(systemName: "minus.circle")
                     .foregroundStyle(AppTheme.textTertiary)
                     .frame(width: 24, height: 28)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("删除这组")
+        }
+        .alert("删除这组训练？", isPresented: $confirmDelete) {
+            Button("删除", role: .destructive, action: onDelete)
+            Button("取消", role: .cancel) {}
         }
         .opacity(set.isCompleted ? 0.78 : 1.0)
     }
@@ -427,6 +458,8 @@ private struct FinishWorkoutSheet: View {
 
     @State private var discardIncompleteSets = true
     @State private var syncBackToTemplate = false
+    @State private var didFinish = false
+    @State private var saveError: String?
 
     private var stats: SessionStats {
         WorkoutEngine.calculateStats(for: session)
@@ -479,7 +512,7 @@ private struct FinishWorkoutSheet: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("将本次调整更新到模板《\(template.name)》")
                                             .foregroundStyle(AppTheme.textPrimary)
-                                        Text("检测到动作、组数、热身/正式类型或重量次数有变化")
+                                        Text("模板保留本次调整后的全部组，包括未完成组。移除未完成组只影响本次历史。")
                                             .font(.caption)
                                             .foregroundStyle(AppTheme.textSecondary)
                                     }
@@ -514,10 +547,14 @@ private struct FinishWorkoutSheet: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        .disabled(didFinish)
                     }
                     .padding()
                 }
             }
+            .alert("未能结束训练", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) { Button("好", role: .cancel) {} } message: { Text(saveError ?? "") }
             .navigationTitle("结束训练")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -542,25 +579,17 @@ private struct FinishWorkoutSheet: View {
     }
 
     private func completeSession() {
-        if discardIncompleteSets {
-            for exercise in session.sortedExercises {
-                let incomplete = exercise.sets.filter { !$0.isCompleted }
-                for set in incomplete {
-                    exercise.sets.removeAll { $0.id == set.id }
-                    modelContext.delete(set)
-                }
-                WorkoutEngine.reindexSets(in: exercise)
-            }
+        guard !didFinish else { return }
+        do {
+            try WorkoutEngine.finish(
+                session, discardIncompleteSets: discardIncompleteSets,
+                update: syncBackToTemplate ? linkedTemplate : nil, in: modelContext
+            )
+            didFinish = true
+            dismiss()
+            onConfirmedFinish()
+        } catch {
+            saveError = "请检查后重试。\n\(error.localizedDescription)"
         }
-
-        if syncBackToTemplate, let template = linkedTemplate {
-            WorkoutEngine.applySessionChanges(session, to: template, modelContext: modelContext)
-        }
-
-        session.endedAt = Date()
-        session.status = .completed
-        try? modelContext.save()
-        dismiss()
-        onConfirmedFinish()
     }
 }

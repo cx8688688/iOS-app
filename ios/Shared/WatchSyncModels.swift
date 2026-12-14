@@ -40,6 +40,7 @@ struct WatchSetSnapshot: Codable, Equatable, Identifiable {
     var weightKg: Double?
     var reps: Int?
     var isCompleted: Bool
+    var completedAt: Date?
 }
 
 struct WatchExerciseSnapshot: Codable, Equatable, Identifiable {
@@ -57,6 +58,17 @@ struct WatchSessionSnapshot: Codable, Equatable {
     var exercises: [WatchExerciseSnapshot]
     var restEndDate: Date?
     var updatedAt: Date
+    var templateId: UUID?
+    var editID: UUID?
+    var changedSetIDs: [UUID]?
+
+    mutating func recordEdit(setID: UUID? = nil, now: Date = Date()) {
+        updatedAt = now
+        editID = UUID()
+        var ids = changedSetIDs ?? []
+        if let setID, !ids.contains(setID) { ids.append(setID) }
+        changedSetIDs = ids
+    }
 
     var firstIncompletePointer: (exerciseIndex: Int, setIndex: Int)? {
         for (exIdx, exercise) in exercises.enumerated() {
@@ -81,6 +93,26 @@ struct WatchContextEnvelope: Codable, Equatable {
     var activeSession: WatchSessionSnapshot?
     var templates: [WatchTemplateSummary]
     var sentAt: Date
+    var endedSessionId: UUID?
+    var sentTimestamp: TimeInterval?
+    var finishedIDs: [UUID]?
+
+    func acknowledgesFinish(_ id: UUID) -> Bool {
+        id == endedSessionId || finishedIDs?.contains(id) == true
+    }
+
+    var timestamp: TimeInterval { sentTimestamp ?? sentAt.timeIntervalSince1970 }
+
+    func canReplace(_ local: WatchSessionSnapshot?, lastFinishedID: UUID?) -> Bool {
+        guard let incoming = activeSession else {
+            guard let local else { return false }
+            return acknowledgesFinish(local.sessionId)
+        }
+        guard incoming.sessionId != lastFinishedID, !acknowledgesFinish(incoming.sessionId) else { return false }
+        guard let local else { return true }
+        guard local.sessionId == incoming.sessionId else { return acknowledgesFinish(local.sessionId) }
+        return local.editID == nil || local.editID == incoming.editID
+    }
 }
 
 enum WatchActionCommand: Codable, Equatable {
@@ -95,6 +127,7 @@ enum WatchActionCommand: Codable, Equatable {
     case addSet(sessionId: UUID, exerciseId: UUID)
     case startTemplate(templateId: UUID)
     case finishSession(sessionId: UUID)
+    case syncProgress(WatchSessionSnapshot)
     case syncCompletedSession(WatchSessionSnapshot)
 }
 

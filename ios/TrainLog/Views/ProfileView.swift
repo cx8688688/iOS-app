@@ -14,7 +14,7 @@ struct ProfileView: View {
     @State private var showWeightLossSheet = false
     @State private var showAudioSettings = false
     @State private var showAISettings = false
-    @State private var syncFeedback: String?
+    @State private var showSyncFeedback = false
 
     var body: some View {
         NavigationStack {
@@ -37,7 +37,7 @@ struct ProfileView: View {
                                 .font(.title3.weight(.bold))
                                 .foregroundStyle(AppTheme.textPrimary)
 
-                            Text("\(profile.sex.displayName) · \(Int(profile.heightCm))cm · \(String(format: "%.1f", profile.weightKg))kg · 目标：\(profile.dietGoal.displayName)")
+                            Text(profile.hasProfile ? "\(profile.sex.displayName) · \(Int(profile.heightCm))cm · \(String(format: "%.1f", profile.weightKg))kg" : "请先填写身体档案")
                                 .font(.caption)
                                 .foregroundStyle(AppTheme.textSecondary)
                         }
@@ -45,7 +45,7 @@ struct ProfileView: View {
                         .padding(.top, 8)
 
                         VStack(spacing: 0) {
-                            settingsRow(icon: "person.text.rectangle", iconColor: AppTheme.workingBlue, title: "身体档案与热量目标", trailing: profile.dietGoal.displayName) {
+                            settingsRow(icon: "person.text.rectangle", iconColor: AppTheme.workingBlue, title: "身体档案与热量目标", trailing: profile.showsCalorieTarget ? profile.dietGoal.displayName : "设置") {
                                 showBodyProfile = true
                             }
                             Divider().padding(.leading, 48)
@@ -64,7 +64,7 @@ struct ProfileView: View {
                                 trailingColor: watchSync.isReachable ? AppTheme.primaryAccent : AppTheme.textSecondary
                             ) {
                                 watchSync.syncTemplates(templates)
-                                syncFeedback = "已发送 \(templates.count) 套模板至 Apple Watch"
+                                showSyncFeedback = true
                             }
                             Divider().padding(.leading, 48)
                             settingsRow(
@@ -78,10 +78,10 @@ struct ProfileView: View {
                         }
                         .glassCard(padding: 6)
 
-                        if let syncFeedback {
-                            Text(syncFeedback)
+                        if showSyncFeedback {
+                            Text(watchSync.syncStatus)
                                 .font(.caption)
-                                .foregroundStyle(AppTheme.primaryAccent)
+                                .foregroundStyle(AppTheme.textSecondary)
                         }
 
                         VStack(spacing: 0) {

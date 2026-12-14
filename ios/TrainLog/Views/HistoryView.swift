@@ -93,6 +93,7 @@ struct SessionDetailView: View {
     @Bindable var session: WorkoutSession
 
     @State private var showDeleteAlert = false
+    @State private var saveError: String?
 
     var body: some View {
         let stats = WorkoutEngine.calculateStats(for: session)
@@ -136,7 +137,7 @@ struct SessionDetailView: View {
                                 .foregroundStyle(AppTheme.textPrimary)
 
                             ForEach(exercise.sortedSets) { set in
-                                EditableHistorySetRow(set: set)
+                                EditableHistorySetRow(set: set, onChange: saveEdit)
                             }
                         }
                         .glassCard()
@@ -157,18 +158,31 @@ struct SessionDetailView: View {
                 }
             }
         }
-        .onDisappear {
-            try? modelContext.save()
-        }
+        .alert("训练记录未保存", isPresented: Binding(
+            get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+        )) { Button("好", role: .cancel) {} } message: { Text(saveError ?? "") }
         .alert("确认删除这条训练记录？", isPresented: $showDeleteAlert) {
             Button("删除", role: .destructive) {
-                modelContext.delete(session)
-                try? modelContext.save()
-                dismiss()
+                do {
+                    try RecordStore.commit(in: modelContext) { modelContext.delete(session) }
+                    dismiss()
+                } catch {
+                    saveError = error.localizedDescription
+                }
             }
             Button("取消", role: .cancel) {}
         } message: {
             Text("删除后无法恢复。")
+        }
+    }
+
+    private func saveEdit() {
+        guard modelContext.hasChanges else { return }
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            saveError = "修改未保存，已恢复上次记录。\n\(error.localizedDescription)"
         }
     }
 
@@ -186,18 +200,20 @@ struct SessionDetailView: View {
 }
 
 private struct EditableHistorySetRow: View {
-    @Environment(\.modelContext) private var modelContext
     @Bindable var set: SetEntry
+    let onChange: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             SetTypeBadgeButton(type: set.type) {
                 set.type = set.type.next()
-                try? modelContext.save()
+                onChange()
             }
 
             OptionalWeightField(weight: $set.weightKg)
+                .onChange(of: set.weightKg) { _, _ in onChange() }
             OptionalRepsField(reps: $set.reps)
+                .onChange(of: set.reps) { _, _ in onChange() }
 
             Text(set.isCompleted ? "已完成" : "未完成")
                 .font(.caption2)

@@ -33,10 +33,9 @@ enum WorkoutEngine {
                 defaultRestSeconds: templateEx.defaultRestSeconds,
                 notes: templateEx.notes
             )
-            entry.session = session
 
             let copiedSets: [SetEntry] = templateEx.sortedSets.enumerated().map { setIndex, templateSet in
-                let setEntry = SetEntry(
+                SetEntry(
                     order: setIndex,
                     type: templateSet.type,
                     weightKg: templateSet.targetWeightKg,
@@ -44,8 +43,6 @@ enum WorkoutEngine {
                     restSeconds: templateEx.defaultRestSeconds,
                     isCompleted: false
                 )
-                setEntry.exercise = entry
-                return setEntry
             }
             entry.sets = copiedSets
             return entry
@@ -75,7 +72,7 @@ enum WorkoutEngine {
             restSeconds: exercise.defaultRestSeconds,
             isCompleted: false
         )
-        newSet.exercise = exercise
+
         exercise.sets.append(newSet)
         return newSet
     }
@@ -184,17 +181,14 @@ enum WorkoutEngine {
                 defaultRestSeconds: sEx.defaultRestSeconds,
                 notes: sEx.notes
             )
-            tEx.template = template
 
             let updatedSets: [TemplateSet] = sEx.sortedSets.enumerated().map { setIndex, sSet in
-                let tSet = TemplateSet(
+                TemplateSet(
                     order: setIndex,
                     type: sSet.type,
                     targetWeightKg: sSet.weightKg,
                     targetReps: sSet.reps
                 )
-                tSet.exercise = tEx
-                return tSet
             }
             tEx.sets = updatedSets
             return tEx
@@ -202,6 +196,49 @@ enum WorkoutEngine {
 
         template.exercises = updatedExercises
         template.updatedAt = now
+    }
+
+    @MainActor
+    static func finish(
+        _ session: WorkoutSession, discardIncompleteSets: Bool,
+        update template: WorkoutTemplate?, in context: ModelContext, now: Date = Date()
+    ) throws {
+        guard session.modelContext === context, !session.isDeleted else { throw FinishError.missingSession }
+        guard session.status == .inProgress else { return }
+        if let template {
+            guard template.id == session.templateId, template.modelContext === context,
+                  !template.isDeleted, !session.exercises.isEmpty,
+                  session.exercises.allSatisfy({ !$0.sets.isEmpty }) else {
+                throw FinishError.invalidTemplate
+            }
+        }
+        try RecordStore.commit(in: context) {
+            if let template {
+                applySessionChanges(session, to: template, modelContext: context, now: now)
+            }
+            if discardIncompleteSets {
+                for exercise in session.sortedExercises {
+                    let incomplete = exercise.sets.filter { !$0.isCompleted }
+                    exercise.sets.removeAll { !$0.isCompleted }
+                    for set in incomplete { context.delete(set) }
+                    WorkoutEngine.reindexSets(in: exercise)
+                }
+            }
+            session.endedAt = max(session.startedAt, now)
+            session.status = .completed
+        }
+    }
+
+    enum FinishError: LocalizedError {
+        case invalidTemplate
+        case missingSession
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidTemplate: return "请检查模板和各动作的组数，或关闭模板更新后重试。"
+            case .missingSession: return "找不到本次训练，请返回主页查看记录。"
+            }
+        }
     }
 
     static func nextIncompleteSet(in session: WorkoutSession) -> NextSetInfo? {
@@ -221,33 +258,33 @@ enum WorkoutEngine {
     static func sampleTemplates() -> [WorkoutTemplate] {
         let push = WorkoutTemplate(name: "胸肩三头（推日）", notes: "热身组充分激活肩袖")
         let bench = TemplateExercise(order: 0, name: "杠铃平板卧推", defaultRestSeconds: 120)
-        bench.template = push
+
         bench.sets = [
-            makeTemplateSet(order: 0, type: .warmup, weight: 20, reps: 15, exercise: bench),
-            makeTemplateSet(order: 1, type: .warmup, weight: 40, reps: 8, exercise: bench),
-            makeTemplateSet(order: 2, type: .working, weight: 60, reps: 8, exercise: bench),
-            makeTemplateSet(order: 3, type: .working, weight: 60, reps: 8, exercise: bench),
-            makeTemplateSet(order: 4, type: .working, weight: 60, reps: 8, exercise: bench)
+            makeTemplateSet(order: 0, type: .warmup, weight: 20, reps: 15),
+            makeTemplateSet(order: 1, type: .warmup, weight: 40, reps: 8),
+            makeTemplateSet(order: 2, type: .working, weight: 60, reps: 8),
+            makeTemplateSet(order: 3, type: .working, weight: 60, reps: 8),
+            makeTemplateSet(order: 4, type: .working, weight: 60, reps: 8)
         ]
 
         let incline = TemplateExercise(order: 1, name: "上斜哑铃卧推", defaultRestSeconds: 90)
-        incline.template = push
+
         incline.sets = [
-            makeTemplateSet(order: 0, type: .warmup, weight: 15, reps: 10, exercise: incline),
-            makeTemplateSet(order: 1, type: .working, weight: 22.5, reps: 10, exercise: incline),
-            makeTemplateSet(order: 2, type: .working, weight: 22.5, reps: 10, exercise: incline),
-            makeTemplateSet(order: 3, type: .dropset, weight: 17.5, reps: 12, exercise: incline)
+            makeTemplateSet(order: 0, type: .warmup, weight: 15, reps: 10),
+            makeTemplateSet(order: 1, type: .working, weight: 22.5, reps: 10),
+            makeTemplateSet(order: 2, type: .working, weight: 22.5, reps: 10),
+            makeTemplateSet(order: 3, type: .dropset, weight: 17.5, reps: 12)
         ]
         push.exercises = [bench, incline]
 
         let pull = WorkoutTemplate(name: "背二头（拉日）", notes: "专注背部收缩")
         let latPulldown = TemplateExercise(order: 0, name: "高位下拉", defaultRestSeconds: 90)
-        latPulldown.template = pull
+
         latPulldown.sets = [
-            makeTemplateSet(order: 0, type: .warmup, weight: 30, reps: 12, exercise: latPulldown),
-            makeTemplateSet(order: 1, type: .working, weight: 50, reps: 10, exercise: latPulldown),
-            makeTemplateSet(order: 2, type: .working, weight: 50, reps: 10, exercise: latPulldown),
-            makeTemplateSet(order: 3, type: .working, weight: 50, reps: 10, exercise: latPulldown)
+            makeTemplateSet(order: 0, type: .warmup, weight: 30, reps: 12),
+            makeTemplateSet(order: 1, type: .working, weight: 50, reps: 10),
+            makeTemplateSet(order: 2, type: .working, weight: 50, reps: 10),
+            makeTemplateSet(order: 3, type: .working, weight: 50, reps: 10)
         ]
         pull.exercises = [latPulldown]
 
@@ -258,12 +295,9 @@ enum WorkoutEngine {
         order: Int,
         type: SetType,
         weight: Double?,
-        reps: Int?,
-        exercise: TemplateExercise
+        reps: Int?
     ) -> TemplateSet {
-        let set = TemplateSet(order: order, type: type, targetWeightKg: weight, targetReps: reps)
-        set.exercise = exercise
-        return set
+        TemplateSet(order: order, type: type, targetWeightKg: weight, targetReps: reps)
     }
 
     private static func weightsEqual(_ lhs: Double?, _ rhs: Double?) -> Bool {

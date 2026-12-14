@@ -14,6 +14,10 @@ struct DailyCalorieBudget: Equatable {
     var sourceLabel: String { healthKitActiveBurn == nil ? "训练估算" : "苹果健康" }
     var isFloorApplied: Bool { recommendedMaxKcal > baseTdeeKcal + workoutBonusKcal + Double(goalDeltaKcal) }
 
+    var consumedRatio: Double {
+        recommendedMaxKcal > 0 ? min(1, consumedKcal / recommendedMaxKcal) : 0
+    }
+
     var isOverBudget: Bool {
         remainingKcal < 0
     }
@@ -61,22 +65,22 @@ enum NutritionCalculator {
         return totalBurn.rounded()
     }
 
-    static func budget(
+    static func dailySummary(
         on date: Date, profile: BodyProfile, sessions: [WorkoutSession],
         meals: [MealEntry], healthKitActiveBurn: Double?, calendar: Calendar = .current
-    ) -> DailyCalorieBudget {
-        let consumed = meals.lazy
-            .filter { calendar.isDate($0.loggedAt, inSameDayAs: date) }
-            .reduce(0.0) { $0 + $1.totalKcal }
+    ) -> (meals: [MealEntry], budget: DailyCalorieBudget) {
+        let dayMeals = meals.filter { calendar.isDate($0.loggedAt, inSameDayAs: date) }
+        let consumed = dayMeals.reduce(0.0) { $0 + $1.totalKcal }
         let activity = healthKitActiveBurn.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         let estimate = activity == nil ? estimateWorkoutBurnKcal(
             sessions: sessions.filter { calendar.isDate($0.startedAt, inSameDayAs: date) },
             bodyWeightKg: profile.weightKg
         ) : 0
-        return calculateDailyBudget(
+        let budget = calculateDailyBudget(
             profile: profile, todayWorkoutBurnKcal: estimate,
             todayConsumedKcal: consumed, healthKitActiveBurn: activity
         )
+        return (dayMeals, budget)
     }
 
     static func calculateDailyBudget(

@@ -53,22 +53,25 @@ final class HealthSummaryTests: XCTestCase {
         session.status = .completed
         session.endedAt = now.addingTimeInterval(3600)
         let profile = BodyProfile()
-        let result = NutritionCalculator.budget(
+        let result = NutritionCalculator.dailySummary(
             on: now, profile: profile, sessions: [session], meals: [older, meal], healthKitActiveBurn: 500
         )
-        XCTAssertEqual(result.consumedKcal, 300)
-        XCTAssertEqual(result.workoutBonusKcal, 165)
-        XCTAssertEqual(result.recommendedMaxKcal, 2174)
-        XCTAssertEqual(result.remainingKcal, 1874)
-        let fallback = NutritionCalculator.budget(
+        XCTAssertEqual(result.meals.map(\.id), [meal.id])
+        XCTAssertEqual(result.budget.consumedKcal, 300)
+        XCTAssertEqual(result.budget.workoutBonusKcal, 165)
+        XCTAssertEqual(result.budget.recommendedMaxKcal, 2174)
+        XCTAssertEqual(result.budget.remainingKcal, 1874)
+        XCTAssertEqual(result.budget.consumedRatio, 300.0 / 2174, accuracy: 0.00001)
+        let fallback = NutritionCalculator.dailySummary(
             on: now, profile: profile, sessions: [session], meals: [meal], healthKitActiveBurn: nil
         )
-        XCTAssertEqual(fallback.workoutBonusKcal, 315)
-        let history = NutritionCalculator.budget(
+        XCTAssertEqual(fallback.budget.workoutBonusKcal, 315)
+        let history = NutritionCalculator.dailySummary(
             on: older.loggedAt, profile: profile, sessions: [session], meals: [older, meal], healthKitActiveBurn: nil
         )
-        XCTAssertEqual(history.consumedKcal, 500)
-        XCTAssertEqual(history.workoutBonusKcal, 0)
+        XCTAssertEqual(history.meals.map(\.id), [older.id])
+        XCTAssertEqual(history.budget.consumedKcal, 500)
+        XCTAssertEqual(history.budget.workoutBonusKcal, 0)
     }
 
     func testUnconfirmedAndUnderageProfilesDoNotDisplayAdultTargets() throws {

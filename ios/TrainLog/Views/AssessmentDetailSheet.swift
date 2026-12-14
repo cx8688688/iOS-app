@@ -9,20 +9,16 @@ struct AssessmentDetailSheet: View {
     private var sessions: [WorkoutSession]
     @Query private var meals: [MealEntry]
     let profile: BodyProfile
-    @State private var question = ""
-    @State private var aiAdvice: String?
-    @State private var isLoadingAI = false
-    @State private var aiError: String?
 
     private var assessment: PersonalAssessment {
-        let budget = NutritionCalculator.budget(
+        let day = NutritionCalculator.dailySummary(
             on: recordDay, profile: profile, sessions: sessions, meals: meals,
             healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
         return PersonalAssessmentEngine.evaluate(
             health: healthKit.snapshot,
             weeklyWorkoutCount: MuscleRecoveryEngine.summarizeCurrentWeek(sessions: sessions).weeklySessionCount,
-            budget: budget, profile: profile
+            budget: day.budget, profile: profile
         )
     }
 
@@ -94,32 +90,7 @@ struct AssessmentDetailSheet: View {
                         }
                         .glassCard()
 
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("单独向 AI 提问").font(.headline)
-                            Text("只发送你在下方填写的文字。上方健康数据、评分和热量预算保留在本机。")
-                                .font(.footnote).foregroundStyle(.secondary)
-                            TextField("例如，明天只有半小时，如何安排训练？", text: $question, axis: .vertical)
-                                .lineLimit(2...5)
-                                .textFieldStyle(.roundedBorder)
-                                .disabled(isLoadingAI)
-                                .onChange(of: question) { _, _ in
-                                    aiAdvice = nil
-                                    aiError = nil
-                                }
-                            AIRequestButton(
-                                title: "预览并提问", userText: question,
-                                isLoading: $isLoadingAI, errorMessage: $aiError
-                            ) { provider in
-                                aiAdvice = try await provider.generatePersonalAdvice(text: question)
-                            }
-                            if let aiError {
-                                Text(verbatim: aiError).font(.caption).foregroundStyle(AppTheme.failureRed)
-                            }
-                            if let aiAdvice {
-                                Text(verbatim: aiAdvice).font(.subheadline).textSelection(.enabled)
-                            }
-                        }
-                        .glassCard()
+                        AIQuestionCard()
                     }
                     .padding()
                 }
@@ -130,6 +101,42 @@ struct AssessmentDetailSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
         }
+    }
+}
+
+private struct AIQuestionCard: View {
+    @State private var question = ""
+    @State private var aiAdvice: String?
+    @State private var isLoadingAI = false
+    @State private var aiError: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("单独向 AI 提问").font(.headline)
+            Text("只发送你在下方填写的文字。上方健康数据、评分和热量预算保留在本机。")
+                .font(.footnote).foregroundStyle(.secondary)
+            TextField("例如，明天只有半小时，如何安排训练？", text: $question, axis: .vertical)
+                .lineLimit(2...5)
+                .textFieldStyle(.roundedBorder)
+                .disabled(isLoadingAI)
+                .onChange(of: question) { _, _ in
+                    aiAdvice = nil
+                    aiError = nil
+                }
+            AIRequestButton(
+                title: "预览并提问", userText: question,
+                isLoading: $isLoadingAI, errorMessage: $aiError
+            ) { provider in
+                aiAdvice = try await provider.generatePersonalAdvice(text: question)
+            }
+            if let aiError {
+                Text(verbatim: aiError).font(.caption).foregroundStyle(AppTheme.failureRed)
+            }
+            if let aiAdvice {
+                Text(verbatim: aiAdvice).font(.subheadline).textSelection(.enabled)
+            }
+        }
+        .glassCard()
     }
 }
 

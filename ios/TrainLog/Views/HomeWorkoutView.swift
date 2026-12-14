@@ -34,31 +34,16 @@ struct HomeWorkoutView: View {
         inProgressSessions.first
     }
 
-    private var weekSummary: WeeklyTrainingSummary {
-        MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
-    }
-
-    private var recoveryStatuses: [MuscleRecoveryStatus] {
-        MuscleRecoveryEngine.evaluateRecovery(sessions: completedSessions)
-    }
-
-    private var todayBudget: DailyCalorieBudget {
-        NutritionCalculator.budget(
+    var body: some View {
+        let week = MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
+        let day = NutritionCalculator.dailySummary(
             on: recordDay, profile: profile, sessions: completedSessions, meals: allMeals,
             healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
-    }
-
-    private var todayAssessment: PersonalAssessment {
-        PersonalAssessmentEngine.evaluate(
-            health: healthKit.snapshot,
-            weeklyWorkoutCount: weekSummary.weeklySessionCount,
-            budget: todayBudget,
-            profile: profile
+        let assessment = PersonalAssessmentEngine.evaluate(
+            health: healthKit.snapshot, weeklyWorkoutCount: week.weeklySessionCount,
+            budget: day.budget, profile: profile
         )
-    }
-
-    var body: some View {
         NavigationStack {
             ZStack {
                 AppTheme.background
@@ -70,12 +55,12 @@ struct HomeWorkoutView: View {
                         }
 
                         HStack(spacing: 12) {
-                            assessmentCard
-                            tearOffCalendarCard
+                            assessmentCard(assessment)
+                            tearOffCalendarCard(week)
                         }
 
                         HStack(spacing: 12) {
-                            calorieHeroCard
+                            calorieHeroCard(day.budget)
                             muscleRecoveryDarkCard
                         }
 
@@ -153,7 +138,7 @@ struct HomeWorkoutView: View {
         }
     }
 
-    private var assessmentCard: some View {
+    private func assessmentCard(_ todayAssessment: PersonalAssessment) -> some View {
         Button {
             showAssessmentDetail = true
         } label: {
@@ -189,7 +174,7 @@ struct HomeWorkoutView: View {
         .accessibilityHint("查看今日状态和本机健康分析")
     }
 
-    private var tearOffCalendarCard: some View {
+    private func tearOffCalendarCard(_ weekSummary: WeeklyTrainingSummary) -> some View {
         let now = recordDay
         let monthText = "\(Calendar.current.component(.month, from: now))月"
         let dayText = "\(Calendar.current.component(.day, from: now))"
@@ -240,8 +225,7 @@ struct HomeWorkoutView: View {
         .buttonStyle(.plain)
     }
 
-    private var calorieHeroCard: some View {
-        let budget = todayBudget
+    private func calorieHeroCard(_ budget: DailyCalorieBudget) -> some View {
         let hasTarget = profile.showsCalorieTarget
         return Button { showMealCapture = true } label: {
             VStack(alignment: .leading, spacing: 8) {
@@ -290,7 +274,7 @@ struct HomeWorkoutView: View {
 
     private var muscleRecoveryDarkCard: some View {
         let displayGroups: [MuscleGroup] = [.chest, .shoulders, .back, .legs]
-        let statuses = recoveryStatuses
+        let statuses = MuscleRecoveryEngine.evaluateRecovery(sessions: completedSessions)
         let hasRecords = statuses.contains { $0.hoursSinceLastTrained != nil }
         return Button(action: onSwitchToPlan) {
             VStack(alignment: .leading, spacing: 8) {

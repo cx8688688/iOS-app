@@ -21,31 +21,16 @@ struct RecordsView: View {
     @State private var showWeightEditor = false
     @State private var weightInputText = ""
 
-    private var todayMeals: [MealEntry] {
-        allMeals.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: recordDay) }
-    }
-
-    private var weekSummary: WeeklyTrainingSummary {
-        MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
-    }
-
-    private var budget: DailyCalorieBudget {
-        NutritionCalculator.budget(
+    var body: some View {
+        let week = MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
+        let day = NutritionCalculator.dailySummary(
             on: recordDay, profile: profile, sessions: completedSessions, meals: allMeals,
             healthKitActiveBurn: healthKit.todayActiveBurnKcal
         )
-    }
-
-    private var assessment: PersonalAssessment {
-        PersonalAssessmentEngine.evaluate(
-            health: healthKit.snapshot,
-            weeklyWorkoutCount: weekSummary.weeklySessionCount,
-            budget: budget,
-            profile: profile
+        let assessment = PersonalAssessmentEngine.evaluate(
+            health: healthKit.snapshot, weeklyWorkoutCount: week.weeklySessionCount,
+            budget: day.budget, profile: profile
         )
-    }
-
-    var body: some View {
         NavigationStack {
             ZStack {
                 AppTheme.background
@@ -53,24 +38,24 @@ struct RecordsView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         HStack(spacing: 12) {
-                            dietSummaryCard
+                            dietSummaryCard(day.budget, count: day.meals.count)
                             weightCard
                         }
 
-                        weeklyBarsCard
+                        weeklyBarsCard(week)
 
-                        todayReadinessCard
+                        todayReadinessCard(assessment)
 
                         Picker("明细切换", selection: $selectedSection) {
                             Text("训练历史 (\(completedSessions.count))").tag(0)
-                            Text("今日饮食 (\(todayMeals.count))").tag(1)
+                            Text("今日饮食 (\(day.meals.count))").tag(1)
                         }
                         .pickerStyle(.segmented)
 
                         if selectedSection == 0 {
                             trainingHistoryList
                         } else {
-                            todayMealsList
+                            todayMealsList(day.meals)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -103,8 +88,8 @@ struct RecordsView: View {
         }
     }
 
-    private var dietSummaryCard: some View {
-        let ratio = budget.recommendedMaxKcal > 0 ? min(1, budget.consumedKcal / budget.recommendedMaxKcal) : 0
+    private func dietSummaryCard(_ budget: DailyCalorieBudget, count: Int) -> some View {
+        let ratio = budget.consumedRatio
         return Button {
             showDietFullSheet = true
         } label: {
@@ -136,7 +121,7 @@ struct RecordsView: View {
                         .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.warmupAmber)
                 }
 
-                Text(profile.showsCalorieTarget ? "\(Int(ratio * 100))% · 今日 \(todayMeals.count) 餐" : "今日 \(todayMeals.count) 餐")
+                Text(profile.showsCalorieTarget ? "\(Int(ratio * 100))% · 今日 \(count) 餐" : "今日 \(count) 餐")
                     .font(.caption2)
                     .foregroundStyle(AppTheme.textSecondary)
             }
@@ -189,7 +174,7 @@ struct RecordsView: View {
         .buttonStyle(.plain)
     }
 
-    private var weeklyBarsCard: some View {
+    private func weeklyBarsCard(_ weekSummary: WeeklyTrainingSummary) -> some View {
         let maxMinutes = max(30, weekSummary.dailyMinutes.values.max() ?? 30)
         return HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
@@ -227,7 +212,7 @@ struct RecordsView: View {
         .glassCard()
     }
 
-    private var todayReadinessCard: some View {
+    private func todayReadinessCard(_ assessment: PersonalAssessment) -> some View {
         Button {
             showAssessmentSheet = true
         } label: {
@@ -294,7 +279,7 @@ struct RecordsView: View {
         }
     }
 
-    private var todayMealsList: some View {
+    private func todayMealsList(_ todayMeals: [MealEntry]) -> some View {
         VStack(spacing: 10) {
             Button {
                 showDietFullSheet = true

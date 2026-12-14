@@ -331,9 +331,9 @@ final class AIFlowTests: XCTestCase {
         XCTAssertEqual(saved.startedAt, yesterday)
         XCTAssertEqual(saved.endedAt, yesterday)
         XCTAssertEqual(saved.exercises.first?.sortedSets.first?.completedAt, yesterday)
-        XCTAssertEqual(NutritionCalculator.budget(
+        XCTAssertEqual(NutritionCalculator.dailySummary(
             on: Date(), profile: BodyProfile(), sessions: [saved], meals: [], healthKitActiveBurn: nil
-        ).workoutBonusKcal, 0)
+        ).budget.workoutBonusKcal, 0)
         XCTAssertTrue(saved.notes.contains("昨天划船"))
         XCTAssertEqual(saved.exercises.first?.name, "坐姿划船")
         XCTAssertEqual(saved.exercises.first?.sortedSets.first?.type, .warmup)

@@ -32,25 +32,14 @@ struct DietView: View {
         selectedDate == recordDay ? Date() : (historyDate ?? selectedDate)
     }
 
-    private var dayMeals: [MealEntry] {
-        allMeals.filter { Calendar.current.isDate($0.loggedAt, inSameDayAs: selectedDate) }
-    }
-
-    private var budget: DailyCalorieBudget {
-        NutritionCalculator.budget(
-            on: selectedDate, profile: profile, sessions: completedSessions, meals: dayMeals,
-            healthKitActiveBurn: selectedDate == recordDay
-                ? healthKit.todayActiveBurnKcal
-                : historicalActivity?.activity(on: selectedDate)
-        )
-    }
-
-    private var progressRatio: Double {
-        guard budget.recommendedMaxKcal > 0 else { return 0 }
-        return min(1.0, budget.consumedKcal / budget.recommendedMaxKcal)
-    }
-
     var body: some View {
+        let date = selectedDate
+        let (dayMeals, budget) = NutritionCalculator.dailySummary(
+            on: date, profile: profile, sessions: completedSessions, meals: allMeals,
+            healthKitActiveBurn: date == recordDay
+                ? healthKit.todayActiveBurnKcal
+                : historicalActivity?.activity(on: date)
+        )
         NavigationStack {
             ZStack {
                 AppTheme.background.ignoresSafeArea()
@@ -59,7 +48,7 @@ struct DietView: View {
                     VStack(spacing: 16) {
                         dateSelectorRow
                         if profile.showsCalorieTarget {
-                            calorieBudgetCard
+                            calorieBudgetCard(budget)
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("已记录 \(Int(budget.consumedKcal)) kcal").font(.title2.bold())
@@ -75,7 +64,7 @@ struct DietView: View {
                             .glassCard()
                         }
                         actionButtonsRow
-                        mealsListSection
+                        mealsListSection(dayMeals)
                     }
                     .padding()
                 }
@@ -173,7 +162,7 @@ struct DietView: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .foregroundStyle(AppTheme.textSecondary)
-                    .padding(8)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("前一天")
 
@@ -194,7 +183,7 @@ struct DietView: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .foregroundStyle(AppTheme.textSecondary)
-                    .padding(8)
+                    .frame(width: 44, height: 44)
             }
             .disabled(selectedDate == recordDay)
             .accessibilityLabel("后一天")
@@ -202,7 +191,7 @@ struct DietView: View {
         .glassCard(padding: 8)
     }
 
-    private var calorieBudgetCard: some View {
+    private func calorieBudgetCard(_ budget: DailyCalorieBudget) -> some View {
         VStack(spacing: 14) {
             Picker("目标模式", selection: Binding(
                 get: { profile.dietGoal },
@@ -227,7 +216,7 @@ struct DietView: View {
                     .foregroundStyle(budget.isOverBudget ? AppTheme.failureRed : AppTheme.primaryAccent)
             }
 
-            ProgressView(value: progressRatio)
+            ProgressView(value: budget.consumedRatio)
                 .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.primaryAccent)
 
             HStack(spacing: 0) {
@@ -278,7 +267,6 @@ struct DietView: View {
                         .foregroundStyle(AppTheme.workingBlue)
                     Text("查看热量估算方法与适用范围")
                     Spacer()
-                    Image(systemName: "chevron.right")
                     Image(systemName: "chevron.right")
                 }
                 .font(.caption2.weight(.medium))
@@ -336,7 +324,7 @@ struct DietView: View {
         }
     }
 
-    private var mealsListSection: some View {
+    private func mealsListSection(_ dayMeals: [MealEntry]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("当日饮食记录")
                 .font(.headline)
@@ -388,8 +376,11 @@ struct DietView: View {
                     Image(systemName: "trash")
                         .font(.caption)
                         .foregroundStyle(AppTheme.textTertiary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("删除\(meal.mealType.displayName)，\(meal.loggedAt.formatted(date: .omitted, time: .shortened))")
             }
 
             ForEach(meal.sortedItems) { item in

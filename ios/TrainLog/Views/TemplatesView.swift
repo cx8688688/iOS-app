@@ -34,10 +34,6 @@ struct TemplatesView: View {
         weeklyPlans.first
     }
 
-    private var weekSummary: WeeklyTrainingSummary {
-        MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
-    }
-
     var body: some View {
         NavigationStack {
             ZStack {
@@ -202,6 +198,7 @@ struct TemplatesView: View {
 
     private var weeklyBannerCard: some View {
         let today = Weekday.from(date: recordDay)
+        let weekSummary = MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
 
         return VStack(spacing: 0) {
             HStack {

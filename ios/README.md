@@ -10,17 +10,19 @@
 | [Views](TrainLog/Views) 与 [Theme](TrainLog/Theme) | 主界面和草稿编辑组件、浅色卡片与暖黄强调色 |
 | [Shared](Shared) 与 [TrainLogWatch](TrainLogWatch) | 双端共享消息格式与隐私清单、手表训练和本地待回传记录 |
 | [TrainLogTests](TrainLogTests) | 解析、网络替身、图片、SwiftData、热量、同步及 SwiftUI 布局测试 |
-| [TrainLogUITests](TrainLogUITests) | 单独的 `TrainLogPreview` 界面截图流程 |
+| [TrainLogUITests](TrainLogUITests) | 四个标签页和三个核心流程的界面测试，截图流程使用相同的用例 |
 | [ci_scripts](ci_scripts) | Xcode Cloud 可选脚本，使用条件见[真机指南](../docs/testflight-setup.md) |
 
 ## 在 Mac 上启动与复现测试
 
-需要已安装 iOS 和 watchOS 模拟器运行时的 Xcode。以下命令从仓库根目录运行，首次缺少 XcodeGen 时可用 `brew install xcodegen`。已有项目请先确认分支，避免覆盖本地工作。
+需要已安装 iOS 和 watchOS 模拟器运行时的 Xcode。两条 GitHub 工作流通过 `DEVELOPER_DIR` 选用 Xcode 26.3。本机可在 Xcode 的 Locations 中选择对应命令行工具。若需要通过 TestFlight 安装，还需核对 [Apple 的构建工具与 SDK 要求](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a)。以下命令从仓库根目录运行，首次缺少 XcodeGen 时可用 `brew install xcodegen`。
 
 ```bash
 git status -sb
 cd ios
 xcodebuild -version
+xcrun --sdk iphoneos --show-sdk-version
+xcrun --sdk watchos --show-sdk-version
 xcodegen generate
 xcodebuild -list -project TrainLog.xcodeproj
 open TrainLog.xcodeproj
@@ -37,7 +39,7 @@ xcodebuild build -project TrainLog.xcodeproj -scheme TrainLogWatch \
   -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO
 ```
 
-[构建工作流](../.github/workflows/ios-ci.yml)在推送 `ios/**` 或该工作流本身时运行。另有[手动截图工作流](../.github/workflows/ios-preview-screenshots.yml)，选择 `native/ios-app` 后检查 `trainlog-ios-screenshots` 附件。请在空模拟器操作，截图和测试产物不要提交仓库。构建成功不证明签名、真机授权或网络服务可用。
+[构建工作流](../.github/workflows/ios-ci.yml)在推送 `ios/**` 或该工作流本身时运行。使用空白模拟器测试，避免在本机测试附件中留下真实数据。`TrainLog` 运行单元和界面测试，`TrainLogPreview` 仅运行界面测试。后者配合[手动截图工作流](../.github/workflows/ios-preview-screenshots.yml)可导出 `trainlog-ios-screenshots` 附件。常规构建不发布截图。构建成功不证明签名、真机授权或网络服务可用。
 
 ## 配置 AI 与本机权限
 

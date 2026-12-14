@@ -15,3 +15,10 @@ DerivedData/
 *.p12
 *.mobileprovision
 *.cer
+*.p8
+*.xcresult/
+xcuserdata/
+ios/TrainLog/Info.plist
+ios/TrainLogWatch/Info.plist
+ios/preview-screenshots/
+ios/raw-shots/

@@ -45,6 +45,9 @@ struct WatchContentView: View {
                         .font(.headline)
                 }
 
+                if let message = manager.healthMessage {
+                    Text(message).font(.caption2).foregroundStyle(.orange)
+                }
                 if !manager.pendingFinishes.isEmpty {
                     Button("待回传 \(manager.pendingFinishes.count) 次 · 重试") { manager.retrySync() }
                         .font(.caption2)
@@ -263,6 +266,12 @@ struct WatchContentView: View {
                     }
                 }
 
+                if let message = manager.healthMessage {
+                    Text(message).font(.caption2).foregroundStyle(.orange)
+                } else if manager.activeCalories > 0 {
+                    Text("本次活动 \(manager.activeCalories, specifier: "%.0f") kcal")
+                        .font(.caption2.monospacedDigit())
+                }
                 if let message = manager.syncError {
                     Text(message).font(.caption2)
                     Button("重试同步") { manager.retrySync() }

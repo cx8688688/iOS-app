@@ -15,6 +15,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
     }
     @Published private(set) var pendingFinishes: [WatchSessionSnapshot] = []
     @Published private(set) var syncError: String?
+    @Published private(set) var healthMessage: String?
     @Published var templates: [WatchTemplateSummary] = []
     @Published var heartRateBPM: Double = 0
     @Published var activeCalories: Double = 0
@@ -26,6 +27,7 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
     private var requestedSessionID: UUID?
     private var workoutSession: HKWorkoutSession?
     private var workoutBuilder: HKLiveWorkoutBuilder?
+    private var stoppingHealthWorkout = false
     private var restTimer: Timer?
     private var restEndDate: Date?
     private let activeKey = "trainlog.watch.active.v2"
@@ -73,8 +75,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
 
     func requestHealthAuthorizationAndStart() {
         guard let currentID = activeSession?.sessionId, requestedSessionID != currentID,
-              workoutSession == nil, HKHealthStore.isHealthDataAvailable() else { return }
+              workoutSession == nil else { return }
         requestedSessionID = currentID
+        healthMessage = nil
+        guard HKHealthStore.isHealthDataAvailable() else {
+            healthMessage = "此设备无法记录健康训练，仍可逐组记录。"
+            return
+        }
         var readTypes: Set<HKObjectType> = []
         if let hr = HKQuantityType.quantityType(forIdentifier: .heartRate) {
             readTypes.insert(hr)
@@ -86,8 +93,11 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
 
         healthStore.requestAuthorization(toShare: shareTypes, read: readTypes) { [weak self] success, _ in
             DispatchQueue.main.async {
-                guard let self, self.activeSession?.sessionId == currentID, success,
-                      self.healthStore.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else { return }
+                guard let self, self.activeSession?.sessionId == currentID else { return }
+                guard success, self.healthStore.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else {
+                    self.healthMessage = "未获得健康训练写入权限，仍可逐组记录。"
+                    return
+                }
                 self.startHKWorkoutIfNeeded()
             }
         }
@@ -111,25 +121,57 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
 
             let now = Date()
             session.startActivity(with: now)
-            builder.beginCollection(withStart: now) { _, _ in }
+            builder.beginCollection(withStart: now) { [weak self] success, _ in
+                guard !success else { return }
+                DispatchQueue.main.async {
+                    self?.endHealthSession(session, problem: "健康采集未启动，仍可逐组记录。")
+                }
+            }
         } catch {
             workoutSession = nil
             workoutBuilder = nil
+            healthMessage = "健康训练启动失败，仍可逐组记录。"
         }
     }
 
     private func stopHKWorkout() {
-        guard let session = workoutSession, let builder = workoutBuilder else { return }
-        let now = Date()
-        session.end()
-        builder.endCollection(withEnd: now) { _, _ in
-            builder.finishWorkout { _, _ in }
-        }
+        guard let session = workoutSession, !stoppingHealthWorkout else { return }
+        stoppingHealthWorkout = true
+        heartRateBPM = 0
+        activeCalories = 0
+        session.stopActivity(with: Date())
+    }
+
+    private func endHealthSession(_ session: HKWorkoutSession, problem: String?) {
+        guard session === workoutSession else { return }
         workoutSession = nil
         workoutBuilder = nil
-        DispatchQueue.main.async {
-            self.heartRateBPM = 0
-            self.activeCalories = 0
+        stoppingHealthWorkout = false
+        heartRateBPM = 0
+        activeCalories = 0
+        healthMessage = problem
+        if session.state != .ended { session.end() }
+        if activeSession?.sessionId != requestedSessionID {
+            requestHealthAuthorizationAndStart()
+        }
+    }
+
+    private func saveStoppedWorkout(_ session: HKWorkoutSession, at date: Date) {
+        guard session === workoutSession, let builder = workoutBuilder else { return }
+        stoppingHealthWorkout = true
+        workoutBuilder = nil
+        builder.endCollection(withEnd: date) { [weak self] success, _ in
+            guard success else {
+                DispatchQueue.main.async {
+                    self?.endHealthSession(session, problem: "健康采集结束失败，请检查健康 App。")
+                }
+                return
+            }
+            builder.finishWorkout { _, error in
+                DispatchQueue.main.async {
+                    self?.endHealthSession(session, problem: error == nil ? nil : "训练未能写入苹果健康，请检查权限和存储空间。")
+                }
+            }
         }
     }
 
@@ -387,9 +429,21 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
 
     // MARK: - HKWorkoutSessionDelegate & HKLiveWorkoutBuilderDelegate
 
-    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {}
+    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
+        DispatchQueue.main.async {
+            if toState == .stopped {
+                self.saveStoppedWorkout(workoutSession, at: date)
+            } else if toState == .ended, self.workoutBuilder != nil {
+                self.endHealthSession(workoutSession, problem: "健康采集已中断，请核对健康 App 中的训练。")
+            }
+        }
+    }
 
-    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {}
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        DispatchQueue.main.async {
+            self.endHealthSession(workoutSession, problem: "健康采集中断，逐组记录仍保留在 Vigor。")
+        }
+    }
 
     func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 
@@ -404,11 +458,13 @@ final class WatchWorkoutManager: NSObject, ObservableObject, WCSessionDelegate, 
                 let unit = HKUnit.count().unitDivided(by: .minute())
                 let value = statistics.mostRecentQuantity()?.doubleValue(for: unit) ?? 0
                 DispatchQueue.main.async {
+                    guard self.workoutBuilder === workoutBuilder, !self.stoppingHealthWorkout else { return }
                     self.heartRateBPM = value
                 }
             } else if quantityType == HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) {
                 let value = statistics.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
                 DispatchQueue.main.async {
+                    guard self.workoutBuilder === workoutBuilder, !self.stoppingHealthWorkout else { return }
                     self.activeCalories = value
                 }
             }

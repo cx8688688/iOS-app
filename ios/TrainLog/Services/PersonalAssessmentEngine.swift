@@ -96,6 +96,7 @@ enum PersonalAssessmentEngine {
         health: HealthSnapshot,
         weeklyWorkoutCount: Int,
         budget: DailyCalorieBudget,
+        mealCount: Int,
         profile: BodyProfile
     ) -> PersonalAssessment {
         var highlights: [String] = []
@@ -124,8 +125,10 @@ enum PersonalAssessmentEngine {
             diet = "今日已记录 \(Int(budget.consumedKcal)) kcal。确认身体档案后可查看个人热量参考。"
         } else if profile.age < 18 {
             diet = "今日已记录 \(Int(budget.consumedKcal)) kcal。成人热量估算不适用于未成年人。"
-        } else if budget.consumedKcal == 0 {
-            diet = "今天还没有记录摄入热量。可以拍照或手动记录饮食。"
+        } else if mealCount == 0 {
+            diet = "今天还没有记录饮食。可以拍照或手动记一餐。"
+        } else if budget.remainingKcal == 0 {
+            diet = "今日记录 \(Int(budget.consumedKcal)) kcal，与参考目标相同。食物份量和运动消耗都是估算值。"
         } else {
             let difference = budget.isOverBudget ? "高于" : "低于"
             diet = "今日记录 \(Int(budget.consumedKcal)) kcal，\(difference)参考目标 \(Int(abs(budget.remainingKcal))) kcal。食物份量和运动消耗都是估算值。"

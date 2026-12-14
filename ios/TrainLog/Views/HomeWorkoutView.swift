@@ -42,7 +42,7 @@ struct HomeWorkoutView: View {
         )
         let assessment = PersonalAssessmentEngine.evaluate(
             health: healthKit.snapshot, weeklyWorkoutCount: week.weeklySessionCount,
-            budget: day.budget, profile: profile
+            budget: day.budget, mealCount: day.meals.count, profile: profile
         )
         NavigationStack {
             ZStack {

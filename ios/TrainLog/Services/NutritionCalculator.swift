@@ -15,8 +15,10 @@ struct DailyCalorieBudget: Equatable {
     var isFloorApplied: Bool { recommendedMaxKcal > baseTdeeKcal + workoutBonusKcal + Double(goalDeltaKcal) }
 
     var consumedRatio: Double {
-        recommendedMaxKcal > 0 ? min(1, consumedKcal / recommendedMaxKcal) : 0
+        recommendedMaxKcal > 0 ? consumedKcal / recommendedMaxKcal : 0
     }
+
+    var progressFraction: Double { min(1, consumedRatio) }
 
     var isOverBudget: Bool {
         remainingKcal < 0

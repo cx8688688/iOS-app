@@ -18,7 +18,7 @@ struct AssessmentDetailSheet: View {
         return PersonalAssessmentEngine.evaluate(
             health: healthKit.snapshot,
             weeklyWorkoutCount: MuscleRecoveryEngine.summarizeCurrentWeek(sessions: sessions).weeklySessionCount,
-            budget: day.budget, profile: profile
+            budget: day.budget, mealCount: day.meals.count, profile: profile
         )
     }
 

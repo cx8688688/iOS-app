@@ -37,7 +37,7 @@ final class HealthSummaryTests: XCTestCase {
         for metrics in [HealthSnapshot(), HealthSnapshot(lastNightSleepHours: 7),
                         HealthSnapshot(restingHeartRateBPM: 60), HealthSnapshot(lastNightSleepHours: .nan, restingHeartRateBPM: 60)] {
             let result = PersonalAssessmentEngine.evaluate(
-                health: metrics, weeklyWorkoutCount: 0, budget: budget, profile: profile
+                health: metrics, weeklyWorkoutCount: 0, budget: budget, mealCount: 0, profile: profile
             )
             XCTAssertNil(result.score)
             XCTAssertEqual(result.level, .insufficient)
@@ -74,6 +74,34 @@ final class HealthSummaryTests: XCTestCase {
         XCTAssertEqual(history.budget.workoutBonusKcal, 0)
     }
 
+    func testDailyReportDistinguishesNoMealsZeroCaloriesExactTargetAndOverage() {
+        var profile = BodyProfile()
+        profile.confirmed = true
+        func report(_ values: [Double]) -> (DailyCalorieBudget, String) {
+            let date = Date()
+            let day = NutritionCalculator.dailySummary(
+                on: date, profile: profile, sessions: [],
+                meals: values.map { MealEntry(loggedAt: date, totalKcal: $0) }, healthKitActiveBurn: 0
+            )
+            let result = PersonalAssessmentEngine.evaluate(
+                health: HealthSnapshot(), weeklyWorkoutCount: 0,
+                budget: day.budget, mealCount: day.meals.count, profile: profile
+            )
+            return (day.budget, result.dietAdvice)
+        }
+        let (empty, missing) = report([])
+        XCTAssertTrue(missing.contains("还没有记录饮食"))
+        XCTAssertTrue(report([0]).1.contains("今日记录 0 kcal"))
+        let (matched, message) = report([empty.recommendedMaxKcal])
+        XCTAssertTrue(message.contains("与参考目标相同"))
+        XCTAssertEqual(matched.remainingKcal, 0)
+        XCTAssertEqual(matched.consumedRatio, 1)
+        let (over, excess) = report([empty.recommendedMaxKcal, 150])
+        XCTAssertTrue(excess.contains("高于参考目标 150 kcal"))
+        XCTAssertGreaterThan(over.consumedRatio, 1)
+        XCTAssertEqual(over.progressFraction, 1)
+    }
+
     func testUnconfirmedAndUnderageProfilesDoNotDisplayAdultTargets() throws {
         var profile = BodyProfile()
         XCTAssertFalse(profile.hasProfile)
@@ -82,7 +110,7 @@ final class HealthSummaryTests: XCTestCase {
             profile: profile, todayWorkoutBurnKcal: 100, todayConsumedKcal: 250
         )
         let report = PersonalAssessmentEngine.evaluate(
-            health: HealthSnapshot(), weeklyWorkoutCount: 0, budget: budget, profile: profile
+            health: HealthSnapshot(), weeklyWorkoutCount: 0, budget: budget, mealCount: 1, profile: profile
         )
         XCTAssertTrue(report.dietAdvice.contains("确认身体档案"))
         profile.confirmed = true

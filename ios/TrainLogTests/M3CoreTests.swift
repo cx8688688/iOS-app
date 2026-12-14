@@ -123,6 +123,7 @@ final class M3CoreTests: XCTestCase {
             health: fatiguedHealth,
             weeklyWorkoutCount: 5,
             budget: budget,
+            mealCount: 2,
             profile: profile
         )
         XCTAssertEqual(fatigued.level, .fatigued)
@@ -138,6 +139,7 @@ final class M3CoreTests: XCTestCase {
             health: optimalHealth,
             weeklyWorkoutCount: 3,
             budget: budget,
+            mealCount: 2,
             profile: profile
         )
         XCTAssertEqual(optimal.level, .optimal)

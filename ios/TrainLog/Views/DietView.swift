@@ -216,7 +216,7 @@ struct DietView: View {
                     .foregroundStyle(budget.isOverBudget ? AppTheme.failureRed : AppTheme.primaryAccent)
             }
 
-            ProgressView(value: budget.consumedRatio)
+            ProgressView(value: budget.progressFraction)
                 .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.primaryAccent)
 
             HStack(spacing: 0) {

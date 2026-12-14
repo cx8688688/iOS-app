@@ -29,7 +29,7 @@ struct RecordsView: View {
         )
         let assessment = PersonalAssessmentEngine.evaluate(
             health: healthKit.snapshot, weeklyWorkoutCount: week.weeklySessionCount,
-            budget: day.budget, profile: profile
+            budget: day.budget, mealCount: day.meals.count, profile: profile
         )
         NavigationStack {
             ZStack {
@@ -89,8 +89,7 @@ struct RecordsView: View {
     }
 
     private func dietSummaryCard(_ budget: DailyCalorieBudget, count: Int) -> some View {
-        let ratio = budget.consumedRatio
-        return Button {
+        Button {
             showDietFullSheet = true
         } label: {
             VStack(alignment: .leading, spacing: 10) {
@@ -117,11 +116,11 @@ struct RecordsView: View {
                 }
 
                 if profile.showsCalorieTarget {
-                    ProgressView(value: ratio)
+                    ProgressView(value: budget.progressFraction)
                         .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.warmupAmber)
                 }
 
-                Text(profile.showsCalorieTarget ? "\(Int(ratio * 100))% · 今日 \(count) 餐" : "今日 \(count) 餐")
+                Text(profile.showsCalorieTarget ? "\(budget.consumedRatio.formatted(.percent.precision(.fractionLength(0...1)))) · 今日 \(count) 餐" : "今日 \(count) 餐")
                     .font(.caption2)
                     .foregroundStyle(AppTheme.textSecondary)
             }

@@ -1,27 +1,30 @@
-# 训练随手记（Native iOS / watchOS）
+# Vigor · 训练随手记
 
-面向力量训练与饮食热量记录的原生苹果生态应用，聚焦 **含热身组的精细训练模板、运动中随时动态调整、AirPods 语音播报、Apple Watch 伴随端** 以及 **可插拔 AI 整理与热量估算**。
+用 iPhone 做计划、逐组记训练、拍照或手动记饮食，并在设备上查看健康与训练趋势。支持热身、正式、递减、力竭组，练中可调动作和重量，休息结束可通过 AirPods 播报。配对的 Apple Watch 可以从缓存模板开练。
 
-- 仓库：<https://github.com/cx8688688/iOS-app>（私有）
-- 当前开发分支：`native/ios-app`
-- 通用协作规则：[AGENT.md](AGENT.md)
+- 代码位于[native/ios-app 分支](https://github.com/cx8688688/iOS-app/tree/native/ios-app)。工程名为 `TrainLog`，设备上的显示名为 Vigor。
+- [当前进度与待验证事项](docs/progress.md)区分自动化结果、实机测试与发布状态。
+- [原生工程指南](ios/README.md)包含工程生成、启动、模拟器测试与 AI 设置。[真机验收指南](docs/testflight-setup.md)覆盖账号激活后的签名、安装和复测。
 
-## 开发方式
+## 开始使用
 
-- **规划与编码**：可在 Windows 环境编写文档与 Swift 源码，通过 Git 同步。
-- **编译与真机验收**：在远程 macOS 上使用 Xcode 完成 iOS / watchOS 编译、模拟器测试、签名与真机部署。
+1. 在「自己」里确认身体档案。未填写时可先记录饮食与训练。连接苹果健康后，App 只在本机分析读到的指标。
+2. 在「计划」里新建空白模板、导入场景模板，或让 AI 根据填写的要求排一周。先调换训练日期并核对动作、组别和休息时间，再启用。
+3. 主页的「记一餐」可以拍照、选图、输入描述或手动录入。确认食物、份量、热量与时间后保存。
+4. 在「记录」里看每日摄入、运动和本周训练。在本机评估页向 AI 提问时，App 只发送你填写的问题和任务指令。
 
-## 分期路线
+AI 功能需要自行配置兼容的 HTTPS 服务、模型和 API Key。文字、照片和发送地址先展示给你确认。App 不会自动发送健康数据、评分、热量预算或训练历史。旧版通用 Key 不会自动用于新地址。
 
-1. **M0**：核对远程 Mac Xcode 环境与签名方案，初始化原生工程骨架。
-2. **M1**：iPhone 核心训练闭环（含热身/正式/递减组模板、练中动态增删改、AirPods 休息语音播报、历史记录与模板回写）。
-3. **M2**：可插拔 AI 引擎（OpenAI 兼容云端 API 为主力 + 预留端侧本地接口）与 AI 饮食热量记录。
-4. **M3**：Apple Watch 伴随端（`HKWorkoutSession` 心率/消耗 + `WatchConnectivity` 实时同步 + 表冠调重）。
+## 开发与验证
 
-## 项目文档
+Windows 可编辑 Swift 和文档，本地 Python 检查使用 `.venv`。原生编译需要 macOS、Xcode 和 XcodeGen。已检出本分支时，从仓库根目录执行以下命令。
 
-- [总体架构设计](docs/design.md)
-- [分阶段研发计划](docs/plan.md)
-- [当前进度](docs/progress.md)
-- [文档索引](docs/README.md)
-- [开源参考](docs/references.md)
+```bash
+cd ios
+xcodegen generate
+open TrainLog.xcodeproj
+```
+
+选择 `TrainLog` 和 iPhone 模拟器运行。已有 [GitHub Actions](.github/workflows/ios-ci.yml) 对 `ios/` 或构建工作流的改动执行 iOS 模拟器单元及界面测试和 watchOS 模拟器构建，关闭签名。只更新根说明与 `docs/` 不触发构建。
+
+[架构与数据流](docs/design.md) · [阶段目标](docs/plan.md) · [文档索引](docs/README.md) · [协作规则](AGENT.md)

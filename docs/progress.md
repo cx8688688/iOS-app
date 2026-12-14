@@ -1,28 +1,29 @@
-# 项目进度
+# Vigor 项目进度
 
-## 当前状态（2026-12-10）
+## 当前状态
 
-- **当前分支**：`native/ios-app`（私有仓库）
-- **当前阶段**：**M4（M4-1 / M4-2 / M4-3）全部完成并已推送触发 GitHub Actions `macos-15` 双端 CI 验收（iOS 全量单元测试 + `TrainLogWatch` watchOS 编译）**。
+2026-12-14，[native/ios-app](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 分支。当前重心是 AI 制作计划、拍照记饮食和本机健康分析。开发者账号正在申请，尚未进行签名、上传或真机验收。
 
 ## 已完成
 
-- [x] **M1 / M2 / M3**：iPhone 训练闭环、AirPods 播报、可插拔 AI、饮食热量动态上限、原生语音录入、8 套场景模板库、苹果健康多维读取与评估、`TrainLogWatch` Apple Watch 伴随端，CI 五连绿勾通过。
-- [x] **M4（Msats 级浅白暖黄 Bento 视觉 + AI 周计划 + 减肥定制方案 + 图片导入计划）**：
-  - 视觉体系升级为极净浅雾白底 + 纯白圆角 Bento 卡 + 活力暖黄 `#F5C518` + 浅黄 AI 便签卡 + 深黑底肌肉恢复对比卡：[AppTheme.swift](../ios/TrainLog/Theme/AppTheme.swift)
-  - 4 Tab 全面升级（`主页 / 计划 / 记录 / 自己`）：[RootTabView.swift](../ios/TrainLog/Views/RootTabView.swift)、[HomeWorkoutView.swift](../ios/TrainLog/Views/HomeWorkoutView.swift)、[TemplatesView.swift](../ios/TrainLog/Views/TemplatesView.swift)、[RecordsView.swift](../ios/TrainLog/Views/RecordsView.swift)、[ProfileView.swift](../ios/TrainLog/Views/ProfileView.swift)
-  - 肌肉恢复度引擎与周统计：[MuscleRecoveryEngine.swift](../ios/TrainLog/Services/MuscleRecoveryEngine.swift)
-  - AI 个性化周计划 + 减肥专属问答方案向导（训练+饮食+每日热量）：[WeeklyPlanModels.swift](../ios/TrainLog/Models/WeeklyPlanModels.swift)、[AIWeeklyPlanSheet.swift](../ios/TrainLog/Views/AIWeeklyPlanSheet.swift)
-  - 图片/手写计划视觉识别转模板：[AIImagePlanImportSheet.swift](../ios/TrainLog/Views/AIImagePlanImportSheet.swift)
-  - **Apple Watch 离线完整体验补强**：完整模板缓存（无手机离线开练）+ `transferUserInfo` 离线完练回传 iPhone 历史 + 手表端动作列表自由切换 + `TrainLogWatch` 嵌入主 App 与双端 `HealthKit` Entitlements：[WatchWorkoutManager.swift](../ios/TrainLogWatch/WatchWorkoutManager.swift)、[WatchContentView.swift](../ios/TrainLogWatch/WatchContentView.swift)、[project.yml](../ios/project.yml)
-  - **循证科学依据卡片 + AI 知识库动态等待动效**：新增 [ScienceEvidenceModels.swift](../ios/TrainLog/Models/ScienceEvidenceModels.swift)（热量计算、科学减肥、分化频次、热身与恢复 4 大主题与权威文献依据）与 [AIThinkingAndEvidenceViews.swift](../ios/TrainLog/Views/Components/AIThinkingAndEvidenceViews.swift)（多色旋转光环 + 运动营养/CFCT/RAMP/TDEE 知识库专业术语动态轮播）。
-  - 目标模式扩展为 **减脂 / 减肥 / 维持 / 增肌** 四档，并补齐 M3/M4 全量单元测试。
+- [x] [AI 请求](design.md)在发送前展示文字、照片、模型和地址。各接口单独保存 Key，拒绝重定向。苹果健康样本、分析结果和训练历史不自动进入云端请求。
+- [x] [周计划](m4-spec.md)核对七天和训练天数，支持调换日期、逐组修改、替换确认和按日开练。按星期更新原日程，保留旧模板与训练历史。减重目标可以单独在本机启用。
+- [x] [记一餐](m2-spec.md)支持相机、相册、文字和手动填写。食物份量可按原估算调整，缺失的营养素保持空白。先保存本机，再按授权写入苹果健康。
+- [x] [本机分析](m3-spec.md)提供七个完整自然日的活动和静息心率、睡眠去重、体重对照及训练参考。活动只补超过日常估算的部分，无数据才采用训练估算。支持切换饮食记录日期。
+- [x] [训练记录](m1-spec.md)与模板分离，回写需勾选。手表完练按编号合并，收到手机保存回执后移除待传记录。健康采集与同步失败分别提示。
+- [x] 数据库启动失败时提供重试，保留原文件。单模板、周计划、训练随手记和饮食草稿关闭前检查未保存输入。
 
-- [x] **TestFlight / Xcode Cloud 上线前置配置**：
-  - 生成并配置 iOS/watchOS 双端 `1024×1024` 无透明通道暖黄哑铃图标（`Assets.xcassets/AppIcon.appiconset`）；
-  - 升级为专属唯一 Bundle ID（`com.chenghao.trainlog` / `com.chenghao.trainlog.watchkitapp`）并配置 `ITSAppUsesNonExemptEncryption: false` 免出口合规弹窗；
-  - 新增 Xcode Cloud 自动脚本 [ci_post_clone.sh](../ios/ci_scripts/ci_post_clone.sh) 与配置指南 [testflight-setup.md](testflight-setup.md)。
+## 验证依据
 
-## 下一步计划
+- 本地版本 `78eb7f4` 已在 Windows 通过项目 `.venv` 检查源文件结构、资源、样例和文档链接。安装包检查已用一对有效模拟文件和四种异常验证，尚待 macOS 运行机核对真实构建产物。
+- [双端构建与测试](https://github.com/cx8688688/iOS-app/actions/runs/49252544777)已在 `b11900f` 通过 48 个单元测试、5 个界面测试和 watchOS 模拟器构建。使用 Xcode 26.3，iOS 和 watchOS SDK 均为 26.2。
+- AI 接口测试使用模拟响应，未接入个人密钥或真实服务。升级测试先写入旧版周计划结构的 SQLite 测试库，再以当前模型打开。图片、体征、训练和餐食均使用构造样本。
 
-- [ ] **完成开发者账号付款激活**：在 App Store Connect 建好 `com.chenghao.trainlog` 记录并绑定 Xcode Cloud → TestFlight，无线装到真机 iPhone + Apple Watch 实测打磨。
+## 下一步
+
+- [ ] 确认远端可见范围后，在同一分支运行已有 CI，验证新增的存储启动重试、跨日刷新、六类 AI 请求、热量与份量显示、手表端编译及安装包检查。
+- [ ] 账号激活后按[真机指南](testflight-setup.md)核对两端标识、签名、权限与安装，保留测试用旧数据验证覆盖升级。
+- [ ] 使用不含个人信息的样例核对真实文本和视觉模型，检查真机拍照、苹果健康、手表重连、锁屏及 AirPods 播报。
+- [ ] 如需无线安装，另行配置 TestFlight。Xcode Cloud 尚未启用。
+
+[启动和复测命令](../ios/README.md) · [文档索引](README.md)

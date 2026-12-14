@@ -1,49 +1,25 @@
-# M3 详细规格：Apple Watch 伴随端、HealthKit 闭环与首页多卡片升级
+# M3 Apple Watch 与苹果健康
 
-日期：2026-12-10。对应阶段：`M3-1`。目标平台：**iOS 17.0+ / watchOS 10.0+**（纯苹果原生框架：`SwiftUI`、`SwiftData`、`WatchConnectivity`、`HealthKit`，零第三方依赖）。
+## 手表记录
 
-## 1. 首页多卡片仪表盘升级（Liquid Glass Bento Grid）
+- iPhone 提供完整模板快照。手表在本地缓存模板，可在断开手机时按已缓存的动作和组开练。应用启动时重新加载训练快照和待回传的完练记录。
+- 开练后用表冠调整重量，用加减按钮改次数。可切换组别、添加组、切换动作和结束训练。未填的重量和次数可保留为空。
+- 休息倒计时使用截止时间，时间到通过手表触感提醒。健康权限独立，由手表申请读取心率、活动能量和写入训练的权限。采集异常会在动作列表或结束后的模板页提示。训练回传与健康写入分别验收。
 
-将 `HomeWorkoutView` 从单一纵向列表升级为多卡片仪表盘布局（延续浅色液态玻璃风）：
-- **顶部双列数据卡片（2-Column Bento Grid）**：
-  - **左卡（今日饮食热量）**：显示今日剩余/超标大卡、当前模式标签（减脂/维持/增肌），点击直达「饮食」Tab。
-  - **右卡（本周训练与今日容量）**：显示本周已完成训练次数、今日正式容量或运动消耗，点击直达「历史」Tab。
-- **进行中横幅**：存在未结束训练时置顶高亮，一键继续。
-- **中部双列快捷操作卡片**：并排展示「空白自由开练」与「AI 随手记训练」。
-- **底部模板卡片区**：展示常用训练模板（含正式/热身组数标签与一键开练）。
+## 双端同步和冲突
 
-## 2. Apple Watch 伴随端（`TrainLogWatch`）
+[消息格式](../ios/Shared/WatchSyncModels.swift)由[手机](../ios/TrainLog/Services/WatchSyncManager.swift)和[手表](../ios/TrainLogWatch/WatchWorkoutManager.swift)共用。
 
-采用独立 watchOS 伴随端（不依赖受限的原生 `WorkoutKit` 模板推送），与 iPhone 共用 `ios/Shared/WatchSyncModels.swift` 数据协议。
+1. 手机通过 `updateApplicationContext` 发送模板、当前训练和最近完成编号，前台可达时也用 `sendMessage`。单独刷新模板需保留正在训练的状态。
+2. 手表每次提交训练进度都带训练编号、编辑编号和修改过的组。尚未确认的本地编辑不能被更早的手机快照冲掉。手机已有其他进行中训练时，不用手表训练替换它。
+3. 手表结束后先保留待传记录，再通过 `transferUserInfo` 排队，重连允许重试。手机按训练、动作和组的 UUID 合并，已完成的手机组优先。手机保存成功后回执，手表依回执移除对应待传记录。手机保留最近 64 个结束编号。
+4. 单元测试覆盖合并、重复完练和并行训练。无线传输时序、双端同时离线修改、系统杀进程和长时间断连需实机核对，参见[验收清单](testflight-setup.md)。
 
-### 2.1 手表端高频界面（小屏极简操作）
-- **未开练态**：显示 iPhone 同步过来的模板列表，一键在手表开练，或显示“等待 iPhone 同步进行中的训练”。
-- **训练执行态**：
-  - 顶部状态栏：实时心率（BPM）+ 组类型彩色徽标（`热身` 琥珀橙 / `正式` 科技蓝 / `递减` 紫 / `力竭` 红）。
-  - 中部核心区：动作名、当前组序号、大字号等宽重量与次数；支持**旋转数码表冠（Digital Crown）**快调重量（±2.5 kg）或切换调次数（±1）。
-  - 底部操作区：大号主按钮 **「完成本组」** + 快捷 **「+ 加一组」** / **「切换热身/正式」**。
-- **组间休息倒计时**：完成本组后自动弹出倒计时视图，结束时触发手表触感震动（`WKInterfaceDevice.current().play(.notification)`）并提示下一组动作与目标。
+## iPhone 健康分析
 
-### 2.2 手机 ↔ 手表实时双向同步（`WatchConnectivity`）
-- 共享轻量 `WatchSyncSnapshot`（Codable JSON）：
-  - `sessionId`、`title`、`startedAt`、`exercises`（含每组 `SetType` / `weightKg` / `reps` / `isCompleted`）、`restEndDate`、`updatedAt`。
-- 同步策略：
-  - 前台可达时用 `sendMessage` 实时双向同步；
-  - 后台/离线时用 `updateApplicationContext` 保底，重连后按 `updatedAt` 合并，不丢数据。
+- 通过「自己」或「今日状态」按需请求苹果健康访问。可读数据包括活动热量、睡眠、静息心率和体重。权限流程完成后仍可能没有样本，缺失项保持空白或显示提示。
+- 当日活动能量只补超过日常活动估算的部分。有记录的 0 不触发训练估算。无数据时采用对应日期已完成训练的估算。正值餐食热量在用户授权且本机保存成功后才尝试写入健康 App。
+- 睡眠只统计设定时间窗内的已睡时段，重叠部分去重。健康体重只作本机对照。七日图支持按日期查询活动热量和静息心率，标出有记录的天数。缺少睡眠或当天静息心率时不输出分数。
+- 健康样本和分析结果不放入云端 AI 输入，也不放进手表训练消息。用户可以另外输入问题并自行确认发送。模型不会自动获知本机评估内容。
 
-## 3. HealthKit 完整闭环（iPhone + Apple Watch）
-
-- **Apple Watch 端（`HKWorkoutSession` + `HKLiveWorkoutBuilder`）**：
-  - 开练时启动 `.traditionalStrengthTraining` 力量训练会话，实时采集心率（`heartRate`）与活动消耗（`activeEnergyBurned`），结束后正式写入苹果健康。
-- **iPhone 端（`HealthKitService`）**：
-  - **读取当日真实活动热量**：在「饮食」页优先使用 HealthKit 当日真实活动消耗作为运动加成；若未授权或无手表数据，自动优雅回退到 M2 的 `NutritionCalculator` 训练估算，绝不报错或归零。
-  - **写入膳食能量**：保存饮食记录时，若用户已授权 HealthKit，自动同步写入 `dietaryEnergyConsumed`（kcal）。
-- **权限与安全**：所有 HealthKit 读写均在用户点击“连接苹果健康”后按需请求，并在 Info.plist 中提供清晰的中文权限用途说明。
-
-## 4. M3 子阶段拆分与验收标准
-
-| 子阶段 | 交付内容 | 核验方式 |
-| :--- | :--- | :--- |
-| **M3-1**（本阶段） | 本规格文档 + CI 路径过滤优化（防改文档消耗私有库 macOS 分钟数） | 文档审阅确认 |
-| **M3-2** | 首页多卡片仪表盘升级 + `Shared/WatchSyncModels.swift` + `WatchConnectivity` 同步服务 + `HealthKitService` + 单元测试 | GitHub Actions macOS CI 绿勾 |
-| **M3-3** | `project.yml` 新增 `TrainLogWatch` watchOS Target + 手表完整 SwiftUI 界面（心率/热身正式组/表冠调重/震动倒计时）+ CI 双端编译验收 | GitHub Actions iOS + watchOS 双端绿勾，随后租云 Mac 联合验收 |
+[计算规则与示例](design.md) · [健康统计测试](../ios/TrainLogTests/HealthSummaryTests.swift) · [同步测试](../ios/TrainLogTests/WatchReliabilityTests.swift)

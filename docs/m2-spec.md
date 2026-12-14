@@ -1,71 +1,28 @@
-# M2 详细规格：可插拔 AI 引擎与饮食热量记录
+# M2 AI 输入、饮食和热量记录
 
-日期：2026-12-09。对应阶段：`M2-1`。目标平台延续 **iOS 17.0+**（纯苹果原生框架：`SwiftUI`、`SwiftData`、`Security`、`PhotosUI`，零第三方依赖）。
+## 入口和配置
 
-## 1. 导航与界面扩展（底部 4 Tab）
+- 「主页」可以把文字或听写整理成训练草稿，也可以点「记一餐」。在「记录」中打开今日饮食可选日期、逐餐查看和确认删除。
+- 「自己」中的「AI 引擎设置」支持预设或自定义的 HTTPS Chat Completions 接口。文字和视觉模型分别配置。无视觉模型时可用文字，未配置服务仍能手工记录。
+- [AIProvider](../ios/TrainLog/Services/AIProvider.swift) 定义训练整理、单模板生成、图片导入、周计划、餐食估算、文字问答。当前云端实现为 [OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)，端侧 AI 暂为不可用的预留接口。
+- Key 保存在 [Keychain](../ios/TrainLog/Services/KeychainService.swift)，按最终接口地址隔离。切换地址不会携带未保存的密钥。旧版通用 Key 需要重新填写，可单独清除。
+- [发送前确认](../ios/TrainLog/Views/Components/AIRequestButton.swift)展示地址、模型、文本和选中的图片。用户确认后才请求。详细字段见[云端边界](design.md)。超时、服务拒绝、限流或格式错误均提示，用户决定是否重试。
 
-在 M1 的 3 Tab 基础上新增「饮食」Tab：
-1. **训练**：保留 M1 模板开练与空白开练，新增 **“AI 随手记训练”** 入口（文字或键盘听写 → AI 整理为含热身/正式组的草稿 → 人工微调确认保存为已完成历史记录）。
-2. **模板**：保持 M1 不变。
-3. **饮食（新增）**：
-   - 顶部浮起玻璃汇总卡（借鉴 Msats 风格）：展示 **今日最多建议摄入大卡**、已摄入大卡、剩余可摄入（或超标）大卡，以及热量构成明细（基础日常消耗 + 今日运动加成 ± 目标模式调整）；三大营养素作为辅助参考。
-   - **目标模式与身体档案**：用户填写性别、年龄、身高、体重、日常活动水平，并自由切换 **减脂（默认 -400 kcal）/ 维持体重（0 kcal）/ 增肌（默认 +300 kcal）** 模式（支持微调偏移量），结合当日实际训练消耗自动计算每日最多建议摄入热量。
-   - 主操作区：**“AI 识别热量（文字 / 拍照）”** 与 **“手动记录”**（无 AI 配置也能正常记录）。
-   - 列表区：按日期查看当日各餐次（早/午/晚/加餐）明细，点击可编辑或确认删除。
-4. **历史**：保持 M1 训练历史复盘不变。
+## 草稿、确认与保存
 
-## 2. 可插拔 AI 引擎设计
+| 场景 | 用户可调整的内容 | 记录 |
+| --- | --- | --- |
+| 训练随手记 | 训练时间、名称、动作、每组类型、重量、次数，允许未知重量和次数留空 | 确认后写入已完成的 `WorkoutSession`，保留原始描述。补记时间仅用于本机记录，不推测时长 |
+| 模板与计划 | 动作、组别、休息时间及每组目标，周计划还可换日 | [M4](m4-spec.md) 规定计划校验和替换流程 |
+| 饮食 | 时间、餐次、食物名称、份量、热量和可选营养素，支持增删食物 | 确认后生成 `MealEntry` 和按顺序排列的 `FoodItem`。删除本机记录需确认 |
 
-### 2.1 统一协议 `AIProvider`
-- 统一暴露两个业务能力：
-  - `parseWorkout(text: String, referenceDate: Date) async throws -> WorkoutDraft`
-  - `estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft`
-- **主力实现：`OpenAICompatibleProvider`**
-  - 统一对接标准 OpenAI Chat Completions 协议（`/chat/completions`），内置一键预设：
-    - 硅基流动（`https://api.siliconflow.cn/v1`）
-    - 通义千问 DashScope（`https://dashscope.aliyuncs.com/compatible-mode/v1`）
-    - 豆包火山方舟（`https://ark.cn-beijing.volces.com/api/v3`）
-    - DeepSeek（`https://api.deepseek.com/v1`）
-    - OpenAI / ChatGPT（`https://api.openai.com/v1`）
-    - 自定义 Base URL
-  - 支持分别配置 **文本模型 ID**（用于训练整理与文字估热量）与 **视觉模型 ID**（可选，用于拍照估热量；未填时仅开放文字估算并给出明确提示）。
-  - 请求超时 60 秒，无自动静默重试，清晰区分：未配置 Key、认证失败（401）、限流（429）、超时与非法 JSON 输出。
-- **预留实现：`LocalAIProvider`**
-  - 实现同一 `AIProvider` 协议，当前返回明确不可用提示（国行端侧模型暂未开放）；未来系统端侧能力可用时零改动业务层即可接入。
+1. [图片准备](../ios/TrainLog/Services/AIImagePreparation.swift)在本机按方向缩放，最长边 1600 像素，重编码为不超过 2,000,000 字节的 JPEG。照片或描述变更后需重新估算或明确继续核对旧结果。原图不随餐食保存。
+2. [草稿校验](../ios/TrainLog/Services/AIDraftParser.swift)检查类型、必填字段、非空项目和数值范围。模型给出的不确定项单独提示。每项热量必填，蛋白质、碳水和脂肪可留空。原估算按 0.5、1、1.5、2 倍调整时，份量、热量和已知营养素同步换算。仅修改份量文字时需自行核对热量。
+3. 照片或文字估算与手动填写独立保留当前页面上的草稿。保存其中一餐后关闭页面，另一份不入库。关闭有输入的记餐页需确认。
+4. [RecordStore](../ios/TrainLog/Services/RecordStore.swift)检查保存条件。先提交本机记录，授权写入时再向苹果健康同步该餐的膳食能量。健康写入失败无需重复保存本机记录。
 
-### 2.2 凭据与隐私安全
-- API Key **仅存于 iOS 系统 Keychain（`Security.framework`）**，不写入 `UserDefaults`、SwiftData、源码或日志。
-- 图片仅在用户明确选择/拍摄后压缩为低体积 JPEG 并在本次请求发送，不自动上传相册或无关记录。
+## 身体档案与目标
 
-## 3. AI 严格校验与人工确认底线
+[BodyProfile](../ios/TrainLog/Models/MealModels.swift) 在本机保存性别、年龄、身高、体重、日常活动水平、目标及可选调整值。新用户先确认档案，成年人可看参考热量。减脂、减肥、维持、增肌的默认调整分别为 −350、−500、0、+300 千卡，手动设置会替代默认值。活动热量的取值和算例见[架构说明](design.md)。
 
-延续既定规则（参考 `shortcuts/training-ai-v1/prompt.txt` 与 `AGENT.md`）：
-- **训练草稿（`WorkoutDraft`）**：
-  - 结构：`{title, exercises: [{name, notes, sets: [{type, weight_kg, reps}]}], notes, uncertainties}`。
-  - 校验：拒绝空动作列表；重量必须为 `nil` 或非负有限数；次数必须为 `nil` 或非负整数；保留每组差异（如 8/8/6）与热身/正式组区分；绝不编造缺失数据。
-  - 保留原始输入文本，用户可在预览页自由增删改后再确认写入 `WorkoutSession(status: .completed)`。
-- **饮食草稿（`MealDraft`）**：
-  - 结构：`{meal_type, items: [{name, portion, kcal, protein_g, carbs_g, fat_g}], notes, uncertainties}`。
-  - 校验：拒绝空食物列表；热量与三大营养素均为非负有限数。
-  - 必须经用户预览微调后才写入 `MealEntry`。
-
-## 4. SwiftData 饮食模型
-
-- **`MealType: String, Codable, CaseIterable`**：`breakfast`（早餐）、`lunch`（午餐）、`dinner`（晚餐）、`snack`（加餐）
-- **`MealEntry`**：
-  - `id: UUID`, `loggedAt: Date`, `mealTypeRaw: String`, `notes: String`, `rawInput: String`, `totalKcal: Double`, `proteinG: Double`, `carbsG: Double`, `fatG: Double`
-  - `items: [FoodItem]`（cascade）
-- **`FoodItem`**：
-  - `id: UUID`, `order: Int`, `name: String`, `portion: String`, `kcal: Double`, `proteinG: Double?`, `carbsG: Double?`, `fatG: Double?`
-- **`BodyProfile`（个人身体档案与目标模式，存 `UserDefaults`）**：
-  - `sex`（男/女）、`age`、`heightCm`、`weightKg`、`activityLevel`（久坐/轻度/中度/高度）、`dietGoal`（减脂/维持/增肌）、`customDeltaKcal`（可选微调）。
-  - 使用 Mifflin-St Jeor 公式计算 BMR 与日常 TDEE，叠加当日已完成训练的估算消耗，再按增肌/减脂/维持模式算出每日最多建议摄入大卡（含安全下限 1200 kcal 保护）。
-- *注：HealthKit 膳食与心率统一放到 M3 与 Apple Watch `HKWorkoutSession` 一起开启 Entitlements，避免 M2 阶段引入签名配置复杂度。*
-
-## 5. M2 子阶段拆分与验收标准
-
-| 子阶段 | 交付内容 | 核验方式 |
-| :--- | :--- | :--- |
-| **M2-1**（本阶段） | 本规格文档（AI 引擎协议、Keychain 安全策略、饮食数据模型与 4 Tab 交互） | 文档审阅确认 |
-| **M2-2** | `MealModels.swift`、`KeychainService.swift`、`AIProvider`（含 OpenAI 兼容实现 + 端侧占位）、`AIDraftParser.swift` 及完整 `AIDraftParserTests.swift` 单元测试 | 代码审阅 + GitHub Actions macOS CI 绿勾 |
-| **M2-3** | AI 配置页、AI 训练随手记草稿确认页、饮食热量主页面（含 AI 文字/拍照估算与手动录入）并合并至 `RootTabView` | GitHub Actions macOS CI 绿勾，随后租云 Mac 联合验收 M1 + M2 |
+[自动化测试](../ios/TrainLogTests)使用模拟请求和构造数据。真实服务商的图片识别、数据处理政策和费用需要在实际使用前核对。

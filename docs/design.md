@@ -1,75 +1,58 @@
-# 训练随手记：原生 iOS / watchOS 总体架构设计
+# Vigor 架构与数据流
 
-日期：2026-12-09。路线：原生 SwiftUI（iOS + watchOS）+ AirPods 语音交互 + 可插拔 AI 引擎。开发方式：Windows 规划与编码 + Git 同步 + 远程 macOS / Xcode 编译与真机部署。
+项目由一个 iPhone 主应用和一个 Apple Watch 伴随应用组成。iPhone 持有 SwiftData 记录，手表缓存训练，AI 提供待核对的结果。当前验证状态统一见[进度](progress.md)。
 
-## 1. 产品定位与核心差异化
+## 主要入口与职责
 
-针对现有健身 App（如 Msats）在力量训练中的两处典型痛点——**模板配置不够细（缺少热身组等组类型）**与**运动中难以动态调整**，本应用以“练前灵活模板 + 练中随时可调 + AirPods/Watch 低摩擦互动 + AI 降摩擦记录”为核心，覆盖训练与饮食热量闭环。
+| 层次 | 负责的代码 | 输入与输出 |
+| --- | --- | --- |
+| 交互 | [RootTabView](../ios/TrainLog/Views/RootTabView.swift) 与 [Views](../ios/TrainLog/Views) | 主页、计划、记录、自己四个入口。视图持有可取消的表单，提交时交给服务层 |
+| 数据 | [TrainLogApp](../ios/TrainLog/TrainLogApp.swift)、[Models](../ios/TrainLog/Models)、[RecordStore](../ios/TrainLog/Services/RecordStore.swift) | 管理 SwiftData 对象及其关联。提交前校验，已有未保存更改先单独保存，当前事务失败时回滚并保留表单 |
+| AI | [AIProvider](../ios/TrainLog/Services/AIProvider.swift)、[OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)、[AIDraftParser](../ios/TrainLog/Services/AIDraftParser.swift) | 只接收当前任务所需输入，返回草稿或单独的文字答复。端侧模型为预留接口 |
+| 本机分析 | [HealthKitService](../ios/TrainLog/Services/HealthKitService.swift)、[NutritionCalculator](../ios/TrainLog/Services/NutritionCalculator.swift)、[PersonalAssessmentEngine](../ios/TrainLog/Services/PersonalAssessmentEngine.swift) | 获取系统中可读的样本，按日期汇总，生成热量估值和本机训练参考 |
+| 训练和设备 | [WorkoutEngine](../ios/TrainLog/Services/WorkoutEngine.swift)、[WatchSyncManager](../ios/TrainLog/Services/WatchSyncManager.swift)、[WatchWorkoutManager](../ios/TrainLogWatch/WatchWorkoutManager.swift) | 模板复制、逐组修改、按 UUID 合并、完练回执和重试 |
 
-## 2. 四层总体架构
+## 云端边界
 
-```text
-┌───────────────────────────────────────────────────────────┐
-│ 1. 多端交互层                                              │
-│   • iPhone 主端 (SwiftUI)：模板管理、训练执行、饮食、复盘    │
-│   • Apple Watch 伴随端 (watchOS)：热身/正式组、表冠调重     │
-│   • AirPods 交互 (AVFoundation)：压低音乐播报、语音录入     │
-├───────────────────────────────────────────────────────────┤
-│ 2. 核心业务层                                              │
-│   • 训练模板：动作库、组类型(热身/正式/递减/力竭)、休息时长  │
-│   • 实时训练：从模板深拷贝独立 Session，练中任意增删改       │
-│   • 饮食热量：文字/拍照估算热量与三大营养素，每日汇总        │
-│   • 历史复盘：训练记录、正式容量统计(剔除热身组)、模板回写   │
-├───────────────────────────────────────────────────────────┤
-│ 3. AI 能力层 (可插拔 AIProvider)                           │
-│   • 主力引擎：OpenAI 兼容云端 API (千问/豆包/硅基流动/GPT)   │
-│   • 预留接口：LocalAIProvider (国行端侧模型后续接入位)       │
-│   • 统一约束：结构化 JSON 输出 + 校验 + 人工确认后再入库     │
-├───────────────────────────────────────────────────────────┤
-│ 4. 数据与系统底座                                          │
-│   • SwiftData：iPhone 本地主库                             │
-│   • WatchConnectivity：iPhone ↔ Apple Watch 实时双向同步    │
-│   • HealthKit：心率、训练消耗、膳食热量读写                  │
-│   • Keychain：安全存储用户个人 API Key                      │
-└───────────────────────────────────────────────────────────┘
-```
+所有 App 内 AI 功能都经 [AIRequestButton](../ios/TrainLog/Views/Components/AIRequestButton.swift) 预览、确认。请求还包含所选模型、任务指令和协议所需的认证信息。连接使用 HTTPS，禁用自动重定向，按规范化接口地址从 Keychain 取 Key。错误展示不回显原始服务端响应。用户自行决定发送什么文字和图片，服务商仍能看到这些内容。
 
-## 3. 核心数据模型
+| 功能 | 用户确认发送的内容 | 留在本机的内容 |
+| --- | --- | --- |
+| 周计划 | 每周天数、场景、选择的目标和补充要求 | 身体档案、健康摘要、历史记录、评分 |
+| 减重向导 | 训练条件、周期和运动基础。饮食建议单独发送训练天数及填写的饮食习惯 | 当前体重、目标体重、本机估计的热量差和预算 |
+| 识别饮食或导入计划图片 | 当前描述和用户确认的缩小版 JPEG | 相册其他项目、原图和原始元数据 |
+| 训练随手记、制作单个模板 | 确认的文字，包括用户选择保留的听写文本 | 原始音频不发给配置的 AI。系统听写有独立的权限与处理流程 |
+| 健康页提问 | 用户在问题框内输入的文字 | 上方健康读数、睡眠、静息心率和本地计算结果 |
 
-底层以 5 个核心实体支撑全部业务，保证模板、实时执行、手表同步与 AI 解析共用同一套语义：
+用户自行把个人信息写入问题或拍入画面时，服务商同样会收到这些内容。图片经 [AIImagePreparation](../ios/TrainLog/Services/AIImagePreparation.swift) 纠正方向、缩小并重新编码。相机和相册的识别输入不保存到 SwiftData。手表协议传训练字段，不带苹果健康的心率或能量样本。
 
-1. **WorkoutTemplate（训练模板）**
-   - `id`, `name`, `muscleGroups`, `exercises: [TemplateExercise]`, `notes`, `updatedAt`
-2. **WorkoutSession（单次训练实例）**
-   - `id`, `templateId?`, `startedAt`, `endedAt?`, `status`（进行中 / 已完成）, `exercises: [ExerciseEntry]`, `notes`, `sourceText?`
-   - **解耦原则**：每次开练从 `WorkoutTemplate` 深拷贝生成独立 `WorkoutSession`。训练中增删组、切换热身/正式组、改重量次数、临时换动作均只改当前 Session；结束后若存在差异，提示用户是否**回写更新原模板**。
-3. **ExerciseEntry（动作条目）**
-   - `id`, `name`, `order`, `defaultRestSeconds`, `sets: [SetEntry]`, `notes`
-4. **SetEntry（单组数据）**
-   - `id`, `order`, `type: SetType`（`warmup` 热身 / `working` 正式 / `dropset` 递减 / `failure` 力竭）, `weightKg: Double?`, `reps: Int?`, `restSeconds: Int?`, `isCompleted: Bool`, `completedAt?`
-   - **统计口径**：每组独立记录，不用统一次数覆盖；计算正式训练容量与估算 1RM 时默认剔除 `warmup` 组。
-5. **MealEntry（饮食条目）**
-   - `id`, `loggedAt`, `mealType`（早/午/晚/加餐）, `items: [FoodItem]`, `totalKcal`, `proteinG?`, `carbsG?`, `fatG?`, `rawInput?`, `photoRef?`
+## 数据关系和失败处理
 
-## 4. 关键子系统设计
+- 启动时 [RecordStore.open](../ios/TrainLog/Services/RecordStore.swift) 先准备本机存储目录，再打开已有 SwiftData 数据库。打开失败时显示错误代码和重试按钮，保留原文件。成功后才进入四个标签页。
+- `WeeklyPlan` 包含七个 `WeeklyPlanItem`。每个训练日通过 `templateId` 指向独立的 `WorkoutTemplate`。更换计划先确认，按星期原位更新已有日程，保留旧模板和历史。删除模板时解除日程引用。来源和饮食建议使用可选字段，旧版数据升级需要实机复核。
+- `WorkoutTemplate → TemplateExercise → TemplateSet` 表示计划。`WorkoutSession → ExerciseEntry → SetEntry` 表示实际执行。开练时复制，已完成的非热身组才计入正式容量。模板回写需勾选，先保留本次调整的完整安排，再按选择从历史移除未完成组。
+- `MealEntry → FoodItem` 记录一餐和逐项营养。缺少的单项营养素保持空值。用户确认后先保存本机记录，再按授权写入苹果健康的膳食能量。写入使用餐食 UUID 和版本，失败时保留已保存的餐食。删除本地餐食不会自动删除健康 App 中的数据。
+- 身体档案与非敏感配置项使用本机 `UserDefaults`，密钥只存 Keychain。手表在本地保留当前训练和待回传的训练快照。正在编辑的表单存在页面状态中，退出 App 或强制终止前请先保存。
+- AI 只是草稿来源。手动录入、模板和周计划共用保存校验。用户取消、JSON 无效、字段冲突或数值异常时不发布新记录。请求不自动重试。
 
-### 4.1 AirPods 音频与语音交互
-- 组间休息倒计时结束（或最后 5 秒）时，通过 `AVAudioSession`（`.playback` + `.duckOthers`）自动压低背景音乐音量，使用 `AVSpeechSynthesizer` 播报下一组动作与目标重量次数。
-- M2 阶段结合语音听写与 AI 解析，支持在练中通过 AirPods 口述微调记录。
+## 热量计算和健康参考
 
-### 4.2 Apple Watch 伴随端（M3）
-- 采用独立 watchOS 伴随端 + `HKWorkoutSession` 记录心率与热量，避免受限于原生 `WorkoutKit` 对力量训练热身组与动态改组的约束。
-- 通过 `WatchConnectivity` 与 iPhone 实时同步当前 Session；手表界面聚焦高频操作：区分热身/正式组、数码表冠快调重量/次数、一键完成并启动震动倒计时、一键临时加组。
+主页、记录、饮食和今日状态按本地日期各取一次餐食与预算汇总，餐数、饮食明细和摄入总量来自同一组记录。页面内的周历与训练图表复用当次统计结果。健康页的 AI 提问框单独持有输入，不读取健康样本与预算。回到前台或发生[重要时间变更](https://developer.apple.com/documentation/uikit/uiapplication/significanttimechangenotification)时更新当天日期。历史活动样本只用于查询时的本地自然日。未确认档案和未成年人只展示实际录入的摄入量。近 30 天体重样本仅作对照，不覆盖用户的身体档案。
 
-### 4.3 可插拔 AI 引擎（M2）
-- 统一定义 `AIProvider` 协议，接收标准上下文并输出待校验的结构化草稿（训练整理草稿 / 饮食热量草稿）。
-- **OpenAICompatibleProvider（主力）**：用户自备 API Key（BYOK），配置 Base URL、Key、文本模型与视觉模型，兼容通义千问、豆包火山方舟、硅基流动、OpenAI、DeepSeek 等。
-- **LocalAIProvider（预留）**：保留端侧模型协议插槽，待国行 iPhone 端侧模型可用或引入本地小模型时无痛接入。
-- **数据校验底线**：保留原文，缺失值不编造，所有 AI 解析结果必须经用户确认后才写入正式记录。
+1. 按档案估算静息消耗 B，日常总消耗 D 为 B 乘日常活动系数，二者取整。已经包含的日常活动为 `max(0, D - B)`。
+2. 当天有有效的[活动能量](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/activeenergyburned) A 时，额外活动为 `max(0, round(A) - max(0, D - B))`。有记录的 0 也走这条路径。无数据、非有限值或负数才回退到当天已完成训练估算，不叠加两种来源。
+3. 参考目标为 `max(1200, D + 额外活动 + 目标调整)`，余额为参考目标减当天摄入。程序将 1200 作为计算下限，不能据此判断个人营养需要。估算受活动系数、运动记录完整度、食物份量影响。
+4. 示例取 B = 1674、D = 2009、维持目标、已摄入 300。苹果健康记录 500 时，补计 165，目标 2174，余额 1874。即使训练估算为 315 也不再相加。若没有健康记录则补计 315，余额 2024。
+5. 没有餐食和有一条 0 千卡记录分开显示。恰好达到目标时显示持平，超过目标时进度条停在终点，百分比仍按实际摄入计算。
 
-## 5. 安全、权限与平台边界
+睡眠按前一日 18 时至今日中午的已睡区间计算，裁剪到当前时间并合并重叠段。前七个完整自然日的均值只计算有记录的日期。在[今日状态](../ios/TrainLog/Views/AssessmentDetailSheet.swift)切换活动热量和静息心率，点击日期查看数值。柱高按当前指标的七日峰值缩放，横线表示缺失，数值 0 单独标出。
 
-- API Key 仅存系统 Keychain，不写入源码、日志、配置文件或 Git 历史。
-- HealthKit、麦克风/语音识别、相机/相册权限按模块按需申请，并说明用途。
-- 最低系统版本（暂定 iOS 17+ / watchOS 10+，以支持 SwiftData）待核对远程 Mac 的 Xcode 与 SDK 版本后最终确认。
-- 所有 iOS / watchOS 编译、模拟器运行、签名和真机验收均在远程 Mac / Xcode 完成；Windows 仅用于文档与源码编写。
+权限请求完成与某个指标可读是两件事，详见 [Apple 的授权说明](https://developer.apple.com/documentation/healthkit/hkhealthstore/requestauthorization%28toshare%3Aread%3Acompletion%3A%29)。缺少睡眠或今日静息心率时不显示参考分。参考分仅按睡眠时长和本周训练次数调整，心率及个人均值供对照，不能用于医学判断。
+
+## 手表、计时与音频
+
+- iPhone 将模板和进行中训练放进同一个最新状态包，手表可达时也发送即时消息。手表进度携带本次编辑编号和改过的组 UUID，避免较早的手机快照覆盖未确认的修改。参见 [Watch Connectivity 的传输方式](https://developer.apple.com/documentation/watchconnectivity/transferring-data-with-watch-connectivity)。
+- 手表完练时先保存待传记录，后台排队传输，连接恢复后重试。iPhone 合并同一训练时保留手机已完成的组，补充手表新组及尚未完成的组。另一场手机训练存在时，手表训练可在结束后独立入库。iPhone 只在提交成功后确认，保留最近 64 个结束编号以处理重发。
+- 这套合并规则不提供任意双端同时编辑的版本历史。两端都修改同一已完成组时，需核对手机历史。重连、批量回传、杀进程和权限拒绝需按[真机清单](testflight-setup.md)复测。
+- 手表结束训练时按 [HealthKit 会话流程](https://developer.apple.com/documentation/healthkit/running-workout-sessions)停止活动，等待 `.stopped`，再结束采集并尝试写入健康 App。健康写入失败有独立提示，Vigor 的逐组记录仍按上述规则回传。
+- 休息倒计时按截止时间计算。iPhone 使用系统音频会话和语音合成服务，手表使用本地倒计时和震动。锁屏、耳机切换、音乐压低和恢复效果以实机为准。

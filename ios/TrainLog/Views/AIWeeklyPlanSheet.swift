@@ -182,6 +182,7 @@ struct WeightLossPlanSheet: View {
     @State private var dietHabit = ""
     @State private var isLoading = false
     @State private var showWeightLossEvidence = false
+    @State private var showProfile = false
 
     init() {
         let profile = BodyProfile.load()
@@ -224,33 +225,39 @@ struct WeightLossPlanSheet: View {
                     VStack(spacing: 16) {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("减重目标").font(.headline)
-                            Stepper("当前体重 \(profile.weightKg, specifier: "%.1f") kg", value: $profile.weightKg, in: 30...200, step: 0.5)
-                            Stepper("目标体重 \(targetWeightKg, specifier: "%.1f") kg", value: $targetWeightKg, in: 38...150, step: 0.5)
-                            Stepper("计划周期 \(durationWeeks) 周", value: $durationWeeks, in: 2...24)
-                            if profile.age < 18 {
+                            if !profile.hasProfile {
+                                Text("请先核对年龄、身高、体重和日常活动水平，再计算热量目标。")
+                                    .font(.subheadline)
+                                Button("填写身体档案") { showProfile = true }
+                            } else if profile.age < 18 {
                                 Text("此热量估算面向成年人。你仍可手动记录饮食。")
                                     .foregroundStyle(AppTheme.textSecondary)
-                            } else if targetWeightKg >= profile.weightKg {
-                                Text("减重目标需低于当前体重。").foregroundStyle(AppTheme.failureRed)
                             } else {
-                                Text("本机估算 · 休息日目标").font(.caption).foregroundStyle(.secondary)
-                                Text("\(Int(previewBudget.recommendedMaxKcal)) kcal")
-                                    .font(.largeTitle.bold().monospacedDigit())
-                                Text("仅供参考，实际体重变化不一定符合设定周期。体重和计算结果留在本机。")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                Button("查看计算依据") { showWeightLossEvidence = true }
-                                    .font(.footnote.bold())
-                                Button("仅启用热量目标（无需 AI）") {
-                                    targetProfile.save()
-                                    dismiss()
+                                Stepper("当前体重 \(profile.weightKg, specifier: "%.1f") kg", value: $profile.weightKg, in: 30...200, step: 0.5)
+                                Stepper("目标体重 \(targetWeightKg, specifier: "%.1f") kg", value: $targetWeightKg, in: 38...150, step: 0.5)
+                                Stepper("计划周期 \(durationWeeks) 周", value: $durationWeeks, in: 2...24)
+                                if targetWeightKg >= profile.weightKg {
+                                    Text("减重目标需低于当前体重。").foregroundStyle(AppTheme.failureRed)
+                                } else {
+                                    Text("本机估算 · 休息日目标").font(.caption).foregroundStyle(.secondary)
+                                    Text("\(Int(previewBudget.recommendedMaxKcal)) kcal")
+                                        .font(.largeTitle.bold().monospacedDigit())
+                                    Text("仅供参考，实际体重变化不一定符合设定周期。体重和计算结果留在本机。")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                    Button("查看计算依据") { showWeightLossEvidence = true }
+                                        .font(.footnote.bold())
+                                    Button("仅启用热量目标（无需 AI）") {
+                                        targetProfile.save()
+                                        dismiss()
+                                    }
+                                    .buttonStyle(.bordered)
                                 }
-                                .buttonStyle(.bordered)
                             }
                         }
                         .glassCard()
                         .disabled(isLoading)
 
-                        if profile.age >= 18 && targetWeightKg < profile.weightKg {
+                        if profile.showsCalorieTarget && targetWeightKg < profile.weightKg {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("训练与饮食偏好").font(.headline)
                                 Picker("运动基础", selection: $experienceLevel) {
@@ -277,6 +284,9 @@ struct WeightLossPlanSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
             }
+            .sheet(isPresented: $showProfile, onDismiss: {
+                targetWeightKg = min(150, max(38, (profile.weightKg - 5).rounded()))
+            }) { BodyProfileSheet(profile: $profile) }
             .sheet(isPresented: $showWeightLossEvidence) {
                 ScienceEvidenceSheet(initialTopic: ScienceEvidenceLibrary.topics(for: .weightLoss).first)
             }

@@ -95,6 +95,10 @@ struct BodyProfile: Codable, Equatable {
     var activityLevel: ActivityLevel = .sedentary
     var dietGoal: DietGoalMode = .maintain
     var customDeltaKcal: Int? = nil
+    var confirmed: Bool? = false
+
+    var hasProfile: Bool { confirmed ?? true }
+    var showsCalorieTarget: Bool { hasProfile && age >= 18 }
 
     var effectiveDeltaKcal: Int {
         customDeltaKcal ?? dietGoal.defaultDeltaKcal

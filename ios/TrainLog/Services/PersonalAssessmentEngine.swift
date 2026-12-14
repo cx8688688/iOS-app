@@ -99,7 +99,9 @@ enum PersonalAssessmentEngine {
         highlights.append("本周已完成 \(weeklyWorkoutCount) 次训练")
 
         let diet: String
-        if profile.age < 18 {
+        if !profile.hasProfile {
+            diet = "今日已记录 \(Int(budget.consumedKcal)) kcal。确认身体档案后可查看个人热量参考。"
+        } else if profile.age < 18 {
             diet = "今日已记录 \(Int(budget.consumedKcal)) kcal。成人热量估算不适用于未成年人。"
         } else if budget.consumedKcal == 0 {
             diet = "今天还没有记录摄入热量。可以拍照或手动记录饮食。"

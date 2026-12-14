@@ -13,6 +13,7 @@ struct RecordsView: View {
     ) private var completedSessions: [WorkoutSession]
 
     @State private var profile = BodyProfile.load()
+    @State private var showBodyProfile = false
     @State private var selectedSection = 0
     @State private var showDietFullSheet = false
     @State private var showAssessmentSheet = false
@@ -79,6 +80,7 @@ struct RecordsView: View {
             .onAppear {
                 profile = BodyProfile.load()
             }
+            .sheet(isPresented: $showBodyProfile) { BodyProfileSheet(profile: $profile) }
             .sheet(isPresented: $showDietFullSheet) {
                 DietView()
                     .onDisappear { profile = BodyProfile.load() }
@@ -90,7 +92,7 @@ struct RecordsView: View {
                 TextField("例如：72.5", text: $weightInputText)
                     .keyboardType(.decimalPad)
                 Button("保存") {
-                    if let val = Double(weightInputText), val >= 30, val <= 200 {
+                    if let val = Double(weightInputText.replacingOccurrences(of: ",", with: ".")), val >= 30, val <= 200 {
                         profile.weightKg = val
                         profile.save()
                     }
@@ -123,15 +125,17 @@ struct RecordsView: View {
                     Text("\(Int(budget.consumedKcal))")
                         .font(.title2.weight(.black).monospacedDigit())
                         .foregroundStyle(AppTheme.textPrimary)
-                    Text("/ \(Int(budget.recommendedMaxKcal))")
+                    Text(profile.showsCalorieTarget ? "/ \(Int(budget.recommendedMaxKcal))" : "kcal")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(AppTheme.warmupAmber)
                 }
 
-                ProgressView(value: ratio)
-                    .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.warmupAmber)
+                if profile.showsCalorieTarget {
+                    ProgressView(value: ratio)
+                        .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.warmupAmber)
+                }
 
-                Text("\(Int(ratio * 100))% · 今日 \(todayMeals.count) 餐")
+                Text(profile.showsCalorieTarget ? "\(Int(ratio * 100))% · 今日 \(todayMeals.count) 餐" : "今日 \(todayMeals.count) 餐")
                     .font(.caption2)
                     .foregroundStyle(AppTheme.textSecondary)
             }
@@ -143,6 +147,7 @@ struct RecordsView: View {
 
     private var weightCard: some View {
         Button {
+            guard profile.hasProfile else { showBodyProfile = true; return }
             weightInputText = String(format: "%.1f", profile.weightKg)
             showWeightEditor = true
         } label: {
@@ -161,7 +166,7 @@ struct RecordsView: View {
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(String(format: "%.1f", profile.weightKg))
+                    Text(profile.hasProfile ? String(format: "%.1f", profile.weightKg) : "—")
                         .font(.title2.weight(.black).monospacedDigit())
                         .foregroundStyle(AppTheme.textPrimary)
                     Text("kg")
@@ -169,7 +174,7 @@ struct RecordsView: View {
                         .foregroundStyle(AppTheme.textSecondary)
                 }
 
-                Text("模式：\(profile.dietGoal.displayName)")
+                Text(profile.showsCalorieTarget ? "模式：\(profile.dietGoal.displayName)" : (profile.hasProfile ? "当前档案" : "填写身体档案"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryAccent)
 

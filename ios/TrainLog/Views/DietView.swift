@@ -46,7 +46,22 @@ struct DietView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         dateSelectorRow
-                        calorieBudgetCard
+                        if profile.showsCalorieTarget {
+                            calorieBudgetCard
+                        } else {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("已记录 \(Int(budget.consumedKcal)) kcal").font(.title2.bold())
+                                if !profile.hasProfile {
+                                    Text("先确认身体档案，再查看每日参考目标。你可以直接记录饮食。")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                    Button("填写身体档案") { showBodyProfile = true }
+                                } else {
+                                    Text("未满 18 岁时仅显示已记录的摄入量。").font(.footnote)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassCard()
+                        }
                         actionButtonsRow
                         mealsListSection
                     }
@@ -154,6 +169,7 @@ struct DietView: View {
                     .foregroundStyle(AppTheme.textSecondary)
                     .padding(8)
             }
+            .accessibilityLabel("前一天")
 
             Spacer()
 
@@ -167,13 +183,15 @@ struct DietView: View {
 
             Button {
                 if let next = Calendar.current.date(byAdding: .day, value: 1, to: selectedDate) {
-                    selectedDate = next
+                    selectedDate = min(next, Date())
                 }
             } label: {
                 Image(systemName: "chevron.right")
                     .foregroundStyle(AppTheme.textSecondary)
                     .padding(8)
             }
+            .disabled(Calendar.current.isDateInToday(selectedDate))
+            .accessibilityLabel("后一天")
         }
         .glassCard(padding: 8)
     }

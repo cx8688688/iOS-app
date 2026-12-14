@@ -70,4 +70,25 @@ final class HealthSummaryTests: XCTestCase {
         XCTAssertEqual(history.consumedKcal, 500)
         XCTAssertEqual(history.workoutBonusKcal, 0)
     }
+
+    func testUnconfirmedAndUnderageProfilesDoNotDisplayAdultTargets() throws {
+        var profile = BodyProfile()
+        XCTAssertFalse(profile.hasProfile)
+        XCTAssertFalse(profile.showsCalorieTarget)
+        let budget = NutritionCalculator.calculateDailyBudget(
+            profile: profile, todayWorkoutBurnKcal: 100, todayConsumedKcal: 250
+        )
+        let report = PersonalAssessmentEngine.evaluate(
+            health: HealthSnapshot(), weeklyWorkoutCount: 0, budget: budget, profile: profile
+        )
+        XCTAssertTrue(report.dietAdvice.contains("确认身体档案"))
+        profile.confirmed = true
+        XCTAssertTrue(profile.showsCalorieTarget)
+        profile.age = 17
+        XCTAssertFalse(profile.showsCalorieTarget)
+        let legacy = Data(#"{"sex":"male","age":26,"heightCm":172,"weightKg":67,"activityLevel":"light","dietGoal":"maintain"}"#.utf8)
+        let decoded = try JSONDecoder().decode(BodyProfile.self, from: legacy)
+        XCTAssertTrue(decoded.showsCalorieTarget)
+        XCTAssertEqual(decoded.weightKg, 67)
+    }
 }

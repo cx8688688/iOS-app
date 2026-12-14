@@ -1,0 +1,70 @@
+import SwiftData
+import SwiftUI
+import UIKit
+import XCTest
+@testable import TrainLog
+
+final class CompactLayoutTests: XCTestCase {
+    @MainActor
+    func testBlankPlanMealAndLocalAssessmentLoadOnCompactScreen() async throws {
+        let container = try ModelContainer(
+            for: WeeklyPlan.self, WeeklyPlanItem.self, MealEntry.self, FoodItem.self,
+            WorkoutSession.self, ExerciseEntry.self, SetEntry.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let health = HealthKitService()
+        let settings = AIConfigurationStore()
+        let screens = [
+            AnyView(AIWeeklyPlanSheet()),
+            AnyView(MealCaptureSheet(targetDate: Date())),
+            AnyView(MealCaptureSheet(targetDate: Date(), manual: true)),
+            AnyView(AssessmentDetailSheet(profile: BodyProfile()))
+        ]
+        for screen in screens {
+            let content = screen.modelContainer(container)
+                .environmentObject(health)
+                .environmentObject(settings)
+            checkLayout(content, width: 320, height: 568, textSize: .large)
+            checkLayout(content, width: 390, height: 844, textSize: .xxLarge)
+        }
+        XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<MealEntry>()), 0)
+        XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<WeeklyPlan>()), 0)
+    }
+
+    @MainActor
+    func testLongPlanAndMealDraftsFitTheScrollWidth() async throws {
+        let long = String(repeating: "较长的食物和训练内容，供排版检查。", count: 8)
+        let meal = MealDraft(
+            mealType: .dinner, items: [MealDraftItem(name: long, portion: long, kcal: 580.5)],
+            notes: long, uncertainties: [long], rawInput: long
+        )
+        let form = MealForm(source: meal, targetDate: Date())
+        let editor = MealDraftEditor(form: .constant(form), saving: .constant(false))
+            .environmentObject(HealthKitService())
+        let plan = WeeklyPlanDraft(
+            name: long, goalSummary: long, days: Weekday.allCases.map {
+                WeeklyPlanDayDraft(weekday: $0, isRestDay: true, label: long)
+            }, uncertainties: [long], dietAdvice: long
+        )
+        let weekEditor = WeeklyPlanEditor(draft: .constant(plan))
+        for view in [AnyView(editor), AnyView(weekEditor)] {
+            checkLayout(view, width: 288, height: 6_000, textSize: .large)
+            checkLayout(view, width: 358, height: 10_000, textSize: .xxLarge)
+        }
+    }
+
+    @MainActor
+    private func checkLayout<V: View>(_ content: V, width: CGFloat, height: CGFloat, textSize: DynamicTypeSize) {
+        let controller = UIHostingController(rootView: content
+            .environment(\.locale, Locale(identifier: "zh_CN"))
+            .environment(\.dynamicTypeSize, textSize))
+        let size = CGSize(width: width, height: height)
+        controller.view.frame = CGRect(origin: .zero, size: size)
+        controller.view.layoutIfNeeded()
+        let fitting = controller.sizeThatFits(in: size)
+        XCTAssertGreaterThan(fitting.height, 0)
+        XCTAssertGreaterThan(fitting.width, 0)
+        XCTAssertTrue(fitting.height.isFinite)
+        XCTAssertLessThanOrEqual(fitting.width, width + 1)
+    }
+}

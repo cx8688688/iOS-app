@@ -238,14 +238,16 @@ struct HomeWorkoutView: View {
     }
 
     private var calorieHeroCard: some View {
-        Button { showMealCapture = true } label: {
+        let budget = todayBudget
+        let hasTarget = profile.showsCalorieTarget
+        return Button { showMealCapture = true } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(todayBudget.isOverBudget ? "已超出" : "还能吃")
+                    Text(hasTarget ? (budget.isOverBudget ? "已超出" : "还能吃") : "今日摄入")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(AppTheme.textPrimary)
                     Spacer()
-                    Text(profile.dietGoal.displayName)
+                    Text(hasTarget ? profile.dietGoal.displayName : "记录")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(AppTheme.textPrimary)
                         .padding(.horizontal, 7)
@@ -254,13 +256,13 @@ struct HomeWorkoutView: View {
                         .clipShape(Capsule())
                 }
 
-                Text("\(Int(abs(todayBudget.remainingKcal)))")
+                Text("\(Int(hasTarget ? abs(budget.remainingKcal) : budget.consumedKcal))")
                     .font(.system(size: 36, weight: .black, design: .rounded).monospacedDigit())
-                    .foregroundStyle(todayBudget.isOverBudget ? AppTheme.failureRed : AppTheme.textPrimary)
+                    .foregroundStyle(hasTarget && budget.isOverBudget ? AppTheme.failureRed : AppTheme.textPrimary)
                     .minimumScaleFactor(0.75)
                     .lineLimit(1)
 
-                Text("千卡 · 目标 \(Int(todayBudget.recommendedMaxKcal))")
+                Text(hasTarget ? "千卡 · 目标 \(Int(budget.recommendedMaxKcal))" : (profile.hasProfile ? "千卡 · 仅记录" : "千卡 · 档案待确认"))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(AppTheme.textSecondary)
 

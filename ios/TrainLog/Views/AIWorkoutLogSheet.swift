@@ -59,6 +59,7 @@ struct AIWorkoutLogSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        speechRecognizer.stopRecording()
                         showAISettings = true
                     } label: {
                         Image(systemName: "gearshape")
@@ -90,6 +91,7 @@ struct AIWorkoutLogSheet: View {
             }
 
             TextEditor(text: $rawText)
+                .disabled(speechRecognizer.isRecording)
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 110)
                 .padding(8)
@@ -99,8 +101,9 @@ struct AIWorkoutLogSheet: View {
 
             HStack(spacing: 10) {
                 Button {
+                    let prefix = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
                     speechRecognizer.toggleRecording { transcript in
-                        rawText = transcript
+                        rawText = prefix.isEmpty ? transcript : prefix + "\n" + transcript
                     }
                 } label: {
                     Label(speechRecognizer.isRecording ? "停止语音" : "语音输入", systemImage: speechRecognizer.isRecording ? "stop.circle.fill" : "mic.fill")
@@ -133,70 +136,17 @@ struct AIWorkoutLogSheet: View {
 
     @ViewBuilder
     private var draftEditorSection: some View {
-        if let currentDraft = draft {
+        if let editing = Binding($draft) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("草稿预览（确认前可修改）")
-                        .font(.headline)
-                        .foregroundStyle(AppTheme.primaryAccent)
-                    Spacer()
-                }
-
-                if !currentDraft.uncertainties.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("待确认提醒")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(AppTheme.warmupAmber)
-                        ForEach(currentDraft.uncertainties, id: \.self) { note in
-                            Text("• \(note)")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppTheme.warmupAmber.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-
-                TextField("训练标题", text: Binding(
-                    get: { draft?.title ?? "" },
-                    set: { draft?.title = $0 }
-                ))
-                .font(.headline)
-                .foregroundStyle(AppTheme.textPrimary)
-                .padding(10)
-                .background(AppTheme.elevatedSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                ForEach(Array(currentDraft.exercises.enumerated()), id: \.element.id) { exIdx, exercise in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(exercise.name)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(AppTheme.textPrimary)
-
-                        ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { setIdx, set in
-                            HStack(spacing: 8) {
-                                SetTypeBadgeButton(type: set.type) {
-                                    draft?.exercises[exIdx].sets[setIdx].type = set.type.next()
-                                }
-
-                                OptionalWeightField(weight: Binding(
-                                    get: { draft?.exercises[exIdx].sets[setIdx].weightKg },
-                                    set: { draft?.exercises[exIdx].sets[setIdx].weightKg = $0 }
-                                ))
-
-                                OptionalRepsField(reps: Binding(
-                                    get: { draft?.exercises[exIdx].sets[setIdx].reps },
-                                    set: { draft?.exercises[exIdx].sets[setIdx].reps = $0 }
-                                ))
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .background(AppTheme.elevatedSurface.opacity(0.6))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
+                Text("核对已完成的训练").font(.headline)
+                DraftWarnings(warnings: editing.wrappedValue.uncertainties)
+                TextField("训练标题", text: editing.title)
+                    .font(.headline).textFieldStyle(.roundedBorder)
+                TextField("训练备注", text: editing.notes, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                Text("保存时各组都会标记为已完成。请移除尚未完成的组，未知的重量和次数可以留空。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                DraftExerciseList(exercises: editing.exercises, showRest: false)
 
                 Button {
                     saveDraftToHistory()
@@ -218,9 +168,7 @@ struct AIWorkoutLogSheet: View {
     private func saveDraftToHistory() {
         guard let currentDraft = draft, !didSave, !isLoading else { return }
         do {
-            try RecordStore.commit(in: modelContext) {
-                modelContext.insert(AIDraftParser.makeWorkoutSession(from: currentDraft))
-            }
+            try RecordStore.saveWorkout(currentDraft, in: modelContext)
             didSave = true
             dismiss()
         } catch {

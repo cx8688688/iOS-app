@@ -38,10 +38,10 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
           - audio
-        NSHealthShareUsageDescription: 用于读取当日活动热量、睡眠、静息心率与体重，动态计算饮食上限并提供个性化评估。
+        NSHealthShareUsageDescription: 在本机读取活动热量、睡眠、静息心率与体重，用于查看近期趋势和估算饮食参考目标。不会自动发送给 AI。
         NSHealthUpdateUsageDescription: 用于在你授权后，将确认保存的饮食热量写入苹果健康。
         NSCameraUsageDescription: 用于拍摄食物或训练计划，照片仅在你确认后发送至你配置的 AI 服务商。
-        NSSpeechRecognitionUsageDescription: 用于将你的语音描述转为文字，交给 AI 自动整理训练记录或制作训练模板。
+        NSSpeechRecognitionUsageDescription: 用于将语音转成可编辑的训练描述，确认后才将文字发送给你配置的 AI 服务商。
         NSMicrophoneUsageDescription: 用于采集语音以转写训练内容或制作训练模板。
   TrainLogWatch:
     type: application

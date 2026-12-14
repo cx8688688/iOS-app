@@ -407,8 +407,8 @@ struct DietView: View {
                 }
                 .font(.footnote)
             }
-            if meal.proteinG > 0 || meal.carbsG > 0 || meal.fatG > 0 {
-                Text("参考：蛋白 \(Int(meal.proteinG))g · 碳水 \(Int(meal.carbsG))g · 脂肪 \(Int(meal.fatG))g")
+            if let summary = meal.nutrientSummary {
+                Text(verbatim: summary)
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(AppTheme.textTertiary)
             }

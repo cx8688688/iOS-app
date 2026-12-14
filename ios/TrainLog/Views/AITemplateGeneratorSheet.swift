@@ -34,6 +34,7 @@ struct AITemplateGeneratorSheet: View {
                             }
 
                             TextEditor(text: $promptText)
+                                .disabled(speechRecognizer.isRecording)
                                 .scrollContentBackground(.hidden)
                                 .frame(minHeight: 110)
                                 .padding(8)
@@ -43,8 +44,9 @@ struct AITemplateGeneratorSheet: View {
 
                             HStack(spacing: 10) {
                                 Button {
+                                    let prefix = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
                                     speechRecognizer.toggleRecording { transcript in
-                                        promptText = transcript
+                                        promptText = prefix.isEmpty ? transcript : prefix + "\n" + transcript
                                     }
                                 } label: {
                                     Label(speechRecognizer.isRecording ? "停止语音" : "语音输入", systemImage: speechRecognizer.isRecording ? "stop.circle.fill" : "mic.fill")
@@ -119,6 +121,7 @@ struct AITemplateGeneratorSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        speechRecognizer.stopRecording()
                         showAISettings = true
                     } label: {
                         Image(systemName: "gearshape")

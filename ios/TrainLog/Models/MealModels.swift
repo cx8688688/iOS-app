@@ -169,6 +169,20 @@ final class MealEntry {
         items.sorted { $0.order < $1.order }
     }
 
+    var nutrientSummary: String? {
+        let nutrients: [(String, KeyPath<FoodItem, Double?>)] = [
+            ("蛋白质", \.proteinG), ("碳水", \.carbsG), ("脂肪", \.fatG)
+        ]
+        let parts = nutrients.compactMap { name, field -> String? in
+            let known = items.compactMap { $0[keyPath: field] }
+            guard !known.isEmpty else { return nil }
+            let grams = known.reduce(0, +).formatted(.number.precision(.fractionLength(0...1)))
+            let coverage = known.count == items.count ? "" : "（\(known.count)/\(items.count) 项）"
+            return "\(name) \(grams) g\(coverage)"
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     func recalculateTotals() {
         totalKcal = items.reduce(0) { $0 + max(0, $1.kcal) }
         proteinG = items.reduce(0) { $0 + max(0, $1.proteinG ?? 0) }

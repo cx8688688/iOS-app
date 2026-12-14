@@ -7,24 +7,31 @@ final class SpeechRecognizerService: ObservableObject {
     @Published private(set) var isRecording = false
     @Published private(set) var errorMessage: String?
 
-    private var audioEngine = AVAudioEngine()
+    private let audioEngine = AVAudioEngine()
+    private var attempt: UUID?
+    private var installedTap = false
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
 
     func toggleRecording(onTranscript: @escaping (String) -> Void) {
-        if isRecording {
+        guard attempt == nil else {
             stopRecording()
-        } else {
-            Task {
-                await startRecording(onTranscript: onTranscript)
-            }
+            return
         }
+        let id = UUID()
+        attempt = id
+        Task { await startRecording(attemptID: id, onTranscript: onTranscript) }
     }
 
     func stopRecording() {
+        attempt = nil
+        guard recognitionRequest != nil else { return }
         audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
+        if installedTap {
+            audioEngine.inputNode.removeTap(onBus: 0)
+            installedTap = false
+        }
         recognitionRequest?.endAudio()
         recognitionTask?.cancel()
         recognitionRequest = nil
@@ -33,16 +40,20 @@ final class SpeechRecognizerService: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private func startRecording(onTranscript: @escaping (String) -> Void) async {
+    private func startRecording(attemptID: UUID, onTranscript: @escaping (String) -> Void) async {
+        guard attemptID == attempt else { return }
+        defer { if !isRecording && attemptID == attempt { attempt = nil } }
         errorMessage = nil
 
         let speechAuth = await requestSpeechAuthorization()
+        guard attemptID == attempt else { return }
         guard speechAuth == .authorized else {
             errorMessage = "请在系统设置中开启语音识别权限，或直接使用键盘自带听写麦克风。"
             return
         }
 
         let micGranted = await requestMicPermission()
+        guard attemptID == attempt else { return }
         guard micGranted else {
             errorMessage = "请在系统设置中开启麦克风权限。"
             return
@@ -53,12 +64,14 @@ final class SpeechRecognizerService: ObservableObject {
             return
         }
 
-        stopRecording()
-
         do {
             let audioSession = AVAudioSession.sharedInstance()
-            try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
-            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+            #if compiler(>=6.2)
+            try audioSession.setCategory(.record, mode: .measurement, options: .allowBluetoothHFP)
+            #else
+            try audioSession.setCategory(.record, mode: .measurement, options: .allowBluetooth)
+            #endif
+            try audioSession.setActive(true)
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
@@ -66,17 +79,23 @@ final class SpeechRecognizerService: ObservableObject {
 
             let inputNode = audioEngine.inputNode
             let format = inputNode.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                errorMessage = "没有可用的麦克风输入，请检查音频设备。"
+                stopRecording()
+                return
+            }
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak request] buffer, _ in
                 request?.append(buffer)
             }
 
+            installedTap = true
             audioEngine.prepare()
             try audioEngine.start()
             isRecording = true
 
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
+                    guard let self, self.attempt == attemptID, self.isRecording else { return }
                     if let result {
                         onTranscript(result.bestTranscription.formattedString)
                         if result.isFinal {

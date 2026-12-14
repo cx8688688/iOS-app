@@ -119,16 +119,9 @@ struct WorkoutDraftSet: Identifiable, Equatable {
     var reps: Int?
 }
 
-struct WorkoutDraftExercise: Identifiable, Equatable {
-    var id = UUID()
-    var name: String
-    var notes: String
-    var sets: [WorkoutDraftSet]
-}
-
 struct WorkoutDraft: Equatable {
     var title: String
-    var exercises: [WorkoutDraftExercise]
+    var exercises: [TemplateDraftExercise]
     var notes: String
     var uncertainties: [String]
     var rawInput: String

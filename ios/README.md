@@ -1,44 +1,49 @@
-# TrainLog 原生 iOS 工程
+# Vigor 原生工程
 
-本目录存放「训练随手记」原生 SwiftUI（iOS 17+）M1 阶段全部源码、主题样式、核心服务与单元测试。
+工程配置以 [project.yml](project.yml) 为准。iOS 17.0+、watchOS 10.0+，SwiftUI 和 SwiftData，系统框架实现。无需在 Windows 安装 Swift，也不需要把源码拖进另建的空项目。
 
-## 目录结构
+| 入口 | 职责 |
+| --- | --- |
+| [TrainLogApp.swift](TrainLog/TrainLogApp.swift) 与 [RootTabView.swift](TrainLog/Views/RootTabView.swift) | 模型容器、服务注入、四个标签页、手表消息和健康刷新 |
+| [Models](TrainLog/Models) | 模板、训练、周计划、餐食及本地身体档案 |
+| [Services](TrainLog/Services) | AI 接口与校验、保存、训练、热量、健康、音频和同步 |
+| [Views](TrainLog/Views) 与 [Theme](TrainLog/Theme) | 主界面和草稿编辑组件、浅色卡片与暖黄强调色 |
+| [Shared](Shared) 与 [TrainLogWatch](TrainLogWatch) | 双端共享消息格式与隐私清单、手表训练和本地待回传记录 |
+| [TrainLogTests](TrainLogTests) | 解析、网络替身、图片、SwiftData、热量、同步及 SwiftUI 布局测试 |
+| [TrainLogUITests](TrainLogUITests) | 单独的 `TrainLogPreview` 界面截图流程 |
+| [ci_scripts](ci_scripts) | Xcode Cloud 可选脚本，使用条件见[真机指南](../docs/testflight-setup.md) |
 
-- `project.yml`：XcodeGen 工程配置（含 `TrainLog` 主目标、`TrainLogTests` 测试目标与后台音频权限）。
-- `TrainLog/TrainLogApp.swift`：App 入口与 SwiftData 容器配置。
-- `TrainLog/Theme/`：深色机能风与浮起玻璃卡片视觉体系（借鉴 Msats 风格）。
-- `TrainLog/Models/`：SwiftData 核心模型（模板、训练实例、动作与组类型）。
-- `TrainLog/Services/`：训练引擎（深拷贝/回写/容量统计）、组间倒计时管理、AirPods 音频闪避与播报服务。
-- `TrainLog/Views/`：训练首页、模板管理与编辑、实时训练执行（含悬浮毛玻璃倒计时）、历史复盘与播报设置。
-- `TrainLogTests/`：核心业务逻辑 XCTest 单元测试。
+## 在 Mac 上启动与复现测试
 
-## 在云 Mac 上编译与验收（推荐 XcodeGen）
+需要已安装 iOS 和 watchOS 模拟器运行时的 Xcode。以下命令从仓库根目录运行，首次缺少 XcodeGen 时可用 `brew install xcodegen`。已有项目请先确认分支，避免覆盖本地工作。
 
-1. 检查环境：
-   ```bash
-   sw_vers
-   xcodebuild -version
-   ```
-2. 克隆仓库并切换到 `native/ios-app` 分支：
-   ```bash
-   git clone https://github.com/cx8688688/iOS-app.git
-   cd iOS-app/ios
-   git checkout native/ios-app
-   ```
-3. 生成 Xcode 工程并运行单元测试：
-   ```bash
-   brew install xcodegen
-   xcodegen generate
-   xcodebuild test -project TrainLog.xcodeproj -scheme TrainLog -destination 'platform=iOS Simulator,name=iPhone 16'
-   ```
-   *(若模拟器名称不同，可用 `xcrun simctl list devices available` 查看可用 iPhone 机型名称替换。)*
-4. 打开 Xcode 运行界面验收：
-   ```bash
-   open TrainLog.xcodeproj
-   ```
+```bash
+git status -sb
+cd ios
+xcodebuild -version
+xcodegen generate
+xcodebuild -list -project TrainLog.xcodeproj
+open TrainLog.xcodeproj
+```
 
-## 备用方式（不装 XcodeGen）
+在 Xcode 选择 `TrainLog` 和可用 iPhone，使用 Run 启动。终端可在同一 `ios` 目录用下面的命令复现无签名测试。`simctl` 查询选择已安装的第一台可用 iPhone。
 
-1. 在 Xcode 新建 iOS App 工程 `TrainLog`（Interface: SwiftUI，Minimum Deployments: iOS 17.0）。
-2. 将 `TrainLog/` 下全部 `.swift` 文件拖入主目标，将 `TrainLogTests/` 拖入测试目标。
-3. 在 Signing & Capabilities 中开启 `Background Modes -> Audio, AirPlay, and Picture in Picture`。
+```bash
+SIM_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $(NF-3); exit }')"
+test -n "$SIM_ID" &&
+xcodebuild test -project TrainLog.xcodeproj -scheme TrainLog \
+  -destination "platform=iOS Simulator,id=$SIM_ID" CODE_SIGNING_ALLOWED=NO &&
+xcodebuild build -project TrainLog.xcodeproj -scheme TrainLogWatch \
+  -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO
+```
+
+[构建工作流](../.github/workflows/ios-ci.yml)在推送 `ios/**` 或该工作流本身时运行。另有[手动截图工作流](../.github/workflows/ios-preview-screenshots.yml)，选择 `native/ios-app` 后检查 `trainlog-ios-screenshots` 附件。请在空模拟器操作，截图和测试产物不要提交仓库。构建成功不证明签名、真机授权或网络服务可用。
+
+## 配置 AI 与本机权限
+
+1. 「自己」→「AI 引擎设置」，选择服务商或输入兼容地址。可填写 HTTPS 基础路径，或以 `/chat/completions` 结尾的完整路径。不要把 Key 放在地址里。
+2. 输入服务商分配的文本模型 ID。拍照估算和图片导入需要可接收图片的视觉模型 ID。预设仅用作起点，实际可用范围取决于账号与模型。
+3. 在本机输入 Key 并保存。凭据按规范化接口地址分别保存，切换地址后检查密钥状态。旧版通用 Key 需重新输入，可单独清除。端侧 AI 尚未实现，手动记录与本机健康分析无需 Key。
+4. 每次 AI 请求先检查发送地址、内容和图片。使用系统相机、听写、苹果健康时按提示单独授权。食物识别结果是估算，修改份量描述时需同时核对数值。
+
+[当前进度](../docs/progress.md) · [架构边界](../docs/design.md) · [设备安装与验收](../docs/testflight-setup.md)

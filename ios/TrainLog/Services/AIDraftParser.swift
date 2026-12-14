@@ -86,9 +86,7 @@ enum AIDraftParser {
             throw AIError.invalidResponse("未识别到已完成的训练动作")
         }
 
-        let exercises = try parseExercises(rawExercises).map {
-            WorkoutDraftExercise(name: $0.name, notes: $0.notes, sets: $0.sets)
-        }
+        let exercises = try parseExercises(rawExercises)
 
         let title = (decoded.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return WorkoutDraft(
@@ -375,7 +373,9 @@ enum AIDraftParser {
         )
 
         session.exercises = draft.exercises.enumerated().map { exIdx, draftEx in
-            let entry = ExerciseEntry(order: exIdx, name: draftEx.name, defaultRestSeconds: 90, notes: draftEx.notes)
+            let entry = ExerciseEntry(
+                order: exIdx, name: draftEx.name, defaultRestSeconds: draftEx.defaultRestSeconds, notes: draftEx.notes
+            )
             entry.sets = draftEx.sets.enumerated().map { setIdx, draftSet in
                 let setEntry = SetEntry(
                     order: setIdx,

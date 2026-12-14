@@ -34,7 +34,18 @@ struct TemplateDraftEditor: View {
             if !draft.notes.isEmpty && showName {
                 Text(verbatim: draft.notes).font(.footnote).foregroundStyle(.secondary)
             }
-            ForEach($draft.exercises) { $exercise in
+            DraftExerciseList(exercises: $draft.exercises, showRest: true)
+        }
+    }
+}
+
+struct DraftExerciseList: View {
+    @Binding var exercises: [TemplateDraftExercise]
+    let showRest: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach($exercises) { $exercise in
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("动作名称", text: $exercise.name)
                         .font(.subheadline.bold())
@@ -42,8 +53,10 @@ struct TemplateDraftEditor: View {
                     if !exercise.notes.isEmpty {
                         Text(verbatim: exercise.notes).font(.footnote).foregroundStyle(.secondary)
                     }
-                    Stepper("休息 \(exercise.defaultRestSeconds) 秒", value: $exercise.defaultRestSeconds, in: 0...600, step: 15)
-                        .font(.footnote)
+                    if showRest {
+                        Stepper("休息 \(exercise.defaultRestSeconds) 秒", value: $exercise.defaultRestSeconds, in: 0...600, step: 15)
+                            .font(.footnote)
+                    }
                     HStack {
                         Text("组别")
                         Text("重量 kg").frame(maxWidth: .infinity)
@@ -83,9 +96,9 @@ struct TemplateDraftEditor: View {
                         Spacer()
                         Button("移除动作", role: .destructive) {
                             let id = exercise.id
-                            draft.exercises.removeAll { $0.id == id }
+                            exercises.removeAll { $0.id == id }
                         }
-                        .disabled(draft.exercises.count == 1)
+                        .disabled(exercises.count == 1)
                     }
                     .font(.footnote.weight(.medium))
                     .frame(minHeight: 36)
@@ -94,7 +107,7 @@ struct TemplateDraftEditor: View {
                 .background(Color(white: 0.97), in: RoundedRectangle(cornerRadius: 14))
             }
             Button {
-                draft.exercises.append(TemplateDraftExercise(
+                exercises.append(TemplateDraftExercise(
                     name: "", defaultRestSeconds: 90, notes: "",
                     sets: [WorkoutDraftSet(type: .working, weightKg: nil, reps: nil)]
                 ))

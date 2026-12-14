@@ -22,6 +22,16 @@ struct EditableFood: Identifiable, Equatable {
         fat = item.fatG.map(Formatters.weight) ?? ""
     }
 
+    mutating func scaleEstimate(_ original: MealDraftItem, by factor: Double) {
+        guard id == original.id, [0.5, 1, 1.5, 2].contains(factor) else { return }
+        let base = original.portion.isEmpty ? "原估算量" : original.portion
+        portion = factor == 1 ? original.portion : "\(base) × \(Formatters.weight(factor))"
+        energy = Formatters.weight(original.kcal * factor)
+        protein = original.proteinG.map { Formatters.weight($0 * factor) } ?? ""
+        carbs = original.carbsG.map { Formatters.weight($0 * factor) } ?? ""
+        fat = original.fatG.map { Formatters.weight($0 * factor) } ?? ""
+    }
+
     private func number(_ raw: String) -> Double? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: ",", with: ".")
@@ -105,7 +115,7 @@ struct MealDraftEditor: View {
             DraftWarnings(warnings: source.uncertainties)
             if !source.notes.isEmpty { Text(verbatim: source.notes).font(.footnote) }
             if !source.items.isEmpty {
-                Text("照片无法准确反映食材克重和用油。修改份量后，请一并核对热量和营养素。")
+                Text("照片难以判断克重和用油。按原估算调份量会同步换算热量和营养素，直接改份量文字时需自行核对数值。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach($form.rows) { $row in
@@ -131,6 +141,21 @@ struct MealDraftEditor: View {
                             .keyboardType(.decimalPad)
                             .frame(width: 85)
                         Text("kcal").font(.footnote)
+                    }
+                    if let original = source.items.first(where: { $0.id == row.id }) {
+                        Menu {
+                            ForEach([0.5, 1, 1.5, 2], id: \.self) { factor in
+                                let kcal = Formatters.weight(original.kcal * factor)
+                                Button("原估算 × \(Formatters.weight(factor)) · \(kcal) kcal") {
+                                    row.scaleEstimate(original, by: factor)
+                                }
+                            }
+                        } label: {
+                            Label("按原估算调份量", systemImage: "scalemass")
+                                .font(.footnote.weight(.medium))
+                                .frame(minHeight: 38)
+                        }
+                        .accessibilityHint("重新计算这项食物的热量和已知营养素，覆盖手动修改的数值。")
                     }
                     DisclosureGroup("蛋白质、碳水、脂肪（克，可留空）") {
                         HStack {

@@ -34,7 +34,7 @@ enum RecordStore {
     static func saveTemplate(
         _ draft: TemplateDraft, replacing existing: WorkoutTemplate? = nil, in context: ModelContext
     ) throws {
-        try validate(draft)
+        try validate(name: draft.name, exercises: draft.exercises)
         try commit(in: context) {
             guard let existing else {
                 context.insert(AIDraftParser.makeWorkoutTemplate(from: draft))
@@ -86,7 +86,9 @@ enum RecordStore {
                   !day.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw AIError.invalidResponse("请检查\(day.weekday.fullLabel)的安排")
             }
-            if let template = day.templateDraft { try validate(template) }
+            if let template = day.templateDraft {
+                try validate(name: template.name, exercises: template.exercises)
+            }
         }
 
         var lookup = FetchDescriptor<WeeklyPlan>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
@@ -99,13 +101,17 @@ enum RecordStore {
         }
     }
 
-    static func validate(_ template: TemplateDraft) throws {
-        guard !template.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !template.exercises.isEmpty,
-              Set(template.exercises.map(\.id)).count == template.exercises.count else {
-            throw AIError.invalidResponse("请填写模板名称并保留至少一个动作")
+    static func saveWorkout(_ draft: WorkoutDraft, in context: ModelContext) throws {
+        try validate(name: draft.title, exercises: draft.exercises)
+        try commit(in: context) { context.insert(AIDraftParser.makeWorkoutSession(from: draft)) }
+    }
+
+    private static func validate(name: String, exercises: [TemplateDraftExercise]) throws {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !exercises.isEmpty, Set(exercises.map(\.id)).count == exercises.count else {
+            throw AIError.invalidResponse("请填写名称并保留至少一个动作")
         }
-        for exercise in template.exercises {
+        for exercise in exercises {
             guard !exercise.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   (0...600).contains(exercise.defaultRestSeconds), !exercise.sets.isEmpty,
                   Set(exercise.sets.map(\.id)).count == exercise.sets.count else {

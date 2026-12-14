@@ -75,10 +75,9 @@ final class HealthKitService: ObservableObject {
         let (burn, previous, hours, pulse, priorHeart, mass) = await (activity, history, sleep, heart, restingHistory, weight)
         guard id == refreshID, !Task.isCancelled, Calendar.current.isDateInToday(date) else { return }
         metrics = HealthSnapshot(
-            todayActiveBurnKcal: burn, sevenDayAvgActiveBurnKcal: previous.value,
-            lastNightSleepHours: hours, restingHeartRateBPM: pulse?.value, latestWeightKg: mass?.value,
-            activityDays: previous.count, averageRestingHeartRate: priorHeart.value,
-            heartRateDays: priorHeart.count, weightDate: mass?.date
+            todayActiveBurnKcal: burn, lastNightSleepHours: hours,
+            restingHeartRateBPM: pulse?.value, latestWeightKg: mass?.value, weightDate: mass?.date,
+            previousDays: HealthSummary.previousDays(before: date, activity: previous, restingHeart: priorHeart)
         )
         lastRefresh = date
         statusMessage = metrics.hasData
@@ -103,11 +102,11 @@ final class HealthKitService: ObservableObject {
 
     private func previousWeek(
         _ identifier: HKQuantityTypeIdentifier, unit: HKUnit, asOf date: Date
-    ) async -> (value: Double?, count: Int) {
+    ) async -> [Date: Double] {
         let calendar = Calendar.current
         let end = calendar.startOfDay(for: date)
         guard let start = calendar.date(byAdding: .day, value: -7, to: end),
-              let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return (nil, 0) }
+              let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return [:] }
         let cumulative = identifier == .activeEnergyBurned
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
         let query = HKStatisticsCollectionQuery(
@@ -117,12 +116,14 @@ final class HealthKitService: ObservableObject {
         )
         return await withCheckedContinuation { continuation in
             query.initialResultsHandler = { _, result, _ in
-                var values: [Double?] = []
+                var values: [Date: Double] = [:]
                 result?.enumerateStatistics(from: start, to: end.addingTimeInterval(-1)) { row, _ in
                     let quantity = cumulative ? row.sumQuantity() : row.averageQuantity()
-                    values.append(quantity?.doubleValue(for: unit))
+                    if let quantity {
+                        values[calendar.startOfDay(for: row.startDate)] = quantity.doubleValue(for: unit)
+                    }
                 }
-                continuation.resume(returning: HealthSummary.recordedMean(values))
+                continuation.resume(returning: values)
             }
             healthStore.execute(query)
         }

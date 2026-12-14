@@ -47,7 +47,13 @@ final class CompactLayoutTests: XCTestCase {
             }, uncertainties: [long], dietAdvice: long
         )
         let weekEditor = WeeklyPlanEditor(draft: .constant(plan))
-        for view in [AnyView(editor), AnyView(weekEditor)] {
+        let day = Calendar.current.startOfDay(for: Date())
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: day))
+        let samples = HealthSummary.previousDays(
+            before: day, activity: [yesterday: 210], restingHeart: [yesterday: 64]
+        )
+        let history = HealthHistoryCard(snapshot: HealthSnapshot(previousDays: samples))
+        for view in [AnyView(editor), AnyView(weekEditor), AnyView(history)] {
             checkLayout(view, width: 288, height: 6_000, textSize: .large)
             checkLayout(view, width: 358, height: 10_000, textSize: .xxLarge)
         }

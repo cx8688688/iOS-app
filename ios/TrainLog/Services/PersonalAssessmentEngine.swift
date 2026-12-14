@@ -1,23 +1,47 @@
 import Foundation
 
+struct HealthDay: Identifiable, Equatable {
+    let date: Date
+    let activeKcal: Double?
+    let restingBPM: Double?
+    var id: Date { date }
+}
+
 struct HealthSnapshot: Equatable {
     var todayActiveBurnKcal: Double?
-    var sevenDayAvgActiveBurnKcal: Double?
     var lastNightSleepHours: Double?
     var restingHeartRateBPM: Double?
     var latestWeightKg: Double?
-    var activityDays = 0
-    var averageRestingHeartRate: Double?
-    var heartRateDays = 0
     var weightDate: Date?
+    var previousDays: [HealthDay] = []
+
+    var activityAverage: (value: Double?, count: Int) {
+        HealthSummary.recordedMean(previousDays.map(\.activeKcal))
+    }
+
+    var restingAverage: (value: Double?, count: Int) {
+        HealthSummary.recordedMean(previousDays.map(\.restingBPM))
+    }
 
     var hasData: Bool {
-        [todayActiveBurnKcal, sevenDayAvgActiveBurnKcal, lastNightSleepHours,
-         restingHeartRateBPM, latestWeightKg, averageRestingHeartRate].contains { $0 != nil }
+        [todayActiveBurnKcal, activityAverage.value, lastNightSleepHours,
+         restingHeartRateBPM, latestWeightKg, restingAverage.value].contains { $0 != nil }
     }
 }
 
 enum HealthSummary {
+    static func previousDays(
+        before date: Date, activity: [Date: Double], restingHeart: [Date: Double], calendar: Calendar = .current
+    ) -> [HealthDay] {
+        let today = calendar.startOfDay(for: date)
+        return (-7 ... -1).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return nil }
+            let energy = activity[day].flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+            let pulse = restingHeart[day].flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            return HealthDay(date: day, activeKcal: energy, restingBPM: pulse)
+        }
+    }
+
     static func sleepWindow(at date: Date, calendar: Calendar = .current) -> DateInterval? {
         let today = calendar.startOfDay(for: date)
         guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
@@ -79,19 +103,12 @@ enum PersonalAssessmentEngine {
             highlights.append("未读到昨夜睡眠")
         }
         if let heartRate {
-            var label = "今日静息心率 \(String(format: "%.0f", heartRate)) 次/分"
-            if let mean = health.averageRestingHeartRate, health.heartRateDays > 0 {
-                label += "，前 7 天有记录的 \(health.heartRateDays) 天平均 \(String(format: "%.0f", mean)) 次/分"
-            }
-            highlights.append(label)
+            highlights.append("今日静息心率 \(String(format: "%.0f", heartRate)) 次/分")
         } else {
             highlights.append("未读到今日静息心率")
         }
         if let active = health.todayActiveBurnKcal {
             highlights.append("今日活动消耗 \(String(format: "%.0f", active)) kcal")
-        }
-        if let mean = health.sevenDayAvgActiveBurnKcal, health.activityDays > 0 {
-            highlights.append("前 7 天有记录的 \(health.activityDays) 天平均活动消耗 \(String(format: "%.0f", mean)) kcal")
         }
         if let weight = health.latestWeightKg, let date = health.weightDate {
             highlights.append("健康记录体重 \(String(format: "%.1f", weight)) kg（\(date.formatted(date: .abbreviated, time: .omitted))），未改动档案")

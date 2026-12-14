@@ -109,13 +109,12 @@ final class M3CoreTests: XCTestCase {
         XCTAssertTrue(hasWorking)
     }
 
-    func testPersonalAssessmentDetectsFatigueFromLowSleepAndHighRHR() throws {
+    func testLocalReferenceScoreUsesRecordedSleepAndWorkoutCount() throws {
         let profile = BodyProfile(sex: .male, age: 25, heightCm: 175, weightKg: 70, activityLevel: .sedentary, dietGoal: .cut)
         let budget = NutritionCalculator.calculateDailyBudget(profile: profile, todayWorkoutBurnKcal: 200, todayConsumedKcal: 1500)
 
         let fatiguedHealth = HealthSnapshot(
             todayActiveBurnKcal: 400,
-            sevenDayAvgActiveBurnKcal: 650,
             lastNightSleepHours: 5.0,
             restingHeartRateBPM: 82,
             latestWeightKg: 70
@@ -131,7 +130,6 @@ final class M3CoreTests: XCTestCase {
 
         let optimalHealth = HealthSnapshot(
             todayActiveBurnKcal: 300,
-            sevenDayAvgActiveBurnKcal: 350,
             lastNightSleepHours: 8.0,
             restingHeartRateBPM: 58,
             latestWeightKg: 70

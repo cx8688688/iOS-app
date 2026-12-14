@@ -91,4 +91,29 @@ final class HealthSummaryTests: XCTestCase {
         XCTAssertTrue(decoded.showsCalorieTarget)
         XCTAssertEqual(decoded.weightKg, 67)
     }
+
+    func testSevenDaySeriesKeepsDatesAndSeparateDenominatorsAcrossClockChange() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 11, hour: 15)))
+        let today = calendar.startOfDay(for: now)
+        let first = try XCTUnwrap(calendar.date(byAdding: .day, value: -7, to: today))
+        let last = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: today))
+        let previous = HealthSummary.previousDays(
+            before: now, activity: [first: 0, last: 400, today: 700],
+            restingHeart: [first: 0, last: 61.25, today: 80], calendar: calendar
+        )
+        XCTAssertEqual(previous.count, 7)
+        XCTAssertEqual(previous.map { calendar.component(.day, from: $0.date) }, [4, 5, 6, 7, 8, 9, 10])
+        XCTAssertTrue(previous.allSatisfy { calendar.component(.hour, from: $0.date) == 0 })
+        XCTAssertEqual(previous.first?.activeKcal, 0)
+        XCTAssertNil(previous.first?.restingBPM)
+        XCTAssertNil(previous[1].activeKcal)
+        let snapshot = HealthSnapshot(previousDays: previous)
+        XCTAssertTrue(snapshot.hasData)
+        XCTAssertEqual(snapshot.activityAverage.count, 2)
+        XCTAssertEqual(snapshot.activityAverage.value, 200)
+        XCTAssertEqual(snapshot.restingAverage.count, 1)
+        XCTAssertEqual(snapshot.restingAverage.value, 61.25)
+    }
 }

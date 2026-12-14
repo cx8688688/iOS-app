@@ -41,6 +41,8 @@ xcodebuild build -project TrainLog.xcodeproj -scheme TrainLogWatch \
 
 [构建工作流](../.github/workflows/ios-ci.yml)在推送 `ios/**` 或该工作流本身时运行。使用空白模拟器测试，避免在本机测试附件中留下真实数据。`TrainLog` 运行单元和界面测试，`TrainLogPreview` 仅运行界面测试。后者配合[手动截图工作流](../.github/workflows/ios-preview-screenshots.yml)可导出 `trainlog-ios-screenshots` 附件。常规构建不发布截图。构建成功不证明签名、真机授权或网络服务可用。
 
+CI 在同一个运行机上读取生成的 `TrainLog.app` 和内嵌的 `Watch/TrainLogWatch.app`，检查双端版本、显示名称、配对标识、权限用途说明与隐私清单。该检查针对模拟器包。签名证书、描述文件、真机权限与归档需单独验证。
+
 ## 配置 AI 与本机权限
 
 1. 「自己」→「AI 引擎设置」，选择服务商或输入兼容地址。可填写 HTTPS 基础路径，或以 `/chat/completions` 结尾的完整路径。不要把 Key 放在地址里。

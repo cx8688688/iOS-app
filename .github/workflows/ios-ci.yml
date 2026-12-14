@@ -53,6 +53,7 @@ jobs:
           xcodebuild test \
             -project TrainLog.xcodeproj \
             -scheme TrainLog \
+            -derivedDataPath "$RUNNER_TEMP/TrainLog" \
             -destination "platform=iOS Simulator,id=$SIM_ID" \
             CODE_SIGNING_ALLOWED=NO
 
@@ -62,5 +63,37 @@ jobs:
           xcodebuild build \
             -project TrainLog.xcodeproj \
             -scheme TrainLogWatch \
+            -derivedDataPath "$RUNNER_TEMP/TrainLog" \
             -destination "generic/platform=watchOS Simulator" \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Check the built app and embedded Watch bundle
+        run: |
+          python3 - <<'PY'
+          import os, plistlib
+          from pathlib import Path
+
+          phone = Path(os.environ["RUNNER_TEMP"]) / "TrainLog/Build/Products/Debug-iphonesimulator/TrainLog.app"
+          watch = phone / "Watch/TrainLogWatch.app"
+          usage = ["NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"]
+          phone_usage = usage + ["NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"]
+          info = {}
+          for bundle, keys in [(phone, phone_usage), (watch, usage)]:
+              data = plistlib.loads((bundle / "Info.plist").read_bytes())
+              info[bundle] = data
+              for key in keys + ["CFBundleIdentifier", "CFBundleVersion", "CFBundleShortVersionString", "CFBundleDisplayName"]:
+                  if not data.get(key, "").strip():
+                      raise SystemExit(f"{bundle.name} is missing {key}")
+              privacy = plistlib.loads((bundle / "PrivacyInfo.xcprivacy").read_bytes())
+              apis = privacy.get("NSPrivacyAccessedAPITypes", [])
+              if not any(api.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
+                         and "CA92.1" in api.get("NSPrivacyAccessedAPITypeReasons", []) for api in apis):
+                  raise SystemExit(f"{bundle.name} is missing the UserDefaults reason")
+              print(f"{bundle.name}: checked {len(keys)} permission descriptions and privacy manifest")
+          if info[watch].get("WKCompanionAppBundleIdentifier") != info[phone]["CFBundleIdentifier"]:
+              raise SystemExit("Watch companion does not point to the iPhone bundle")
+          for key in ["CFBundleVersion", "CFBundleShortVersionString", "CFBundleDisplayName"]:
+              if info[phone][key] != info[watch][key]:
+                  raise SystemExit(f"App and Watch disagree on {key}")
+          print("Embedded Watch companion, versions and display names match")
+          PY

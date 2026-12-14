@@ -11,6 +11,7 @@ struct AIWorkoutLogSheet: View {
     @State private var draft: WorkoutDraft?
     @State private var showAISettings = false
     @State private var didSave = false
+    @State private var inputChanged = false
     @StateObject private var speechRecognizer = SpeechRecognizerService()
 
     var body: some View {
@@ -23,7 +24,7 @@ struct AIWorkoutLogSheet: View {
                         inputCard
                             .disabled(isLoading)
                             .onChange(of: rawText) { _, _ in
-                                draft = nil
+                                inputChanged = draft != nil
                                 errorMessage = nil
                             }
 
@@ -43,8 +44,10 @@ struct AIWorkoutLogSheet: View {
                             .glassCard()
                         }
 
+                        ChangedDraftInputNotice(inputChanged: $inputChanged)
+                            .disabled(isLoading)
                         if draft != nil {
-                            draftEditorSection.disabled(isLoading || didSave)
+                            draftEditorSection.disabled(inputChanged || isLoading || didSave)
                         }
                     }
                     .padding()
@@ -52,11 +55,9 @@ struct AIWorkoutLogSheet: View {
             }
             .navigationTitle("AI 随手记训练")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(DraftDismissal(hasUnsavedInput: draft != nil || !rawText.isEmpty,
+                                      beforeClose: { speechRecognizer.stopRecording() }))
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         speechRecognizer.stopRecording()
@@ -65,6 +66,8 @@ struct AIWorkoutLogSheet: View {
                         Image(systemName: "gearshape")
                             .foregroundStyle(AppTheme.workingBlue)
                     }
+                    .accessibilityLabel("AI 设置")
+                    .disabled(isLoading)
                 }
             }
             .sheet(isPresented: $showAISettings) {
@@ -118,10 +121,11 @@ struct AIWorkoutLogSheet: View {
 
                 AIRequestButton(
                     title: "AI 整理草稿", userText: rawText,
-                    beforeReview: { speechRecognizer.stopRecording() },
+                    replacesDraft: draft != nil, beforeReview: { speechRecognizer.stopRecording() },
                     isLoading: $isLoading, errorMessage: $errorMessage
                 ) { provider in
                     draft = try await provider.parseWorkout(text: rawText, referenceDate: Date())
+                    inputChanged = false
                 }
             }
 
@@ -166,7 +170,7 @@ struct AIWorkoutLogSheet: View {
     }
 
     private func saveDraftToHistory() {
-        guard let currentDraft = draft, !didSave, !isLoading else { return }
+        guard let currentDraft = draft, !didSave, !isLoading, !inputChanged else { return }
         do {
             try RecordStore.saveWorkout(currentDraft, in: modelContext)
             didSave = true

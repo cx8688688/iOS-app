@@ -6,6 +6,7 @@ struct AIRequestButton: View {
     let userText: String
     var imageData: Data?
     var secondRequestText: String?
+    var replacesDraft = false
     var beforeReview: () -> Void = {}
     @Binding var isLoading: Bool
     @Binding var errorMessage: String?
@@ -68,7 +69,11 @@ struct AIRequestButton: View {
                         }
                     }
                     Section {
-                        Button("确认发送") { startRequest() }
+                        if replacesDraft {
+                            Text("生成成功后会替换当前草稿，包括你在草稿里手动修改的内容。")
+                                .font(.footnote)
+                        }
+                        Button(replacesDraft ? "确认发送并重新生成" : "确认发送") { startRequest() }
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .disabled(configurationProblem != nil || isLoading)

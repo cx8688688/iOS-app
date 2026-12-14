@@ -1,5 +1,48 @@
 import SwiftUI
 
+struct DraftDismissal: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    let hasUnsavedInput: Bool
+    var isSaving = false
+    var beforeClose: () -> Void = {}
+    @State private var confirmClose = false
+
+    func body(content: Content) -> some View {
+        content
+            .interactiveDismissDisabled(isSaving || hasUnsavedInput)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") {
+                        beforeClose()
+                        if hasUnsavedInput { confirmClose = true }
+                        else { dismiss() }
+                    }
+                    .disabled(isSaving)
+                }
+            }
+            .alert("放弃未保存的内容？", isPresented: $confirmClose) {
+                Button("放弃并关闭", role: .destructive) { dismiss() }
+                Button("继续编辑", role: .cancel) {}
+            }
+    }
+}
+
+struct ChangedDraftInputNotice: View {
+    @Binding var inputChanged: Bool
+
+    var body: some View {
+        if inputChanged {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("输入已更改。下方保留了上次的草稿，你可以重新生成，或继续核对上次结果。")
+                Button("继续核对上次结果") { inputChanged = false }
+                    .frame(minHeight: 44)
+            }
+            .font(.footnote)
+            .glassCard()
+        }
+    }
+}
+
 struct DraftWarnings: View {
     let warnings: [String]
 

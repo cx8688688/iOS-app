@@ -2,13 +2,12 @@ import SwiftData
 import SwiftUI
 
 struct AIWeeklyPlanSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
     @State private var input = WeeklyPlanInput(
         daysPerWeek: 4, scene: .gym, goal: BodyProfile.load().dietGoal, extraNotes: ""
     )
     @State private var isLoading = false
     @State private var showSettings = false
+    @State private var proposal: WeekProposal?
 
     var body: some View {
         NavigationStack {
@@ -34,15 +33,15 @@ struct AIWeeklyPlanSheet: View {
                         }
                         .glassCard()
                         .disabled(isLoading)
-                        WeeklyPlanComposer(input: input, isLoading: $isLoading)
+                        WeeklyPlanComposer(input: input, isLoading: $isLoading, proposal: $proposal)
                     }
                     .padding()
                 }
             }
             .navigationTitle("AI 周计划")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(DraftDismissal(hasUnsavedInput: proposal != nil || isLoading || !input.extraNotes.isEmpty))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("AI 设置")
@@ -69,6 +68,12 @@ private struct TrainingScheduleFields: View {
     }
 }
 
+private struct WeekProposal {
+    var draft: WeeklyPlanDraft
+    let input: WeeklyPlanInput
+    let dietaryRequest: String?
+}
+
 private struct WeeklyPlanComposer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -77,18 +82,16 @@ private struct WeeklyPlanComposer: View {
     let input: WeeklyPlanInput
     var dietaryRequest: String?
     @Binding var isLoading: Bool
+    @Binding var proposal: WeekProposal?
     var onActivated: () -> Void = {}
 
-    @State private var draft: WeeklyPlanDraft?
-    @State private var generatedInput: WeeklyPlanInput?
-    @State private var generatedDietaryRequest: String?
     @State private var errorMessage: String?
     @State private var saveError: String?
     @State private var showReplaceConfirmation = false
     @State private var didSave = false
 
     private var inputChanged: Bool {
-        generatedInput != input || generatedDietaryRequest != dietaryRequest
+        proposal?.input != input || proposal?.dietaryRequest != dietaryRequest
     }
 
     var body: some View {
@@ -96,6 +99,7 @@ private struct WeeklyPlanComposer: View {
             AIRequestButton(
                 title: dietaryRequest == nil ? "生成一周训练计划" : "生成训练计划和饮食建议",
                 userText: input.userText, secondRequestText: dietaryRequest,
+                replacesDraft: proposal != nil,
                 isLoading: $isLoading, errorMessage: $errorMessage
             ) { provider in
                 var result = try await provider.generateWeeklyPlan(input)
@@ -108,17 +112,15 @@ private struct WeeklyPlanComposer: View {
                     }
                 }
                 try Task.checkCancellation()
-                generatedInput = input
-                generatedDietaryRequest = dietaryRequest
-                draft = result
+                proposal = WeekProposal(draft: result, input: input, dietaryRequest: dietaryRequest)
             }
 
             if isLoading { AIThinkingCard(scene: .workoutPlan) }
             if let errorMessage {
                 Text(verbatim: errorMessage).font(.footnote).foregroundStyle(AppTheme.failureRed)
             }
-            if let editing = Binding($draft) {
-                WeeklyPlanEditor(draft: editing)
+            if let editing = Binding($proposal) {
+                WeeklyPlanEditor(draft: editing.draft)
                     .glassCard()
                     .disabled(isLoading || didSave)
 
@@ -159,7 +161,7 @@ private struct WeeklyPlanComposer: View {
     }
 
     private func activate() {
-        guard let draft, !inputChanged, !didSave, !isLoading else { return }
+        guard let draft = proposal?.draft, !inputChanged, !didSave, !isLoading else { return }
         do {
             try RecordStore.activate(draft, in: modelContext)
             didSave = true
@@ -183,6 +185,8 @@ struct WeightLossPlanSheet: View {
     @State private var isLoading = false
     @State private var showWeightLossEvidence = false
     @State private var showProfile = false
+    @State private var proposal: WeekProposal?
+    @State private var confirmGoalOnly = false
 
     init() {
         let profile = BodyProfile.load()
@@ -247,8 +251,8 @@ struct WeightLossPlanSheet: View {
                                     Button("查看计算依据") { showWeightLossEvidence = true }
                                         .font(.footnote.bold())
                                     Button("仅启用热量目标（无需 AI）") {
-                                        targetProfile.save()
-                                        dismiss()
+                                        if proposal == nil { saveGoal() }
+                                        else { confirmGoalOnly = true }
                                     }
                                     .buttonStyle(.bordered)
                                 }
@@ -271,7 +275,7 @@ struct WeightLossPlanSheet: View {
                             .glassCard()
                             .disabled(isLoading)
 
-                            WeeklyPlanComposer(input: input, dietaryRequest: dietaryRequest, isLoading: $isLoading) {
+                            WeeklyPlanComposer(input: input, dietaryRequest: dietaryRequest, isLoading: $isLoading, proposal: $proposal) {
                                 targetProfile.save()
                             }
                         }
@@ -281,8 +285,10 @@ struct WeightLossPlanSheet: View {
             }
             .navigationTitle("减重计划")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+            .modifier(DraftDismissal(hasUnsavedInput: proposal != nil || isLoading || !dietHabit.isEmpty))
+            .alert("只启用热量目标并放弃新计划草稿？", isPresented: $confirmGoalOnly) {
+                Button("只启用热量目标", role: .destructive) { saveGoal() }
+                Button("继续编辑", role: .cancel) {}
             }
             .sheet(isPresented: $showProfile, onDismiss: {
                 targetWeightKg = min(150, max(38, (profile.weightKg - 5).rounded()))
@@ -291,5 +297,10 @@ struct WeightLossPlanSheet: View {
                 ScienceEvidenceSheet(initialTopic: ScienceEvidenceLibrary.topics(for: .weightLoss).first)
             }
         }
+    }
+
+    private func saveGoal() {
+        targetProfile.save()
+        dismiss()
     }
 }

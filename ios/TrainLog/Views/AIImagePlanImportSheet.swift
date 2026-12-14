@@ -11,6 +11,7 @@ struct AIImagePlanImportSheet: View {
     @State private var errorMessage: String?
     @State private var draft: TemplateDraft?
     @State private var didSave = false
+    @State private var inputChanged = false
 
     var body: some View {
         NavigationStack {
@@ -24,22 +25,23 @@ struct AIImagePlanImportSheet: View {
                             TextField("可补充图片里看不清的内容", text: $extraNote, axis: .vertical)
                                 .textFieldStyle(.roundedBorder)
                             AIRequestButton(
-                                title: "识别训练模板", userText: extraNote, imageData: imageData,
+                                title: "识别训练模板", userText: extraNote, imageData: imageData, replacesDraft: draft != nil,
                                 isLoading: $isLoading, errorMessage: $errorMessage
                             ) { provider in
                                 guard let imageData else { throw AIError.emptyInput }
                                 draft = try await provider.importTemplateFromImage(text: extraNote, imageJPEGData: imageData)
+                                inputChanged = false
                             }
                             .disabled(preparingImage || imageData == nil)
                         }
                         .glassCard()
                         .disabled(isLoading)
                         .onChange(of: imageData) { _, _ in
-                            draft = nil
+                            inputChanged = draft != nil
                             errorMessage = nil
                         }
                         .onChange(of: extraNote) { _, _ in
-                            draft = nil
+                            inputChanged = draft != nil
                             errorMessage = nil
                         }
 
@@ -48,6 +50,8 @@ struct AIImagePlanImportSheet: View {
                             Text(verbatim: errorMessage).font(.footnote).foregroundStyle(AppTheme.failureRed)
                         }
 
+                        ChangedDraftInputNotice(inputChanged: $inputChanged)
+                            .disabled(isLoading || preparingImage)
                         if let editing = Binding($draft) {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("核对识别结果").font(.headline)
@@ -57,7 +61,7 @@ struct AIImagePlanImportSheet: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .glassCard()
-                            .disabled(isLoading || didSave || preparingImage)
+                            .disabled(inputChanged || isLoading || didSave || preparingImage)
                         }
                     }
                     .padding()
@@ -65,14 +69,12 @@ struct AIImagePlanImportSheet: View {
             }
             .navigationTitle("图片导入计划")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-            }
+            .modifier(DraftDismissal(hasUnsavedInput: draft != nil || imageData != nil || !extraNote.isEmpty))
         }
     }
 
     private func saveTemplate() {
-        guard let draft, !didSave, !isLoading else { return }
+        guard let draft, !didSave, !isLoading, !inputChanged else { return }
         do {
             try RecordStore.saveTemplate(draft, in: modelContext)
             didSave = true

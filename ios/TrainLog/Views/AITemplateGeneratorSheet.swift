@@ -11,6 +11,7 @@ struct AITemplateGeneratorSheet: View {
     @State private var draft: TemplateDraft?
     @State private var showAISettings = false
     @State private var didSave = false
+    @State private var inputChanged = false
     @StateObject private var speechRecognizer = SpeechRecognizerService()
 
     var body: some View {
@@ -61,10 +62,11 @@ struct AITemplateGeneratorSheet: View {
 
                                 AIRequestButton(
                                     title: "AI 生成模板", userText: promptText,
-                                    beforeReview: { speechRecognizer.stopRecording() },
+                                    replacesDraft: draft != nil, beforeReview: { speechRecognizer.stopRecording() },
                                     isLoading: $isLoading, errorMessage: $errorMessage
                                 ) { provider in
                                     draft = try await provider.generateTemplate(prompt: promptText)
+                                    inputChanged = false
                                 }
                             }
 
@@ -77,7 +79,7 @@ struct AITemplateGeneratorSheet: View {
                         .glassCard()
                         .disabled(isLoading)
                         .onChange(of: promptText) { _, _ in
-                            draft = nil
+                            inputChanged = draft != nil
                             errorMessage = nil
                         }
 
@@ -97,6 +99,8 @@ struct AITemplateGeneratorSheet: View {
                             .glassCard()
                         }
 
+                        ChangedDraftInputNotice(inputChanged: $inputChanged)
+                            .disabled(isLoading)
                         if let editing = Binding($draft) {
                             VStack(alignment: .leading, spacing: 14) {
                                 Text("模板预览").font(.headline)
@@ -106,7 +110,7 @@ struct AITemplateGeneratorSheet: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .glassCard()
-                            .disabled(isLoading || didSave)
+                            .disabled(inputChanged || isLoading || didSave)
                         }
                     }
                     .padding()
@@ -114,11 +118,9 @@ struct AITemplateGeneratorSheet: View {
             }
             .navigationTitle("AI 制作训练模板")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(DraftDismissal(hasUnsavedInput: draft != nil || !promptText.isEmpty,
+                                      beforeClose: { speechRecognizer.stopRecording() }))
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         speechRecognizer.stopRecording()
@@ -127,6 +129,8 @@ struct AITemplateGeneratorSheet: View {
                         Image(systemName: "gearshape")
                             .foregroundStyle(AppTheme.workingBlue)
                     }
+                    .accessibilityLabel("AI 设置")
+                    .disabled(isLoading)
                 }
             }
             .sheet(isPresented: $showAISettings) {
@@ -139,7 +143,7 @@ struct AITemplateGeneratorSheet: View {
     }
 
     private func saveTemplate() {
-        guard let currentDraft = draft, !didSave, !isLoading else { return }
+        guard let currentDraft = draft, !didSave, !isLoading, !inputChanged else { return }
         do {
             try RecordStore.saveTemplate(currentDraft, in: modelContext)
             didSave = true

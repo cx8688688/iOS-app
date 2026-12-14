@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct MealCaptureSheet: View {
-    @Environment(\.dismiss) private var dismiss
     let targetDate: Date
     @State private var manual: Bool
     @State private var descriptionText = ""
@@ -13,7 +12,6 @@ struct MealCaptureSheet: View {
     @State private var estimate: MealForm?
     @State private var inputChanged = false
     @State private var saving = false
-    @State private var confirmClose = false
     @State private var showAISettings = false
 
     init(targetDate: Date, manual: Bool = false) {
@@ -48,14 +46,8 @@ struct MealCaptureSheet: View {
                         if manual {
                             MealDraftEditor(form: $manualForm, saving: $saving)
                         } else if let form = Binding($estimate) {
-                            if inputChanged {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("照片或描述已更改。下方仍是上次的估算，重新估算会替换这份草稿。")
-                                    Button("继续核对上次结果") { inputChanged = false }
-                                }
-                                .font(.footnote)
-                                .glassCard()
-                            }
+                            ChangedDraftInputNotice(inputChanged: $inputChanged)
+                                .disabled(isLoading || preparingImage)
                             MealDraftEditor(form: form, saving: $saving)
                                 .id(form.wrappedValue.source.id)
                                 .disabled(inputChanged || isLoading || preparingImage)
@@ -71,24 +63,13 @@ struct MealCaptureSheet: View {
             }
             .navigationTitle("记一餐")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(DraftDismissal(hasUnsavedInput: hasUnsavedInput, isSaving: saving))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") {
-                        if hasUnsavedInput { confirmClose = true }
-                        else { dismiss() }
-                    }
-                    .disabled(saving)
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Button { showAISettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("AI 设置")
                         .disabled(isLoading || saving)
                 }
-            }
-            .interactiveDismissDisabled(saving || hasUnsavedInput)
-            .alert("放弃这餐的草稿？", isPresented: $confirmClose) {
-                Button("放弃并关闭", role: .destructive) { dismiss() }
-                Button("继续编辑", role: .cancel) {}
             }
             .sheet(isPresented: $showAISettings) { AISettingsSheet() }
         }
@@ -109,6 +90,7 @@ struct MealCaptureSheet: View {
             }
             AIRequestButton(
                 title: estimate == nil ? "估算这餐热量" : "重新估算这餐", userText: descriptionText, imageData: imageData,
+                replacesDraft: estimate != nil,
                 isLoading: $isLoading, errorMessage: $errorMessage
             ) { provider in
                 let result = try await provider.estimateMeal(text: descriptionText, imageJPEGData: imageData)

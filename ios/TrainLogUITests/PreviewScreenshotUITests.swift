@@ -43,13 +43,32 @@ final class PreviewScreenshotUITests: XCTestCase {
     }
 
     @MainActor
+    func testTemplateInputRequiresConfirmationToDiscard() {
+        let app = launch()
+        tap(app.tabBars.firstMatch.buttons["计划"])
+        tap(app.buttons["plan.add"])
+        tap(app.buttons["语音 / 文字让 AI 做模板"])
+        tap(app.buttons["填入示例"])
+        tap(app.buttons["关闭"])
+        tap(app.alerts.firstMatch.buttons["继续编辑"])
+        let generate = app.buttons["AI 生成模板"]
+        XCTAssertTrue(generate.waitForExistence(timeout: 5))
+        XCTAssertTrue(generate.isEnabled)
+        tap(app.buttons["关闭"])
+        tap(app.alerts.firstMatch.buttons["放弃并关闭"])
+        XCTAssertTrue(app.buttons["plan.add"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testMealCaptureOffersPhotosAndRejectsEmptyManualMeal() {
         let app = launch()
         tap(app.buttons["home.meal"])
         XCTAssertTrue(app.navigationBars["记一餐"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["photo.camera"].exists)
         XCTAssertTrue(app.buttons["photo.library"].exists)
-        XCTAssertFalse(app.buttons["估算这餐热量"].isEnabled)
+        let estimate = app.buttons["估算这餐热量"]
+        XCTAssertTrue(estimate.exists)
+        XCTAssertFalse(estimate.isEnabled)
         capture(name: "07-meal")
         tap(app.segmentedControls.buttons["手动填写"])
         let save = app.buttons["meal.save"]

@@ -118,12 +118,23 @@ struct WeeklyPlanEditor: View {
                 Text(verbatim: draft.goalSummary).font(.subheadline)
             }
             DraftWarnings(warnings: draft.uncertainties)
-            Text("展开训练日可调整动作、组别、重量和次数。缺失值可留空。")
+            Text("展开训练日可调换日期、修改动作和组数。重量和次数可以留空。")
                 .font(.footnote).foregroundStyle(.secondary)
             ForEach($draft.days) { $day in
                 Divider()
                 if let template = Binding($day.templateDraft) {
                     DisclosureGroup {
+                        Menu {
+                            ForEach(draft.days.filter { $0.weekday != day.weekday }) { target in
+                                Button("\(target.weekday.fullLabel) · \(target.label)") {
+                                    draft.swapSchedule(day.weekday, with: target.weekday)
+                                }
+                            }
+                        } label: {
+                            Label("与其他日期互换", systemImage: "arrow.left.arrow.right")
+                                .font(.subheadline.weight(.medium))
+                                .frame(minHeight: 44)
+                        }
                         TextField("当天模板名", text: $day.label)
                             .textFieldStyle(.roundedBorder)
                             .padding(.vertical, 8)

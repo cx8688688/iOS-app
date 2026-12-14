@@ -265,44 +265,35 @@ enum AIDraftParser {
     }
 
     static func materializeWeeklyPlan(
-        from draft: WeeklyPlanDraft,
-        now: Date = Date()
+        from draft: WeeklyPlanDraft, updating existing: WeeklyPlan? = nil, now: Date = Date()
     ) -> (plan: WeeklyPlan, templates: [WorkoutTemplate]) {
-        let plan = WeeklyPlan(
-            name: draft.name,
-            goalSummary: draft.goalSummary,
-            createdAt: now,
-            updatedAt: now
-        )
+        let plan = existing ?? WeeklyPlan(name: draft.name, createdAt: now, updatedAt: now)
+        plan.name = draft.name
+        plan.updatedAt = now
+        plan.goalSummary = draft.goalSummary
         plan.sourceText = draft.rawInput
         plan.dietAdvice = draft.dietAdvice
         var createdTemplates: [WorkoutTemplate] = []
-        var planItems: [WeeklyPlanItem] = []
 
-        for dayDraft in draft.days {
-            if !dayDraft.isRestDay, let tplDraft = dayDraft.templateDraft {
-                let template = makeWorkoutTemplate(from: tplDraft, now: now)
-                template.name = dayDraft.label
-                createdTemplates.append(template)
-                let item = WeeklyPlanItem(
-                    weekday: dayDraft.weekday,
-                    label: dayDraft.label,
-                    templateId: template.id,
-                    isRestDay: false
-                )
-                planItems.append(item)
+        for day in draft.days {
+            let item: WeeklyPlanItem
+            if let saved = plan.item(for: day.weekday) {
+                item = saved
             } else {
-                let item = WeeklyPlanItem(
-                    weekday: dayDraft.weekday,
-                    label: dayDraft.label.isEmpty ? "休息日" : dayDraft.label,
-                    templateId: nil,
-                    isRestDay: true
-                )
-                planItems.append(item)
+                item = WeeklyPlanItem(weekday: day.weekday, label: day.label)
+                plan.days.append(item)
+            }
+            item.label = day.label
+            item.isRestDay = day.isRestDay
+            if let templateDraft = day.templateDraft, !day.isRestDay {
+                let template = makeWorkoutTemplate(from: templateDraft, now: now)
+                template.name = day.label
+                createdTemplates.append(template)
+                item.templateId = template.id
+            } else {
+                item.templateId = nil
             }
         }
-
-        plan.days = planItems
         return (plan, createdTemplates)
     }
 

@@ -41,34 +41,50 @@ struct EditableFood: Identifiable, Equatable {
     }
 }
 
-struct MealDraftEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var healthKit: HealthKitService
+struct MealForm: Equatable {
     let source: MealDraft
+    var rows: [EditableFood]
+    var mealType: MealType
+    var timestamp: Date
 
-    @State private var rows: [EditableFood]
-    @State private var mealType: MealType
-    @State private var timestamp: Date
-    @State private var saving = false
-    @State private var saved = false
-    @State private var message: String?
-
-    init(source: MealDraft, targetDate: Date) {
-        self.source = source
-        _rows = State(initialValue: source.items.isEmpty ? [EditableFood()] : source.items.map(EditableFood.init))
-        _mealType = State(initialValue: source.mealType)
-        _timestamp = State(initialValue: targetDate)
+    init(source: MealDraft? = nil, targetDate: Date) {
+        let initial = source ?? MealDraft(
+            mealType: .lunch, items: [], notes: "", uncertainties: [], rawInput: ""
+        )
+        self.source = initial
+        rows = initial.items.isEmpty ? [EditableFood()] : initial.items.map(EditableFood.init)
+        mealType = initial.mealType
+        timestamp = targetDate
     }
 
-    private var edited: MealDraft? {
+    var hasContent: Bool {
+        !source.items.isEmpty || rows.contains {
+            [$0.name, $0.portion, $0.energy, $0.protein, $0.carbs, $0.fat].contains { !$0.isEmpty }
+        }
+    }
+
+    var edited: MealDraft? {
         let items = rows.compactMap(\.validated)
         guard !items.isEmpty, items.count == rows.count else { return nil }
         var result = source
         result.items = items
         result.mealType = mealType
+        guard AIDraftParser.isValidNumber(result.totalKcal) else { return nil }
         return result
     }
+}
+
+struct MealDraftEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @EnvironmentObject private var healthKit: HealthKitService
+    @Binding var form: MealForm
+    @Binding var saving: Bool
+    @State private var saved = false
+    @State private var message: String?
+
+    private var source: MealDraft { form.source }
+    private var edited: MealDraft? { form.edited }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -80,9 +96,9 @@ struct MealDraftEditor: View {
                         .font(.headline.monospacedDigit())
                 }
             }
-            DatePicker("用餐时间", selection: $timestamp, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("用餐时间", selection: $form.timestamp, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
                 .font(.subheadline)
-            Picker("餐次", selection: $mealType) {
+            Picker("餐次", selection: $form.mealType) {
                 ForEach(MealType.allCases) { type in Text(type.displayName).tag(type) }
             }
             .pickerStyle(.segmented)
@@ -92,15 +108,15 @@ struct MealDraftEditor: View {
                 Text("照片无法准确反映食材克重和用油。修改份量后，请一并核对热量和营养素。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            ForEach($rows) { $row in
+            ForEach($form.rows) { $row in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         TextField("食物名称", text: $row.name)
                             .accessibilityLabel("食物名称")
-                        if rows.count > 1 {
+                        if form.rows.count > 1 {
                             Button(role: .destructive) {
                                 let id = row.id
-                                rows.removeAll { $0.id == id }
+                                form.rows.removeAll { $0.id == id }
                             } label: {
                                 Image(systemName: "minus.circle").frame(width: 44, height: 44)
                             }
@@ -136,7 +152,7 @@ struct MealDraftEditor: View {
             }
 
             Button {
-                rows.append(EditableFood())
+                form.rows.append(EditableFood())
             } label: {
                 Label("再加一种食物", systemImage: "plus.circle")
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -159,7 +175,6 @@ struct MealDraftEditor: View {
             }
         }
         .disabled(saving || saved)
-        .interactiveDismissDisabled(saving)
         .glassCard()
         .alert(saved ? "本机已保存" : "未能保存这餐", isPresented: Binding(
             get: { message != nil }, set: { if !$0 { message = nil } }
@@ -182,7 +197,7 @@ struct MealDraftEditor: View {
         guard let edited, !saving, !saved else { return }
         saving = true
         do {
-            let entry = try RecordStore.saveMeal(edited, date: timestamp, in: modelContext)
+            let entry = try RecordStore.saveMeal(edited, date: form.timestamp, in: modelContext)
             saved = true
             let id = entry.id
             let kcal = entry.totalKcal

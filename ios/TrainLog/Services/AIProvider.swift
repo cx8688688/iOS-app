@@ -188,6 +188,19 @@ struct WeeklyPlanDraft: Equatable {
     var rawInput: String = ""
     var uncertainties: [String]
     var dietAdvice: String?
+
+    mutating func swapSchedule(_ first: Weekday, with second: Weekday) {
+        guard first != second, let a = days.firstIndex(where: { $0.weekday == first }),
+              let b = days.firstIndex(where: { $0.weekday == second }) else { return }
+        days.swapAt(a, b)
+        for (index, weekday) in [(a, first), (b, second)] {
+            let original = days[index].weekday
+            if days[index].label == "\(original.fullLabel)训练" {
+                days[index].label = "\(weekday.fullLabel)训练"
+            }
+            days[index].weekday = weekday
+        }
+    }
 }
 
 struct WeeklyPlanInput: Equatable {

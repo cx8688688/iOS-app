@@ -31,14 +31,6 @@ enum RecordStore {
         }
     }
 
-    static func replaceRecords(in context: ModelContext, _ changes: (ModelContext) throws -> Void) throws {
-        if context.hasChanges { try context.save() }
-        let writer = ModelContext(context.container)
-        writer.autosaveEnabled = false
-        try changes(writer)
-        try writer.save()
-    }
-
     static func saveTemplate(
         _ draft: TemplateDraft, replacing existing: WorkoutTemplate? = nil, in context: ModelContext
     ) throws {
@@ -97,12 +89,13 @@ enum RecordStore {
             if let template = day.templateDraft { try validate(template) }
         }
 
-        try replaceRecords(in: context) { writer in
-            let existing = try writer.fetch(FetchDescriptor<WeeklyPlan>())
-            let result = AIDraftParser.materializeWeeklyPlan(from: draft)
-            for plan in existing { writer.delete(plan) }
-            for template in result.templates { writer.insert(template) }
-            writer.insert(result.plan)
+        var lookup = FetchDescriptor<WeeklyPlan>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        lookup.fetchLimit = 1
+        let existing = try context.fetch(lookup).first
+        try commit(in: context) {
+            let result = AIDraftParser.materializeWeeklyPlan(from: draft, updating: existing)
+            for template in result.templates { context.insert(template) }
+            if existing == nil { context.insert(result.plan) }
         }
     }
 

@@ -64,6 +64,51 @@ final class AIFlowTests: XCTestCase {
         XCTAssertThrowsError(try AIDraftParser.parseWeeklyPlanDraft(from: valid, rawInput: "", expectedTrainingDays: 3))
     }
 
+    func testSwapDayKeepsEditedSetsAndWeeklyTrainingCount() throws {
+        var draft = try AIDraftParser.parseWeeklyPlanDraft(
+            from: PreviewProtocol.validPlan, rawInput: "两天", expectedTrainingDays: 2
+        )
+        draft.days[0].templateDraft?.exercises[0].sets[0].reps = 14
+        draft.swapSchedule(.monday, with: .sunday)
+        XCTAssertEqual(draft.days.map(\.weekday), Weekday.allCases)
+        XCTAssertTrue(draft.days[0].isRestDay)
+        XCTAssertEqual(draft.days[6].label, "周日训练")
+        XCTAssertEqual(draft.days[6].templateDraft?.exercises[0].sets[0].reps, 14)
+        draft.days[6].label = "我的计划"
+        draft.swapSchedule(.thursday, with: .sunday)
+        XCTAssertEqual(draft.days[3].label, "我的计划")
+        XCTAssertEqual(draft.days[3].templateDraft?.exercises[0].name, "俯卧撑")
+        XCTAssertEqual(draft.days.filter { !$0.isRestDay }.count, 2)
+        XCTAssertEqual(Set(draft.days.map(\.id)).count, 7)
+    }
+
+    func testManualAndPhotoCorrectionsRetainIndependentFields() throws {
+        let now = Date()
+        let source = try AIDraftParser.parseMealDraft(
+            from: #"{"meal_type":"lunch","items":[{"name":"米饭","portion":"一碗","kcal":230}]}"#,
+            rawInput: "午餐"
+        )
+        var photo = MealForm(source: source, targetDate: now)
+        var manual = MealForm(targetDate: now)
+        XCTAssertFalse(manual.hasContent)
+        XCTAssertNil(manual.edited)
+        photo.rows[0].energy = "115"
+        photo.rows[0].portion = "半碗"
+        manual.rows[0].name = "豆浆"
+        manual.rows[0].energy = "90"
+        manual.mealType = .breakfast
+        XCTAssertTrue(manual.hasContent)
+        XCTAssertEqual(photo.edited?.totalKcal, 115)
+        XCTAssertEqual(photo.edited?.items.first?.portion, "半碗")
+        XCTAssertEqual(photo.source.totalKcal, 230)
+        XCTAssertEqual(photo.edited?.rawInput, "午餐")
+        XCTAssertEqual(manual.edited?.totalKcal, 90)
+        XCTAssertEqual(manual.edited?.mealType, .breakfast)
+        XCTAssertEqual(photo.edited?.mealType, .lunch)
+        manual.rows.append(EditableFood())
+        XCTAssertNil(manual.edited)
+    }
+
     func testMealCorrectionDoesNotInventMissingMacrosOrAcceptImpossibleNumbers() throws {
         let draft = try AIDraftParser.parseMealDraft(
             from: #"{"meal_type":"lunch","items":[{"name":"拌面","portion":"一碗","kcal":420.5,"protein_g":18}]}"#,
@@ -155,13 +200,17 @@ final class AIFlowTests: XCTestCase {
         XCTAssertNotEqual(copy.sortedExercises.first?.id, draft.exercises.first?.id)
     }
 
-    @MainActor
-    func testPlanActivationRollbackAndMealRetryInSwiftData() async throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try ModelContainer(
+    private func planContainer() throws -> ModelContainer {
+        try ModelContainer(
             for: WeeklyPlan.self, WeeklyPlanItem.self, WorkoutTemplate.self, TemplateExercise.self,
-            TemplateSet.self, MealEntry.self, FoodItem.self, configurations: config
+            TemplateSet.self, MealEntry.self, FoodItem.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
+    }
+
+    @MainActor
+    func testPlanActivationRetriesWithoutInvalidatingDaysOrOverwritingTemplates() async throws {
+        let container = try planContainer()
         let context = container.mainContext
         var draft = try AIDraftParser.parseWeeklyPlanDraft(
             from: PreviewProtocol.validPlan, rawInput: "两天", expectedTrainingDays: 2
@@ -171,45 +220,77 @@ final class AIFlowTests: XCTestCase {
         let first = try XCTUnwrap(context.fetch(FetchDescriptor<WeeklyPlan>()).first)
         XCTAssertEqual(first.sourceText, "两天")
         XCTAssertEqual(first.dietAdvice, "示例建议")
-        XCTAssertEqual(first.days.count, 7)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutTemplate>()), 2)
+        let visibleDays = first.sortedDays
+        XCTAssertEqual(visibleDays.count, 7)
+        let initialIDs = visibleDays.map(\.id)
+        let initialTemplateIDs = Set(visibleDays.compactMap(\.templateId))
+        XCTAssertEqual(initialTemplateIDs.count, 2)
         let firstID = first.id
         draft.days[0].templateDraft?.exercises[0].name = "  "
         XCTAssertThrowsError(try RecordStore.activate(draft, in: context))
-        XCTAssertEqual(try context.fetch(FetchDescriptor<WeeklyPlan>()).first?.id, firstID)
+        XCTAssertEqual(Set(first.days.compactMap(\.templateId)), initialTemplateIDs)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutTemplate>()), 2)
+        draft.name = "下一周"
+        draft.days[0].templateDraft?.exercises[0].name = "窄距俯卧撑"
+        draft.days[0].label = "窄距训练"
+        draft.dietAdvice = nil
+        try RecordStore.activate(draft, in: context)
+        XCTAssertEqual(visibleDays.first?.label, "窄距训练")
+        XCTAssertEqual(visibleDays.map(\.id), initialIDs)
+        let reader = ModelContext(container)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<WeeklyPlan>()), 1)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<WeeklyPlanItem>()), 7)
+        let saved = try XCTUnwrap(reader.fetch(FetchDescriptor<WeeklyPlan>()).first)
+        XCTAssertEqual(saved.id, firstID)
+        XCTAssertEqual(saved.name, "下一周")
+        XCTAssertEqual(saved.sortedDays.map(\.id), initialIDs)
+        XCTAssertNil(saved.dietAdvice)
+        XCTAssertTrue(saved.days.allSatisfy { $0.plan?.id == saved.id })
+        let templates = try reader.fetch(FetchDescriptor<WorkoutTemplate>())
+        XCTAssertEqual(templates.count, 4)
+        XCTAssertEqual(templates.filter { initialTemplateIDs.contains($0.id) }.count, 2)
+        XCTAssertTrue(templates.contains {
+            $0.id == saved.item(for: .monday)?.templateId && $0.exercises.first?.name == "窄距俯卧撑"
+        })
+    }
 
+    @MainActor
+    func testInterruptedWeekUpdateRollsBackNewTemplatesAndSupportsRetry() async throws {
         struct Interrupted: Error {}
+        let container = try planContainer()
+        let context = container.mainContext
+        var draft = try AIDraftParser.parseWeeklyPlanDraft(
+            from: PreviewProtocol.validPlan, rawInput: "旧要求", expectedTrainingDays: 2
+        )
+        try RecordStore.activate(draft, in: context)
+        let first = try XCTUnwrap(context.fetch(FetchDescriptor<WeeklyPlan>()).first)
+        let dayIDs = first.sortedDays.map(\.id)
+        let templateIDs = first.sortedDays.compactMap(\.templateId)
+        draft.name = "新计划"
+        draft.days[0].label = "新训练日"
         XCTAssertThrowsError(try RecordStore.commit(in: context) {
-            first.name = "未保存"
+            let replacement = AIDraftParser.materializeWeeklyPlan(from: draft, updating: first)
+            for template in replacement.templates { context.insert(template) }
             context.insert(MealEntry())
             throw Interrupted()
-        })
-        XCTAssertEqual(try context.fetch(FetchDescriptor<WeeklyPlan>()).first?.id, firstID)
-        XCTAssertEqual(first.name, "居家练习")
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MealEntry>()), 0)
-        let dayIDs = Set(first.days.map(\.id))
-        XCTAssertThrowsError(try RecordStore.replaceRecords(in: context) { writer in
-            let old = try XCTUnwrap(writer.fetch(FetchDescriptor<WeeklyPlan>()).first)
-            XCTAssertEqual(old.id, firstID)
-            writer.delete(old)
-            writer.insert(MealEntry())
-            throw Interrupted()
         }) { XCTAssertTrue($0 is Interrupted) }
-        let restored = try XCTUnwrap(context.fetch(FetchDescriptor<WeeklyPlan>()).first)
-        XCTAssertEqual(restored.id, firstID)
-        XCTAssertEqual(Set(restored.days.map(\.id)), dayIDs)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MealEntry>()), 0)
-        draft.days[0].templateDraft?.exercises[0].name = "窄距俯卧撑"
+        let reader = ModelContext(container)
+        let restored = try XCTUnwrap(reader.fetch(FetchDescriptor<WeeklyPlan>()).first)
+        XCTAssertEqual(restored.name, "居家练习")
+        XCTAssertEqual(restored.sortedDays.map(\.id), dayIDs)
+        XCTAssertEqual(restored.sortedDays.compactMap(\.templateId), templateIDs)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<MealEntry>()), 0)
+        XCTAssertEqual(try reader.fetchCount(FetchDescriptor<WorkoutTemplate>()), 2)
         try RecordStore.activate(draft, in: context)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WeeklyPlan>()), 1)
+        XCTAssertEqual(first.name, "新计划")
+        XCTAssertEqual(first.sortedDays.first?.label, "新训练日")
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutTemplate>()), 4)
-        let saved = try XCTUnwrap(context.fetch(FetchDescriptor<WeeklyPlan>()).first)
-        XCTAssertNotEqual(saved.id, firstID)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WeeklyPlanItem>()), 7)
-        XCTAssertTrue(saved.days.allSatisfy { $0.plan?.id == saved.id })
-        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutTemplate>()).contains {
-            $0.exercises.first?.name == "窄距俯卧撑"
-        })
+    }
+
+    @MainActor
+    func testMealRetryCreatesOneEntryWithOriginalText() async throws {
+        let container = try planContainer()
+        let context = container.mainContext
         var meal = MealDraft(mealType: .lunch, items: [], notes: "", uncertainties: [], rawInput: "午餐")
         XCTAssertThrowsError(try RecordStore.saveMeal(meal, date: Date(), in: context))
         meal.items = [MealDraftItem(name: "饭", portion: "一碗", kcal: 230)]

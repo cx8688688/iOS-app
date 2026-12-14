@@ -69,7 +69,7 @@ struct HomeWorkoutView: View {
                         }
 
                         HStack(spacing: 12) {
-                            aiStickyNoteCard
+                            assessmentCard
                             tearOffCalendarCard
                         }
 
@@ -152,7 +152,7 @@ struct HomeWorkoutView: View {
         }
     }
 
-    private var aiStickyNoteCard: some View {
+    private var assessmentCard: some View {
         Button {
             showAssessmentDetail = true
         } label: {
@@ -184,6 +184,8 @@ struct HomeWorkoutView: View {
             .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("home.assessment")
+        .accessibilityHint("查看今日状态和本机健康分析")
     }
 
     private var tearOffCalendarCard: some View {

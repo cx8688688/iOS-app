@@ -6,38 +6,82 @@ final class PreviewScreenshotUITests: XCTestCase {
     }
 
     @MainActor
-    func testCaptureMainTabScreenshots() {
+    private func launch() -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        return app
+    }
 
-        sleep(2)
-        capture(name: "01-home")
-
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
-
-        if tabBar.buttons["计划"].exists {
-            tabBar.buttons["计划"].tap()
-            sleep(1)
-            capture(name: "02-plan")
-        }
-
-        if tabBar.buttons["记录"].exists {
-            tabBar.buttons["记录"].tap()
-            sleep(1)
-            capture(name: "03-records")
-        }
-
-        if tabBar.buttons["自己"].exists {
-            tabBar.buttons["自己"].tap()
-            sleep(1)
-            capture(name: "04-profile")
+    @MainActor
+    func testCaptureMainTabScreenshots() {
+        let app = launch()
+        for (title, name) in [("主页", "01-home"), ("计划", "02-plan"), ("记录", "03-records"), ("自己", "04-profile")] {
+            tap(app.tabBars.firstMatch.buttons[title])
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+            capture(name: name)
         }
     }
 
+    @MainActor
+    func testReviewWeeklyPlanAndCancelBeforeSending() {
+        let app = launch()
+        tap(app.tabBars.firstMatch.buttons["计划"])
+        tap(app.buttons["plan.add"])
+        tap(app.buttons["让 AI 帮我排一周训练"])
+        XCTAssertTrue(app.navigationBars["AI 周计划"].waitForExistence(timeout: 5))
+        capture(name: "05-week")
+        tap(app.buttons["生成一周训练计划"])
+        XCTAssertTrue(app.navigationBars["发送前确认"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["检查 AI 设置"].exists)
+        capture(name: "06-review")
+        tap(app.buttons["取消"])
+        XCTAssertTrue(app.navigationBars["AI 周计划"].waitForExistence(timeout: 5))
+        tap(app.buttons["关闭"])
+        XCTAssertTrue(app.buttons["plan.add"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testMealCaptureOffersPhotosAndRejectsEmptyManualMeal() {
+        let app = launch()
+        tap(app.buttons["home.meal"])
+        XCTAssertTrue(app.navigationBars["记一餐"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["photo.camera"].exists)
+        XCTAssertTrue(app.buttons["photo.library"].exists)
+        XCTAssertFalse(app.buttons["估算这餐热量"].isEnabled)
+        capture(name: "07-meal")
+        tap(app.segmentedControls.buttons["手动填写"])
+        let save = app.buttons["meal.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        tap(app.buttons["关闭"])
+        XCTAssertTrue(app.buttons["home.meal"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLocalReportOpensWithoutConnectingToHealthOrAI() {
+        let app = launch()
+        tap(app.buttons["home.assessment"])
+        XCTAssertTrue(app.navigationBars["今日状态"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["苹果健康与本周训练"].exists)
+        capture(name: "08-health")
+        tap(app.buttons["完成"])
+        XCTAssertTrue(app.buttons["home.assessment"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let ready = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed, file: file, line: line)
+        element.tap()
+    }
+
+    @MainActor
     private func capture(name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

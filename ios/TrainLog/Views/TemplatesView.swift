@@ -100,6 +100,7 @@ struct TemplatesView: View {
                             .clipShape(Circle())
                     }
                     .accessibilityLabel("添加计划或模板")
+                    .accessibilityIdentifier("plan.add")
                 }
             }
             .sheet(isPresented: $creatingTemplate) { TemplateEditorView() }

@@ -94,9 +94,11 @@ schemes:
       targets:
         TrainLog: all
         TrainLogTests: [test]
+        TrainLogUITests: [test]
     test:
       targets:
         - TrainLogTests
+        - TrainLogUITests
   TrainLogPreview:
     build:
       targets:

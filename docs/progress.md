@@ -13,7 +13,7 @@
 - [x] [训练记录](m1-spec.md)与模板分离，回写需勾选。手表完练按编号合并，收到手机保存回执后移除待传记录。健康采集与同步失败分别提示。
 - [x] 数据库启动失败时提供重试，保留原文件。单模板、周计划、训练随手记和饮食草稿关闭前检查未保存输入。
 - [x] [Windows 装机流程](testflight-setup.md)支持本机生成证书请求、准备 P12，并用 GitHub 的 macOS 运行机归档。无签名检查与手动签名、内部上传分开。
-- [x] 开发者账号申请完成。账号持有人已确认手机和手表的两个 App ID 均已在 Apple 后台启用 HealthKit。设备上的授权和实际读写仍待验证。
+- [x] 两个 App ID 已在 Apple 后台启用 HealthKit，App Store Connect 已创建 iOS App 记录，状态为「准备提交」。设备上的授权和实际读写仍待验证。
 
 ## 验证依据
 
@@ -24,8 +24,8 @@
 
 ## 下一步
 
-- [ ] 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 用手机标识 `com.chenghao.trainlog` 创建一条 iOS App 记录。手表随手机应用分发。
-- [ ] 按[装机指南](testflight-setup.md)准备一张分发证书和两份描述文件。配置四项签名凭据，手动运行 `sign` 验证导出。
+- [ ] 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 的「App 信息」核对套装 ID 为 `com.chenghao.trainlog`。按[装机指南](testflight-setup.md)在 Windows 生成证书签名请求，申请一张 Apple Distribution 证书并为两端分别生成描述文件。
+- [ ] 配置四项签名凭据，手动运行 `sign` 验证导出。
 - [ ] 确认内部上传后再配置三项 API 凭据，手动运行 `upload-internal`。待 Apple 处理完成后，通过 TestFlight 安装到手机和手表，保留测试数据验证覆盖升级。
 - [ ] 首次安装先验证训练和餐食能保存、手表完练能回传。持续试用时核对 AI 周计划、拍照估算、本机健康分析、锁屏和 AirPods 播报，优先修复丢记录、重复记录和数据误发问题。
 

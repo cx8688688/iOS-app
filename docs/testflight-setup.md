@@ -24,16 +24,18 @@
 
 两个目标都只用基础 [HealthKit](https://developer.apple.com/documentation/healthkit/setting-up-healthkit)。保留临床记录、后台递送等额外选项为未选。若标识被其他团队占用，先暂停创建 App，统一修改 [project.yml](../ios/project.yml) 的两个 `PRODUCT_BUNDLE_IDENTIFIER` 和手表的 `INFOPLIST_KEY_WKCompanionAppBundleIdentifier`。手表标识以手机标识加 `.watchkitapp` 组成。改完重新跑 `verify`。
 
-在 [App Store Connect → App](https://appstoreconnect.apple.com/apps) 点「＋ → 新建 App」。手表随 iOS 构建上传，只创建一条记录。[新建 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-a-new-app/) · [手表 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-watchos-app-information/) · [字段与修改限制](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information/)
+在 [App Store Connect → App](https://appstoreconnect.apple.com/apps) 打开已有记录，在「App 信息」核对套装 ID。只有尚未创建记录时才点「＋ → 新建 App」。手表随 iOS 构建上传，只创建一条记录。[新建 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-a-new-app/) · [手表 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-watchos-app-information/) · [字段与修改限制](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information/)
 
 | 字段 | 建议填写 | 创建前核对 |
 | --- | --- | --- |
 | 平台 | iOS | 选择手机主应用 |
-| 名称 | `Vigor 训练随手记` | 以后台可用性为准，首次提审前可修改 |
+| 名称 | 使用已选定的商店名称 | 首次提审前可修改。[工程](../ios/project.yml)中手机和手表的显示名均为 `Vigor` |
 | 主要语言 | 简体中文 | 用于商店信息 |
 | 套装 ID | `com.chenghao.trainlog` | 首次上传构建后无法更改，勿选带 `.watchkitapp` 的标识 |
 | SKU | `VIGOR-IOS-001` | 仅供内部识别，团队内唯一，创建记录后无法更改 |
 | 用户访问权限 | 仅自己管理的团队可选完全访问权限 | 团队有其他成员时按需限制访问。测试员另在 TestFlight 中添加 |
+
+看到[「准备提交」](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-submission-statuses/)就说明记录已创建。进行 TestFlight 内测可继续准备证书，无需先提交 App Store 审核。
 
 ## 二、在 Windows 准备一张分发证书和两份描述文件
 

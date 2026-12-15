@@ -50,7 +50,7 @@ python -B .\ios\ci_scripts\prepare_signing.py csr
 ```
 
 - 填写邮箱，另设 16 至 128 位签名文件密码，使用不含空格的英文字符、数字或符号。密码输入不回显，保存在自己的密码管理器里。
-- 按 Win + R 打开 `%LOCALAPPDATA%\VigorSigning`。只将 `Vigor.certSigningRequest` 提交到 [Certificates → ＋ → Apple Distribution](https://developer.apple.com/account/resources/certificates/list)，下载证书到同一目录并命名为 `distribution.cer`。确认 Windows 已显示文件扩展名。将加密私钥 `Vigor.key` 留在本机并妥善备份。[Apple 的证书请求说明](https://developer.apple.com/cn/help/account/certificates/create-a-certificate-signing-request/)
+- 按 Win + R，粘贴 `%LOCALAPPDATA%\VigorSigning` 后回车。也可在 PowerShell 中执行 `explorer.exe "$env:LOCALAPPDATA\VigorSigning"`。只将 `Vigor.certSigningRequest` 提交到 [Certificates → ＋ → Apple Distribution](https://developer.apple.com/account/resources/certificates/list)，下载证书到同一目录并命名为 `distribution.cer`。确认 Windows 已显示文件扩展名。将加密私钥 `Vigor.key` 留在本机并妥善备份。[Apple 的证书请求说明](https://developer.apple.com/cn/help/account/certificates/create-a-certificate-signing-request/)
 - 在同一个 PowerShell 窗口继续执行以下命令，输入刚才设置的密码。成功后得到 `Vigor.p12`。脚本会拒绝覆盖已有文件。
 
 ```powershell
@@ -105,19 +105,22 @@ gh secret list --env $environment --repo $repo
 
 核对七个名称和当前提交。确认准备上传后在同一工作流新开一次 Run workflow，选 `native/ios-app` 和 `upload-internal`。构建号使用本工作流的[运行序号](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)。若上传中断，先查 Apple 后台是否已收到该版本，确需重试才新开运行。相同运行的 Re-run 会沿用构建号，脚本会拒绝重复上传。
 
-等待 Apple 处理完成，在「App → Vigor → TestFlight」核对构建号及「内部」标记。创建仅包含自己的内部测试组，先关闭自动分发，选择构建并邀请自己的 App Store Connect 用户。[内部测试说明](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+等待 Apple 处理完成，在「App」中按商店名称打开已有记录，进入「TestFlight」核对构建号及「内部」标记。创建仅包含自己的内部测试组，先关闭自动分发，选择构建并邀请自己的 App Store Connect 用户。[内部测试说明](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/add-internal-testers/)
 
 在与手表配对的 iPhone 上安装 [TestFlight](https://testflight.apple.com/)，接受邀请，先装 Vigor 手机端。打开 TestFlight 中 Vigor 的详细信息，在 Apple Watch 区域点安装或更新。核对手机及手表上的版本。内部测试构建有效期最长 90 天。
 
 ### 遇到问题时
 
-公开日志仅显示签名失败的环节。排查时提供运行链接和报错文字即可，保留签名材料在自己手中。
+遇到 Xcode 签名错误时，脚本在公开日志里给出失败阶段、退出码及能识别的目标和错误类别，隐藏原始诊断内容。排查时提供运行链接和公开报错即可，签名材料留在自己手中。
 
 | 现象 | 先检查 |
 | --- | --- |
+| Git 能推送，GitHub CLI 却提示登录失败 | 用 `gh api user --jq .login` 检查。若提示无法解析 `api.github.com`，先检查 GitHub CLI 的网络和 DNS 分流，恢复后再判断是否需要重新登录 |
 | 找不到 Run workflow 或签名任务跳过 | 用仓库所有者登录，核对分支为 `native/ios-app`，操作选 `sign`。推送和 `verify` 时跳过签名属于预期行为 |
 | 提示 `Missing environment secret` | 在 `vigor-testflight` 下核对缺失名称，检查是否误填成 Variable，核对分支规则 |
 | P12 导入失败 | 确认证书和本机私钥配套，`P12_PASSWORD` 与导出密码一致。密码应直接填写，文件需转 Base64 |
+| 两端都报 `profile not found` | 检查运行机上安装的描述文件、归档设置和导出配置是否使用了 Apple 原样签发的 UUID，包括字母大小写 |
+| `Invalid signed entitlements` | 核对 `codesign --display --entitlements - --xml` 是否返回可解析的权限清单。默认的可读文本不能直接交给 plist 解析器。[Apple 的签名权限说明](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) |
 | 提示描述文件、证书或 HealthKit 不匹配 | 核对两个 App ID、分发类型和证书。修改能力后应下载新描述文件，更新环境中对应的值 |
 | 上传成功但手机没有构建 | 先看 App Store Connect 的处理状态和合规提示，再核对内部组、构建版本及邀请邮箱 |
 

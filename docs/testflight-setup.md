@@ -88,8 +88,8 @@ gh secret list --env $environment --repo $repo
 
 1. 进入 [App Store Connect → 用户和访问](https://appstoreconnect.apple.com/access/users)，点「集成 → App Store Connect API」。若看到「请求访问权限」，先由账户持有人处理。
 2. 选择「团队密钥 → ＋」，例如取名 `Vigor Internal Upload`，职能选「开发者」。该权限可[上传构建](https://developer.apple.com/cn/help/app-store-connect/manage-builds/upload-builds/)。团队密钥的权限覆盖团队内所有 App，注意控制使用范围。[Apple API 密钥管理](https://developer.apple.com/cn/help/app-store-connect/get-started/app-store-connect-api/)
-3. 保存页面上的 Key ID 和 Issuer ID。Issuer ID 是带连字符的 UUID，与开发者 Team ID 不同。下载一次性提供的 `.p8`，安全备份，再将本机使用的副本放到 `%LOCALAPPDATA%\VigorSigning\AuthKey.p8`。
-4. 用同一个环境保存以下三项。后两项在终端的交互提示中分别填 Key ID 和 Issuer ID。
+3. 在「团队密钥」顶部点 [Issuer ID 旁的复制按钮](https://developer.apple.com/documentation/appstoreconnectapi/generating-tokens-for-api-requests)。它是 36 位 UUID，分为 `8-4-4-4-12` 五段。密钥所在行的 Key ID 为 10 位。下载一次性提供的 `.p8`，安全备份，再将本机使用的副本放到 `%LOCALAPPDATA%\VigorSigning\AuthKey.p8`。
+4. 用同一个环境保存以下三项。在终端的交互提示中分别填 Key ID 和 Issuer ID。若只需更正 Issuer ID，先设置 `$repo` 和 `$environment`，然后从 `$secure` 开始执行。格式检查不通过时保留环境中的原值。
 
 ```powershell
 cd H:\document\IOSAPP
@@ -99,15 +99,39 @@ $repo = 'cx8688688/iOS-app'
 $environment = 'vigor-testflight'
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$folder\AuthKey.p8")) | gh secret set ASC_PRIVATE_KEY_BASE64 --env $environment --repo $repo
 gh secret set ASC_KEY_ID --env $environment --repo $repo
-gh secret set ASC_ISSUER_ID --env $environment --repo $repo
+$secure = Read-Host -AsSecureString 'Issuer ID (8-4-4-4-12)'
+try {
+    $issuer = [System.Net.NetworkCredential]::new('', $secure).Password.Trim()
+    $id = [Guid]::Empty
+    if ($issuer.Length -ne 36 -or -not [Guid]::TryParseExact($issuer, 'D', [ref]$id) -or $id -eq [Guid]::Empty) {
+        throw 'Invalid Issuer ID'
+    }
+    $issuer | gh secret set ASC_ISSUER_ID --env $environment --repo $repo
+    if ($LASTEXITCODE -ne 0) { throw 'Could not save Issuer ID' }
+} finally {
+    $secure.Dispose()
+    $issuer = $null
+    $id = [Guid]::Empty
+}
 gh secret list --env $environment --repo $repo
 ```
 
-核对七个名称和当前提交。确认准备上传后在同一工作流新开一次 Run workflow，选 `native/ios-app` 和 `upload-internal`。构建号使用本工作流的[运行序号](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)。若上传中断，先查 Apple 后台是否已收到该版本，确需重试才新开运行。相同运行的 Re-run 会沿用构建号，脚本会拒绝重复上传。
+核对七个名称和当前提交。确认准备上传后，在 Vigor TestFlight 工作流新开一次 Run workflow，选 `native/ios-app` 和 `upload-internal`。构建号使用本工作流的[运行序号](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)。脚本会在归档前检查三项上传凭据的格式。相同运行的 Re-run 会沿用构建号，脚本会拒绝重复上传。
 
-等待 Apple 处理完成，在「App」中按商店名称打开已有记录，进入「TestFlight」核对构建号及「内部」标记。创建仅包含自己的内部测试组，先关闭自动分发，选择构建并邀请自己的 App Store Connect 用户。[内部测试说明](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+### 核对上传状态
 
-在与手表配对的 iPhone 上安装 [TestFlight](https://testflight.apple.com/)，接受邀请，先装 Vigor 手机端。打开 TestFlight 中 Vigor 的详细信息，在 Apple Watch 区域点安装或更新。核对手机及手表上的版本。内部测试构建有效期最长 90 天。
+在 [Vigor TestFlight status](https://github.com/cx8688688/iOS-app/actions/workflows/ios-testflight-status.yml) 选择 `native/ios-app`，填写要查的构建号，如 `10`。此工作流最多向 Apple 发送两次 GET 请求，核对手机的套装 ID 和[该构建的上传记录](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-apps-_id_-builduploads)。它不读取签名文件、不上传、不邀请测试员，也不占用上传工作流的构建号。
+
+若上传中断，先查原构建号。`VALID_INTERNAL_ONLY` 表示该构建已处理完成且仅供内测。`PROCESSING` 表示仍在处理。`NOT_FOUND` 只代表查询时没有匹配记录。遇到 `Invalid ASC_ISSUER_ID`，说明查询在发出请求前中止，需从「团队密钥」顶部重新复制 36 位 Issuer ID，单独更新这一项。
+
+也可以在 [App Store Connect](https://appstoreconnect.apple.com/apps) 打开对应 App，点「TestFlight」，在侧栏选择 iOS，展开「构建上传」，将右上角的筛选切换到「所有状态」。按构建号查找，点状态可查看详情。[Apple 操作说明](https://developer.apple.com/cn/help/app-store-connect/manage-builds/view-builds-and-metadata/) 若查不到或状态不明确，先核对任务日志和邮件通知，暂缓再次上传。
+
+### 首次安装到自己的设备
+
+1. 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 按商店名称打开已有记录，进入「TestFlight」。找到这次上传的构建号，核对「内部」标记。若[构建上传状态](https://developer.apple.com/cn/help/app-store-connect/reference/app-uploads/build-upload-statuses/)仍为「正在处理」，等 Apple 处理完成。若显示「失败」，点开对应记录查看原因，先不要重复上传。
+2. 在「内部测试」旁点「＋」，创建个人测试组，取消勾选「启用自动分发」。如已有仅自己的测试组，直接使用。点「添加构建版本」，选刚才核对的构建。如果页面要求填写测试内容，可填「验证手机和手表配对、训练回传、AI 周计划、拍照记餐与本机健康分析」。
+3. 在该组点「邀请测试员」，只选择自己的 App Store Connect 用户。若已加入该组，无需再次邀请。[Apple 内部测试说明](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+4. 在配对手表的 iPhone 上安装 [TestFlight](https://testflight.apple.com/)，从邀请邮件接受测试，先装手机端。再回到 TestFlight 的 App 详情，在「信息」中的 Apple Watch 区域点安装或更新。核对手机及手表上的版本。内部测试构建有效期最长 90 天。
 
 ### 遇到问题时
 

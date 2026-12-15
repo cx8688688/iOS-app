@@ -2,7 +2,7 @@
 
 Poise 是从 Vigor 减重与饮食模块拆出的独立 iPhone 应用，支持 iOS 17 及以上。可先记一餐或一次体重，是否启用减重计划由用户决定。原生应用初次启动为空白日记，无需账户、训练设备或网络连接。
 
-[交互预览](Preview/index.html)　·　[工程配置](project.yml)　·　[验收进度](progress.md)　·　[Windows 与 TestFlight](TestFlight.md)　·　[图标与插图](App/README.md)
+[交互预览](Preview/index.html)　·　[工程配置](project.yml)　·　[验收进度](progress.md)　·　[Windows 与 TestFlight](TestFlight.md)　·　[发布工具](Release/README.md)　·　[图标与插图](App/README.md)
 
 iPhone 桌面与应用内名称为 **Poise**。工程、目录与 scheme 沿用 `LightDay`，应用标识、钥匙串服务名和日记文件路径保持不变。
 
@@ -40,11 +40,13 @@ xcodegen generate --spec project.yml
 open LightDay.xcodeproj
 ```
 
-项目配置与 Vigor 的 `ios/project.yml` 互相独立。压缩包内的工程依据同一份配置用 xcodeproj 1.27.0 预生成，并回读核对了源码、依赖、资源与共享 scheme。预生成不代表通过 iOS 编译。
+Poise 只面向 iPhone。`project.yml` 在应用目标上显式指定 `TARGETED_DEVICE_FAMILY = 1`，以覆盖 XcodeGen 的 iOS 平台默认值。压缩包内附 xcodeproj 1.27.0 生成的工程，已回读检查源码、资源、设备类型与共享 scheme。云端构建使用 XcodeGen 重新生成的工程。
 
 ## 自动化验证
 
-[Poise 的 GitHub Actions](https://github.com/cx8688688/iOS-app/blob/codex/lightday-ios/.github/workflows/poise-ci.yml) 仅在 `codex/lightday-ios` 分支的原生代码、测试、工程配置或该工作流变动后触发。云端通过 XcodeGen 生成工程，编译 iPhone 模拟器版本，核对 Poise 显示名、应用标识、权限说明与隐私清单，再运行单元和界面测试。流程不使用 Apple 证书，不上传 TestFlight。只修改预览或 Markdown 不触发原生测试。
+[Poise 模拟器测试](https://github.com/cx8688688/iOS-app/blob/codex/lightday-ios/.github/workflows/poise-ci.yml) 仅在 `codex/lightday-ios` 分支的原生代码、测试、工程配置或该工作流变动后触发。云端通过 XcodeGen 生成工程，编译 iPhone 模拟器版本，核对 Poise 显示名、应用标识、权限说明与隐私清单，再运行单元和界面测试。流程不使用 Apple 证书，不上传 TestFlight。只修改预览或 Markdown 不触发原生测试。
+
+[Poise Release](https://github.com/cx8688688/iOS-app/blob/codex/lightday-ios/.github/workflows/poise-testflight.yml) 单独处理 `LightDay/Release` 工具、工程配置及发布工作流的变化，跳过 Markdown。默认执行无签名的 iPhone Release 归档，核对 arm64、设备类型、应用标识、版本、权限说明和隐私清单。签名和内部上传由独立请求控制，详见 [Windows 与 TestFlight](TestFlight.md)。
 
 在 `LightDay` 目录，使用 Swift 5.9 或更高版本验证 [Core](Core/README.md)。`Package.swift` 只编译 Foundation 代码。
 

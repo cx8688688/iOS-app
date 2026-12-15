@@ -44,3 +44,108 @@ final class SouvenirTests: XCTestCase {
         XCTAssertFalse(String(describing: ticket).contains("私人手记"))
     }
 }
+
+#if canImport(UIKit) && !SWIFT_PACKAGE
+import UIKit
+import ImageIO
+import UniformTypeIdentifiers
+
+final class PosterTests: XCTestCase {
+    @MainActor
+    func testInvitationsAndTicketsRenderForEveryRoute() async throws {
+        for trail in try Guidebook.bundled().trails {
+            let card = Invitation(trail: trail, pace: Journey().pace, outing: nil)
+            let invite = try XCTUnwrap(card.poster())
+            let invitePNG = try png(invite)
+            save(invitePNG, title: trail.theme.title + "邀请卡")
+            var log = Journey()
+            for stop in trail.stops {
+                log.checkIn(stop.id, in: trail, at: .distantPast)
+            }
+            let ticket = try XCTUnwrap(Souvenir(trail: trail, journey: log))
+            let before = try png(XCTUnwrap(ticket.poster()))
+            save(before, title: trail.theme.title + "纪念票")
+            XCTAssertNotEqual(before, invitePNG)
+            log.saveNote("私人手记只留在本机", at: trail.first.id)
+            let changed = try XCTUnwrap(Souvenir(trail: trail, journey: log))
+            let after = try png(XCTUnwrap(changed.poster()))
+            XCTAssertEqual(before, after)
+        }
+    }
+
+    @MainActor
+    func testRotatedPhotoIsDownsampledAndDoesNotPassMetadataToTicket() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 1200), format: format).image { ctx in
+            UIColor.orange.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2400, height: 1200))
+        }
+        let data = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+        let properties: [CFString: Any] = [
+            kCGImagePropertyOrientation: 6,
+            kCGImagePropertyGPSDictionary: [
+                kCGImagePropertyGPSLatitude: 1.25, kCGImagePropertyGPSLatitudeRef: "N",
+                kCGImagePropertyGPSLongitude: 2.5, kCGImagePropertyGPSLongitudeRef: "E"
+            ] as [CFString: Any],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2001:02:03 04:05:06"]
+        ]
+        CGImageDestinationAddImage(dest, try XCTUnwrap(photo.cgImage), properties as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        let original = try metadata(data as Data)
+        XCTAssertNotNil(original[kCGImagePropertyGPSDictionary])
+        let exif = try XCTUnwrap(original[kCGImagePropertyExifDictionary] as? [CFString: Any])
+        XCTAssertNotNil(exif[kCGImagePropertyExifDateTimeOriginal])
+        let loaded = await PostcardScreen.thumbnail(data as Data)
+        let cover = try XCTUnwrap(loaded)
+        XCTAssertEqual(cover.width, 900)
+        XCTAssertEqual(cover.height, 1800)
+        let trail = try Guidebook.bundled().first
+        var log = Journey()
+        for stop in trail.stops { log.checkIn(stop.id, in: trail, at: .distantPast) }
+        let ticket = try XCTUnwrap(Souvenir(trail: trail, journey: log))
+        let originalPNG = try png(XCTUnwrap(ticket.poster()))
+        let changedPNG = try png(XCTUnwrap(ticket.poster(photo: UIImage(cgImage: cover))))
+        XCTAssertNotEqual(originalPNG, changedPNG)
+        let exported = try metadata(changedPNG)
+        XCTAssertNil(exported[kCGImagePropertyGPSDictionary])
+        let exportedExif = exported[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        XCTAssertNil(exportedExif?[kCGImagePropertyExifDateTimeOriginal])
+        XCTAssertEqual(try png(XCTUnwrap(ticket.poster())), originalPNG)
+    }
+
+    @MainActor
+    func testInvalidAndOversizedImagesCannotReplaceCover() async throws {
+        let broken = await PostcardScreen.thumbnail(Data([0, 1, 2]))
+        XCTAssertNil(broken)
+        let source = try XCTUnwrap(UIImage(named: "clock")?.pngData())
+        let valid = await PostcardScreen.thumbnail(source)
+        XCTAssertNotNil(valid)
+        var oversized = source
+        oversized.append(Data(repeating: 0, count: 32 * 1024 * 1024 + 1 - source.count))
+        let result = await PostcardScreen.thumbnail(oversized)
+        XCTAssertNil(result)
+    }
+
+    private func metadata(_ data: Data) throws -> [CFString: Any] {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    }
+
+    @MainActor
+    private func png(_ image: UIImage) throws -> Data {
+        let bitmap = try XCTUnwrap(image.cgImage)
+        XCTAssertEqual(bitmap.width, 1080)
+        XCTAssertEqual(bitmap.height, 1440)
+        return try XCTUnwrap(image.pngData())
+    }
+
+    private func save(_ data: Data, title: String) {
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: UTType.png.identifier)
+        attachment.name = title
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+#endif

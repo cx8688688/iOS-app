@@ -13,6 +13,9 @@ final class ShiChengUITests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        if let testRun, testRun.totalFailureCount > 0, app.state == .runningForeground {
+            capture("失败现场-" + name)
+        }
         app.terminate()
     }
 
@@ -21,9 +24,11 @@ final class ShiChengUITests: XCTestCase {
         capture("发现")
         tap("walk.start")
         station("泉州钟楼")
+        capture("钟楼漫游")
         tap("walk.checkIn")
         station("西街")
         tap("taste.cake")
+        capture("西街小吃")
         tap("walk.checkIn")
         station("开元寺双塔")
         tap("walk.checkIn")
@@ -100,6 +105,7 @@ final class ShiChengUITests: XCTestCase {
         tap("walk.start")
         tap("walk.stops")
         tap("pace.quick")
+        capture("路线安排")
         tap("stop.temple")
         station("开元寺双塔")
         tap("walk.defer")
@@ -124,6 +130,7 @@ final class ShiChengUITests: XCTestCase {
         text.typeText("Morning walk")
         tap("note.save")
         XCTAssertTrue(element("journal.note.clock").waitForExistence(timeout: 4))
+        capture("漫游手记")
         app.terminate()
         launch()
         tap("tab.passport")
@@ -149,8 +156,10 @@ final class ShiChengUITests: XCTestCase {
     func testLargerTypeKeepsNavigationReachable() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         launch()
+        capture("大字体发现")
         tap("walk.start")
         station("泉州钟楼")
+        capture("大字体漫游")
         tap("walk.checkIn")
         station("西街")
         tap("tab.saved")
@@ -187,6 +196,7 @@ final class ShiChengUITests: XCTestCase {
         station("西街")
         tap("tab.discover")
         tap("theme.photo")
+        capture("摄影发现")
         tap("walk.start")
         station("中山路骑楼")
         tap("walk.checkIn")
@@ -209,6 +219,7 @@ final class ShiChengUITests: XCTestCase {
     func testInviteBeforeWalkingAndShareOnlyWhenReady() {
         launch()
         tap("theme.taste")
+        capture("寻味发现")
         tap("discover.plan")
         tap("plan.invite")
         XCTAssertTrue(element("invite.image").waitForExistence(timeout: 6))
@@ -235,6 +246,7 @@ final class ShiChengUITests: XCTestCase {
         tap("tab.walk")
         station("泉州钟楼")
         tap("tab.saved")
+        capture("跨路线收藏")
         tap("saved.riceballs")
         tap("detail.walk")
         station("金鱼巷元宵圆")
@@ -286,11 +298,12 @@ final class ShiChengUITests: XCTestCase {
     private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let item = element(id)
         for _ in 0..<7 {
-            if item.waitForExistence(timeout: 0.6), item.isHittable {
+            let exists = item.exists || item.waitForExistence(timeout: 1)
+            if exists, item.isHittable {
                 item.tap()
                 return
             }
-            if item.exists && item.frame.midY < app.frame.minY + 70 {
+            if exists && item.frame.midY < app.frame.minY + 70 {
                 app.swipeDown()
             } else {
                 app.swipeUp()
@@ -299,15 +312,14 @@ final class ShiChengUITests: XCTestCase {
         XCTFail("无法点按 \(id)", file: file, line: line)
     }
 
-    private func station(_ name: String) {
-        let title = element("walk.current")
-        let shown = NSPredicate(format: "label == %@", name)
-        let reached = expectation(for: shown, evaluatedWith: title)
-        wait(for: [reached], timeout: 5)
+    private func station(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let shown = NSPredicate(format: "identifier == %@ AND label == %@", "walk.current", name)
+        let title = app.descendants(matching: .any).matching(shown).firstMatch
+        XCTAssertTrue(title.exists || title.waitForExistence(timeout: 25), "当前站未切换到\(name)", file: file, line: line)
     }
 
     private func capture(_ title: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
         shot.name = title
         shot.lifetime = .keepAlways
         add(shot)

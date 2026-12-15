@@ -15,7 +15,7 @@ cd "$HOME/Downloads/ShiCheng"
 open ShiCheng.xcodeproj
 ```
 
-真机调试时在 Signing & Capabilities 中选择自己的开发团队。开发占位标识为 `com.chenghao.shicheng`，尚未注册或签名。若改标识，需一并维护 [project.yml](project.yml) 中的应用和测试标识。
+用 Xcode 在真机调试时，在 Signing & Capabilities 中选择自己的开发团队。当前工程使用 `com.chenghao.shicheng`。Windows 开发者可先看[远程构建与检查](Release/README.md)，再按[拾城内测指南](TestFlight.md)准备专属标识、App 记录与签名材料。
 
 ## 三条漫游路线
 
@@ -44,6 +44,8 @@ open ShiCheng.xcodeproj
 | [Core](Core/README.md) | 城市资料、路线计算、记录与存储 |
 | [Tests](Tests/README.md) | SwiftPM 和 Xcode 共用的核心测试 |
 | [UITests](UITests/README.md) | 模拟器交互用例及真机验收 |
+| [Release](Release/README.md) | GitHub Actions 模拟器、归档与资源检查 |
+| [内测准备](TestFlight.md) | 拾城的 App ID、App Store Connect 记录和真机内测条件 |
 | [Preview](Preview/README.md) | 从相同资料和图片构建离线 HTML，运行双引擎交互与布局回归 |
 | [Package.swift](Package.swift) | 独立运行核心测试 |
 | [project.yml](project.yml) | 重新生成 Xcode 工程所用的配置 |

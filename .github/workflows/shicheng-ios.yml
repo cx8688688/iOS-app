@@ -32,6 +32,10 @@ env:
 
 jobs:
   simulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        appearance: [light, dark]
     if: github.repository == 'cx8688688/iOS-app' && github.ref == 'refs/heads/codex/shicheng-ios'
     runs-on: macos-26
     timeout-minutes: 32
@@ -43,8 +47,15 @@ jobs:
         run: |
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
-          sim=$(python3 -B Release/ci.py device)
+          if [[ "${{ matrix.appearance }}" == dark ]]; then
+            sim=$(python3 -B Release/ci.py device --compact)
+          else
+            sim=$(python3 -B Release/ci.py device)
+          fi
           xcrun simctl list devices available | grep -F "$sim"
+          xcrun simctl bootstatus "$sim" -b
+          xcrun simctl ui "$sim" appearance "${{ matrix.appearance }}"
+          xcrun simctl ui "$sim" appearance
           echo "SIM_ID=$sim" >> "$GITHUB_ENV"
       - name: Build app and both test bundles
         run: |
@@ -72,7 +83,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: shicheng-simulator-${{ github.run_attempt }}
+          name: shicheng-simulator-${{ matrix.appearance }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ShiChengEvidence
           if-no-files-found: warn
           retention-days: 7

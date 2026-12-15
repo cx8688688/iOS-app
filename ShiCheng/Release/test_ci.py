@@ -4,8 +4,9 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from ci import choose_device, collect_shots, verify_bundle
+from ci import choose_device, collect_shots, main, verify_bundle, verify_tests
 
 
 class SimulatorTests(unittest.TestCase):
@@ -23,6 +24,31 @@ class SimulatorTests(unittest.TestCase):
     def test_no_supported_phone(self):
         with self.assertRaisesRegex(ValueError, "No available"):
             choose_device({"runtime.iOS-18-0": [], "runtime.iOS-26-0": []})
+
+    def test_compact_phone_uses_same_runtime_as_large_phone(self):
+        phone = dict(name="iPhone 17 Pro Max", isAvailable=True, udid="12345678-1234-1234-1234-123456789abc")
+        devices = {"devices": {"runtime.iOS-26-2": [phone]}}
+        small = "01234567-1234-1234-1234-123456789abc"
+        with patch("sys.argv", ["ci.py", "device", "--compact"]), patch("builtins.print") as output, \
+             patch("ci.subprocess.check_output", side_effect=[json.dumps(devices), small + "\n"]) as run:
+            main()
+            run.assert_called_with(["xcrun", "simctl", "create", "ShiCheng SE", "iPhone SE (3rd generation)",
+                                    "com.apple.CoreSimulator.SimRuntime.iOS-26-2"], text=True)
+            output.assert_called_once_with(small)
+
+    def test_missing_bundle_or_skipped_tests_do_not_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for group in ("Tests", "UITests"):
+                (root / group).mkdir()
+                (root / group / "Suite.swift").write_text("    func testJourney() async throws {}", encoding="utf-8")
+            report = dict(result="Passed", totalTestCount=2, passedTests=2, failedTests=0,
+                          skippedTests=0, expectedFailures=0)
+            verify_tests(report, root)
+            for missing in (dict(totalTestCount=1, passedTests=1), dict(skippedTests=1, passedTests=1),
+                            dict(result="Failed"), dict(failedTests=1), dict(expectedFailures=1)):
+                with self.assertRaisesRegex(ValueError, "Expected every test"):
+                    verify_tests({**report, **missing}, root)
 
     def test_screenshots_stay_in_export_and_keep_duplicates(self):
         with tempfile.TemporaryDirectory() as tmp:

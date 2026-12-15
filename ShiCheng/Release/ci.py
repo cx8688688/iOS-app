@@ -72,6 +72,22 @@ def verify_bundle(app, platform, architectures):
     }
 
 
+def verify_tests(report, source):
+    expected = {}
+    for group in ("Tests", "UITests"):
+        methods = [name for path in (source / group).glob("*.swift")
+                   for name in re.findall(r"^\s*func (test\w+)\(\)", path.read_text(encoding="utf-8"), re.M)]
+        if not methods:
+            raise ValueError(f"No XCTest methods found in {group}")
+        expected[group] = len(methods)
+    total = sum(expected.values())
+    if (report.get("result") != "Passed" or report.get("passedTests") != total or
+            report.get("totalTestCount") != total or
+            any(report.get(k) != 0 for k in ("failedTests", "skippedTests", "expectedFailures"))):
+        raise ValueError(f"Expected every test to pass {expected}, passed {report.get('passedTests')}")
+    print(f"Verified complete test run {expected}")
+
+
 def collect_shots(folder, destination):
     raw = folder.resolve(strict=True)
     manifest = json.loads((raw / "manifest.json").read_text(encoding="utf-8"))
@@ -101,7 +117,8 @@ def collect_shots(folder, destination):
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(required=True, dest="command")
-    commands.add_parser("device")
+    device = commands.add_parser("device")
+    device.add_argument("--compact", action="store_true")
     bundle = commands.add_parser("audit")
     bundle.add_argument("platform", choices=["iphonesimulator", "iphoneos"])
     bundle.add_argument("app", type=Path)
@@ -111,13 +128,22 @@ def main():
     args = parser.parse_args()
     if args.command == "device":
         devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-        version, _, name, udid = choose_device(devices["devices"])
+        version, _, _, udid = choose_device(devices["devices"])
+        if args.compact:
+            runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + "-".join(map(str, version))
+            udid = subprocess.check_output([
+                "xcrun", "simctl", "create", "ShiCheng SE", "iPhone SE (3rd generation)", runtime
+            ], text=True).strip()
         print(udid)
     elif args.command == "audit":
         archs = subprocess.check_output(["xcrun", "lipo", "-archs", str(args.app / "ShiCheng")], text=True).split()
         print(json.dumps(verify_bundle(args.app, args.platform, archs), ensure_ascii=False))
-    elif not collect_shots(args.folder, args.destination):
-        raise SystemExit("No PNG screenshots in the test result")
+    else:
+        count = collect_shots(args.folder, args.destination)
+        summary = json.loads((args.destination / "summary.json").read_text(encoding="utf-8"))
+        verify_tests(summary, Path(__file__).resolve().parents[1])
+        if not count:
+            raise SystemExit("No PNG screenshots in the test result")
 
 
 if __name__ == "__main__":

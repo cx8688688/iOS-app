@@ -92,7 +92,7 @@ struct PostcardScreen: View {
 
     private enum CoverIssue: Error { case unavailable }
 
-    nonisolated private static func thumbnail(_ data: Data) async -> CGImage? {
+    nonisolated static func thumbnail(_ data: Data) async -> CGImage? {
         guard data.count <= 32 * 1024 * 1024,
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
@@ -106,13 +106,27 @@ struct PostcardScreen: View {
 
     @MainActor
     private func render(_ ticket: Souvenir, photo: UIImage? = nil) {
-        if let image = posterImage(TicketArtwork(ticket: ticket, photo: photo)) {
+        if let image = ticket.poster(photo: photo) {
             rendered = image
             custom = photo != nil
             problem = nil
         } else {
             problem = "暂时无法生成纪念票，请重试。"
         }
+    }
+}
+
+extension Souvenir {
+    @MainActor
+    func poster(photo: UIImage? = nil) -> UIImage? {
+        posterImage(TicketArtwork(ticket: self, photo: photo))
+    }
+}
+
+extension Invitation {
+    @MainActor
+    func poster() -> UIImage? {
+        posterImage(InvitationArtwork(card: self))
     }
 }
 
@@ -236,7 +250,7 @@ struct InvitationScreen: View {
     }
 
     private func generate(_ card: Invitation) {
-        image = posterImage(InvitationArtwork(card: card))
+        image = card.poster()
         failed = image == nil
     }
 }

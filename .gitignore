@@ -15,3 +15,12 @@ DerivedData/
 *.p12
 *.mobileprovision
 *.cer
+*.p8
+*.pfx
+*.key
+*.pem
+*.certSigningRequest
+*.csr
+*.provisionprofile
+*.ipa
+*.xcarchive/

@@ -1,0 +1,102 @@
+import json
+import plistlib
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from ci import choose_device, collect_shots, verify_bundle
+
+
+class SimulatorTests(unittest.TestCase):
+    def test_newest_available_phone_with_valid_identifier(self):
+        phone = dict(name="iPhone 17", isAvailable=True, udid="01234567-1234-1234-1234-123456789abc")
+        large = dict(phone, name="iPhone 17 Pro Max")
+        devices = {
+            "runtime.iOS-26-9": [large],
+            "runtime.iOS-26-10": [phone, large, dict(phone, name="iPad Pro")],
+            "runtime.iOS-27-1": [dict(phone, isAvailable=False), dict(phone, udid="invalid")],
+            "runtime.tvOS-29-0": [phone],
+        }
+        self.assertEqual(choose_device(devices), ((26, 10), True, large["name"], large["udid"]))
+
+    def test_no_supported_phone(self):
+        with self.assertRaisesRegex(ValueError, "No available"):
+            choose_device({"runtime.iOS-18-0": [], "runtime.iOS-26-0": []})
+
+    def test_screenshots_stay_in_export_and_keep_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "attachments"
+            folder.mkdir()
+            png = b"\x89PNG\r\n\x1a\n"
+            (folder / "a.png").write_bytes(png + b"1")
+            (folder / "b.png").write_bytes(png + b"2")
+            (folder / "bad.png").write_bytes(b"invalid")
+            (folder.parent / "other.png").write_bytes(png + b"3")
+            attachments = [
+                dict(exportedFileName=name, suggestedHumanReadableName="发现_1.png")
+                for name in ("a.png", "b.png", "bad.png", "../other.png", "bad.log", "missing.png")
+            ]
+            (folder / "manifest.json").write_text(json.dumps([dict(attachments=attachments)]), encoding="utf-8")
+            output = folder.parent / "evidence"
+            self.assertEqual(collect_shots(folder, output), 2)
+            self.assertEqual((output / "发现.png").read_bytes(), png + b"1")
+            self.assertEqual((output / "发现-2.png").read_bytes(), png + b"2")
+            self.assertEqual(len(list(output.iterdir())), 2)
+
+
+class BundleTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.app = Path(temp.name)
+        source = Path(__file__).resolve().parents[1]
+        for resource in ("App/PrivacyInfo.xcprivacy", "Core/Guidebook.json"):
+            shutil.copyfile(source / resource, self.app / Path(resource).name)
+        for file in ("Assets.car", "ShiCheng"):
+            (self.app / file).write_bytes(b"fixture")
+        self.info = dict(CFBundleIdentifier="com.chenghao.shicheng", CFBundleDisplayName="拾城",
+                         CFBundleExecutable="ShiCheng", CFBundlePackageType="APPL", DTPlatformName="iphoneos",
+                         UIDeviceFamily=[1], MinimumOSVersion="17.0", CFBundleVersion="2",
+                         CFBundleShortVersionString="0.2.0", NSLocationWhenInUseUsageDescription="查看位置")
+        self.save()
+
+    def save(self):
+        (self.app / "Info.plist").write_bytes(plistlib.dumps(self.info))
+
+    def test_archive_and_simulator(self):
+        self.assertEqual(verify_bundle(self.app, "iphoneos", ["arm64"])["routes"], 3)
+        self.info["DTPlatformName"] = "iphonesimulator"
+        self.save()
+        self.assertEqual(verify_bundle(self.app, "iphonesimulator", ["arm64"])["name"], "拾城")
+
+    def test_permission_and_identity_regressions(self):
+        for field, bad in [("CFBundleIdentifier", "wrong.app"), ("DTPlatformName", "iphonesimulator"),
+                           ("UIDeviceFamily", [1, 2]), ("NSLocationWhenInUseUsageDescription", ""),
+                           ("NSHealthShareUsageDescription", "unexpected"), ("UIBackgroundModes", ["location"])]:
+            with self.subTest(field=field):
+                valid = self.info.copy()
+                self.info[field] = bad
+                self.save()
+                with self.assertRaises(ValueError):
+                    verify_bundle(self.app, "iphoneos", ["arm64"])
+                self.info = valid
+
+    def test_reject_wrong_architecture_or_provisioning(self):
+        with self.assertRaisesRegex(ValueError, "arm64"):
+            verify_bundle(self.app, "iphoneos", ["x86_64"])
+        (self.app / "embedded.mobileprovision").touch()
+        with self.assertRaisesRegex(ValueError, "profile"):
+            verify_bundle(self.app, "iphoneos", ["arm64"])
+
+    def test_mismatched_resources(self):
+        (self.app / "Guidebook.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Guidebook"):
+            verify_bundle(self.app, "iphoneos", ["arm64"])
+        (self.app / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking": True}))
+        with self.assertRaisesRegex(ValueError, "privacy"):
+            verify_bundle(self.app, "iphoneos", ["arm64"])
+
+
+if __name__ == "__main__":
+    unittest.main()

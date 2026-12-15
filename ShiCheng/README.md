@@ -1,0 +1,74 @@
+# 拾城 · ShiCheng
+
+拾城 0.2.0（2）让两三个朋友按自己的时间逛泉州。可以从三条路线里挑一段，出发前分享集合点和沿途安排，到站后看看导览或找线索。同行者无需消费、定位或上传照片。
+
+这是独立的 SwiftUI 工程，目标为 iOS 17 及以上，仅使用系统框架。与其他应用分开构建，无需账号、后端或 API 密钥。[开发进度与限制](progress.md)汇总已完成检查及待验收项。
+
+## 在 Mac 上打开
+
+解压 `ShiCheng-iOS.zip`，双击 [ShiCheng.xcodeproj](ShiCheng.xcodeproj)。用带 iOS SDK 的 Xcode 16 或更新版本，选择 `ShiCheng` 方案和 iOS 17 及以上 iPhone 模拟器。按 ⌘R 运行，按 ⌘U 执行测试。工程已生成，首次打开无需额外安装 XcodeGen。
+
+若压缩包在下载目录，并已解压出 `ShiCheng` 文件夹，可以使用终端。
+
+```bash
+cd "$HOME/Downloads/ShiCheng"
+open ShiCheng.xcodeproj
+```
+
+真机调试时在 Signing & Capabilities 中选择自己的开发团队。开发占位标识为 `com.chenghao.shicheng`，尚未注册或签名。若改标识，需一并维护 [project.yml](project.yml) 中的应用和测试标识。
+
+## 三条漫游路线
+
+| 主题 | 路线 | 依次经过 | 从容节奏 | 完成徽章 |
+| --- | --- | --- | --- | --- |
+| 初见 | 古城慢半拍 | 泉州钟楼、西街、开元寺双塔 | 90 分钟 | 双塔晴日 |
+| 摄影 | 骑楼里的光 | 中山路骑楼、金鱼巷、泉州府文庙 | 75 分钟 | 金鱼入镜 |
+| 寻味 | 从粽叶到汤勺 | 东街烧肉粽、金鱼巷元宵圆、水门巷面线糊 | 105 分钟 | 一碗烟火 |
+
+时间均为编辑估算，包含步行与停留。各路线分别保留当前站、收藏和到访，切换主题不会丢失上次进度。金鱼巷在两条线上有不同的探索内容。美食线指向街巷，不保证具体店铺营业或供应。
+
+## 体验路径
+
+1. **发现**　切换初见、摄影、寻味。放大镜可以同时搜索三条路线的地名、拼音和美食。「沿途发现」只展示本路线的内容。浏览或收藏其他路线的地点时，仍保留当前路线。
+2. **按时间排**　在初见页试试 65 分钟，预留 15 分钟。默认从钟楼走到西街。改成「保留终点」后，安排西街到开元寺，预计 50 分钟。点选方案才会应用。路上可以按实际剩余时间重排，调整节奏或手动选到本次行程外的站点可恢复完整路线。
+3. **约朋友**　从「看看怎么走」生成邀请卡。卡上列出该行程选定的站点和建议用时，不含队友信息、手记或打卡状态。
+4. **漫游**　切换「随心逛」和「找线索」。可选西街口味，也可以略过问题。「稍后再来」只换站，黄色按钮才记录到访。走完短线会保存到访，走完全线才点亮徽章。
+5. **地图**　应用按名称及范围筛选地图结果。有唯一匹配才提供直接导航，相邻站匹配时可预览步行线路。仅主动点「显示我的位置」才申请使用期间定位。无定位也可手动打卡。
+6. **城市护照**　查看三枚徽章，编辑每站手记，确认后可撤销单站打卡并删除对应手记。整线完成后可制作纪念票。选用个人照片只影响当前制作页，输出不附手记、到访时间或用户坐标。
+
+## 工程与测试
+
+| 入口 | 职责 |
+| --- | --- |
+| [App](App/README.md) | SwiftUI、地图、位置权限、图片与分享 |
+| [Core](Core/README.md) | 城市资料、路线计算、记录与存储 |
+| [Tests](Tests/README.md) | SwiftPM 和 Xcode 共用的核心测试 |
+| [UITests](UITests/README.md) | 模拟器交互用例及真机验收 |
+| [Preview](Preview/README.md) | 从相同资料和图片构建离线 HTML，运行双引擎交互与布局回归 |
+| [Package.swift](Package.swift) | 独立运行核心测试 |
+| [project.yml](project.yml) | 重新生成 Xcode 工程所用的配置 |
+
+在 Mac 的工程目录运行以下命令检查核心逻辑。SwiftPM 只编译 Core 和 Tests。
+
+```bash
+cd "$HOME/Downloads/ShiCheng"
+swift test
+swift test -c release
+```
+
+使用 Xcode 已安装的 iPhone 模拟器运行完整方案。先查看可用设备，下面的命令采用列表中的第一台可用 iPhone。
+
+```bash
+cd "$HOME/Downloads/ShiCheng"
+xcodebuild -project ShiCheng.xcodeproj -scheme ShiCheng -showdestinations
+SIM_ID="$(xcodebuild -project ShiCheng.xcodeproj -scheme ShiCheng -showdestinations 2>/dev/null | sed -nE '/platform:[[:space:]]*iOS Simulator/ { /name:[[:space:]]*iPhone/s/.*id:[[:space:]]*([[:xdigit:]-]{36}).*/\1/p; }' | head -n 1)"
+test -n "$SIM_ID" && xcodebuild test -project ShiCheng.xcodeproj -scheme ShiCheng -configuration Debug -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath "$PWD/DerivedData" -parallel-testing-enabled NO
+```
+
+若没有可用设备，在 Xcode 中安装兼容的模拟器运行时。保留 Xcode 的测试报告，查看其中的界面附件。
+
+修改源文件列表、资源或工程配置后，可在已安装 [XcodeGen](https://github.com/yonaskolb/XcodeGen/blob/master/Docs/ProjectSpec.md) 的 Mac 上运行 `xcodegen generate --spec project.yml`。重新生成前把需要保留的工程设置写回配置。当前工程由 xcodeproj 1.27.0 按同一份配置生成。
+
+## 使用边界
+
+本版的三条样线均可完整体验。首发城市和定价待实测。景点和美食资料来自公开来源，图片为概念示意，现场出入口、路线、拍摄限制和时长待复核。没有接入云端 AI、后台定位、广告、内购或真实支付。地图、系统导航和外部资料需要联网。

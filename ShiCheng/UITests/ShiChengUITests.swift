@@ -1,0 +1,315 @@
+import XCTest
+
+final class ShiChengUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private var run: String!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        run = UUID().uuidString
+        app = XCUIApplication()
+        app.launchEnvironment["SHICHENG_TEST_RUN"] = run
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    }
+
+    override func tearDownWithError() throws {
+        app.terminate()
+    }
+
+    func testFirstWalkWithoutLocationOrCluesAndReload() {
+        launch()
+        capture("发现")
+        tap("walk.start")
+        station("泉州钟楼")
+        tap("walk.checkIn")
+        station("西街")
+        tap("taste.cake")
+        tap("walk.checkIn")
+        station("开元寺双塔")
+        tap("walk.checkIn")
+        XCTAssertTrue(element("passport.badge").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("passport.badge").label.contains("已点亮"))
+        capture("城市护照")
+        tap("passport.postcard")
+        XCTAssertTrue(element("postcard.image").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("postcard.share").exists)
+        capture("纪念票预览")
+        app.terminate()
+        launch()
+        tap("tab.passport")
+        XCTAssertTrue(element("passport.badge").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("passport.badge").label.contains("已点亮"))
+    }
+
+    func testOptionalObservationRetryAndReveal() {
+        launch()
+        tap("walk.start")
+        tap("walk.clues")
+        tap("clue.hour")
+        XCTAssertTrue(element("clue.retry").waitForExistence(timeout: 4))
+        tap("clue.second")
+        XCTAssertTrue(element("clue.answer").waitForExistence(timeout: 4))
+        capture("钟楼观察")
+        tap("walk.checkIn")
+        station("西街")
+        tap("taste.runbing")
+        tap("taste.cake")
+        tap("walk.checkIn")
+        station("开元寺双塔")
+        tap("clue.skip")
+        tap("walk.checkIn")
+        XCTAssertTrue(element("passport.badge").waitForExistence(timeout: 4))
+        tap("passport.journal")
+        XCTAssertTrue(app.staticTexts["想尝一口满煎糕"].waitForExistence(timeout: 4))
+    }
+
+    func testSaveSearchVisitAndRemove() {
+        launch()
+        tap("tab.saved")
+        tap("saved.explore")
+        tap("save.runbing")
+        tap("panel.done")
+        XCTAssertTrue(element("saved.runbing").waitForExistence(timeout: 4))
+        app.terminate()
+        launch()
+        tap("tab.saved")
+        tap("saved.runbing")
+        tap("detail.walk")
+        station("西街")
+        tap("tab.saved")
+        tap("save.runbing")
+        XCTAssertTrue(element("saved.explore").waitForExistence(timeout: 4))
+    }
+
+    func testSearchHasRecoveryAndPinyin() {
+        launch()
+        tap("search")
+        let field = app.textFields["search.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("zzzzz\n")
+        tap("search.reset")
+        field.tap()
+        field.typeText("zhonglou\n")
+        XCTAssertTrue(element("result.clock").waitForExistence(timeout: 4))
+        XCTAssertFalse(element("result.west").exists)
+    }
+
+    func testDirectSelectionChangingPaceAndDeferring() {
+        launch()
+        tap("walk.start")
+        tap("walk.stops")
+        tap("pace.quick")
+        tap("stop.temple")
+        station("开元寺双塔")
+        tap("walk.defer")
+        station("泉州钟楼")
+        tap("walk.stops")
+        XCTAssertTrue(element("plan.progress").waitForExistence(timeout: 4))
+        XCTAssertTrue(element("plan.progress").label.contains("0"))
+        XCTAssertTrue(element("pace.quick").isSelected)
+    }
+
+    func testNotePersistsAndUndoRequiresConfirmation() {
+        launch()
+        tap("walk.start")
+        tap("walk.checkIn")
+        station("西街")
+        tap("tab.passport")
+        tap("passport.journal")
+        tap("journal.edit.clock")
+        let text = app.textViews["note.body"]
+        XCTAssertTrue(text.waitForExistence(timeout: 4))
+        text.tap()
+        text.typeText("Morning walk")
+        tap("note.save")
+        XCTAssertTrue(element("journal.note.clock").waitForExistence(timeout: 4))
+        app.terminate()
+        launch()
+        tap("tab.passport")
+        tap("passport.journal")
+        XCTAssertTrue(app.staticTexts["Morning walk"].waitForExistence(timeout: 4))
+        tap("journal.undo.clock")
+        let confirm = app.buttons["撤销钟楼打卡"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["手记还是空的"].waitForExistence(timeout: 4))
+    }
+
+    func testMapAllowsManualSelectionWithoutLocationRequest() {
+        launch()
+        tap("walk.start")
+        tap("walk.map")
+        XCTAssertTrue(element("map.location").waitForExistence(timeout: 5))
+        tap("map.west")
+        tap("map.walk")
+        station("西街")
+    }
+
+    func testLargerTypeKeepsNavigationReachable() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        launch()
+        tap("walk.start")
+        station("泉州钟楼")
+        tap("walk.checkIn")
+        station("西街")
+        tap("tab.saved")
+        XCTAssertTrue(element("saved.explore").waitForExistence(timeout: 5))
+        capture("大字体收藏空状态")
+    }
+
+    func testTwoStopOutingDoesNotUnlockTheBadge() {
+        launch()
+        tap("discover.schedule")
+        tap("time.60")
+        tap("time.buffer")
+        tap("time.apply")
+        station("泉州钟楼")
+        tap("walk.checkIn")
+        station("西街")
+        XCTAssertTrue(element("walk.reschedule").waitForExistence(timeout: 4))
+        tap("taste.cake")
+        tap("walk.checkIn")
+        let alert = app.alerts["这段行程走完了"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["先收进护照"].tap()
+        XCTAssertTrue(element("passport.badge").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("passport.badge").label.contains("还差 1 站"))
+        XCTAssertFalse(element("passport.postcard").exists)
+        tap("tab.walk")
+        station("开元寺双塔")
+    }
+
+    func testRouteAlbumKeepsTheOldJourney() {
+        launch()
+        tap("walk.start")
+        tap("walk.checkIn")
+        station("西街")
+        tap("tab.discover")
+        tap("theme.photo")
+        tap("walk.start")
+        station("中山路骑楼")
+        tap("walk.checkIn")
+        station("金鱼巷")
+        app.terminate()
+        launch()
+        tap("tab.passport")
+        tap("passport.album")
+        XCTAssertTrue(element("album.taste").waitForExistence(timeout: 4))
+        capture("泉州徽章册")
+        tap("album.classic")
+        tap("tab.walk")
+        station("西街")
+        tap("tab.discover")
+        tap("theme.photo")
+        tap("walk.start")
+        station("金鱼巷")
+    }
+
+    func testInviteBeforeWalkingAndShareOnlyWhenReady() {
+        launch()
+        tap("theme.taste")
+        tap("discover.plan")
+        tap("plan.invite")
+        XCTAssertTrue(element("invite.image").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("invite.share").exists)
+        capture("寻味路线邀请卡")
+        tap("panel.done")
+        tap("tab.passport")
+        XCTAssertFalse(element("passport.postcard").exists)
+        tap("tab.walk")
+        station("东街烧肉粽")
+    }
+
+    func testCrossRouteSearchAndSavedDetail() {
+        launch()
+        tap("search")
+        let field = app.textFields["search.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        field.typeText("jinyuxiang\n")
+        XCTAssertTrue(element("result.fishlane").waitForExistence(timeout: 4))
+        XCTAssertTrue(element("result.riceballs").waitForExistence(timeout: 4))
+        tap("save.riceballs")
+        tap("panel.done")
+        tap("tab.walk")
+        station("泉州钟楼")
+        tap("tab.saved")
+        tap("saved.riceballs")
+        tap("detail.walk")
+        station("金鱼巷元宵圆")
+    }
+
+    func testTimePlanWithNoRoomCannotStart() {
+        launch()
+        tap("discover.schedule")
+        tap("time.route.taste")
+        tap("time.30")
+        tap("time.buffer")
+        XCTAssertFalse(element("time.apply").isEnabled)
+        tap("time.90")
+        XCTAssertTrue(element("time.apply").isEnabled)
+        capture("按时间选路线")
+        tap("time.apply")
+        station("东街烧肉粽")
+    }
+
+    func testPreferLastStationAndRecalculateAfterVisit() {
+        launch()
+        tap("discover.schedule")
+        tap("time.60")
+        tap("time.buffer")
+        tap("time.plus")
+        let finish = app.segmentedControls["time.priority"].buttons["保留终点"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 4))
+        finish.tap()
+        XCTAssertTrue(element("time.apply").label.contains("50 分钟"))
+        tap("time.apply")
+        station("西街")
+        tap("walk.checkIn")
+        station("开元寺双塔")
+        tap("walk.reschedule")
+        XCTAssertTrue(element("time.budget").waitForExistence(timeout: 4))
+        XCTAssertTrue(element("time.budget").label.contains("40"))
+        XCTAssertTrue(finish.isSelected)
+    }
+
+    private func launch() {
+        app.launch()
+        XCTAssertTrue(element("walk.start").waitForExistence(timeout: 8))
+    }
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let item = element(id)
+        for _ in 0..<7 {
+            if item.waitForExistence(timeout: 0.6), item.isHittable {
+                item.tap()
+                return
+            }
+            if item.exists && item.frame.midY < app.frame.minY + 70 {
+                app.swipeDown()
+            } else {
+                app.swipeUp()
+            }
+        }
+        XCTFail("无法点按 \(id)", file: file, line: line)
+    }
+
+    private func station(_ name: String) {
+        let title = element("walk.current")
+        let shown = NSPredicate(format: "label == %@", name)
+        let reached = expectation(for: shown, evaluatedWith: title)
+        wait(for: [reached], timeout: 5)
+    }
+
+    private func capture(_ title: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = title
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

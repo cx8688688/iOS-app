@@ -1,0 +1,548 @@
+{
+  "version": 1,
+  "trails": [
+    {
+      "id": "quanzhou.old-town",
+      "cityID": "quanzhou",
+      "city": "泉州",
+      "district": "鲤城区",
+      "wordmark": [
+        "QUAN",
+        "ZHOU"
+      ],
+      "title": "古城慢半拍",
+      "summary": "从钟楼向西走。找一找钟面上消失的指针，顺着西街的香气，慢慢走到两座石塔下。",
+      "cover": "quanzhou",
+      "badge": "badge",
+      "badgeTitle": "双塔晴日",
+      "center": [
+        24.916,
+        118.592
+      ],
+      "source": "https://www.quanzhou.gov.cn/lyb/lytj/lyrxtj/201810/t20181031_785574.htm",
+      "stops": [
+        {
+          "site": {
+            "id": "clock",
+            "name": "泉州钟楼",
+            "category": "landmark",
+            "image": "clock",
+            "caption": "在四面钟下约个碰头的地方",
+            "story": "东街、西街和中山路交会的地方，白色钟楼朝四个方向报时。先在路口人行道上停下，看看罗马数字的钟面，再往上找一找楼顶的方向标。",
+            "keywords": [
+              "中山路",
+              "东街",
+              "建筑",
+              "拍照",
+              "zhonglou"
+            ],
+            "source": "https://www.qzwb.com/gb/content/2019-12/31/content_7015909.htm"
+          },
+          "shortName": "钟楼",
+          "mapNames": [
+            "泉州钟楼",
+            "钟楼",
+            "钟楼(泉州)",
+            "泉州市钟楼"
+          ],
+          "arrival": "在东街、西街与中山路交会处的人行道看钟楼。",
+          "backup": "路口人多时，到西街入口一侧再回望。不要为了找角度走进车道。",
+          "photoTip": "把两侧的屋檐留在画面边缘，等钟楼和蓝天之间出现一点空隙。",
+          "minutes": 15,
+          "question": {
+            "prompt": "和普通三针钟相比，它少了哪根针？",
+            "options": [
+              {
+                "id": "hour",
+                "label": "时针"
+              },
+              {
+                "id": "minute",
+                "label": "分针"
+              },
+              {
+                "id": "second",
+                "label": "秒针"
+              }
+            ],
+            "answer": "second",
+            "explanation": "钟面上只有时针和分针。站定看一小会儿，就会发现它走得好像格外慢。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "west",
+            "name": "西街",
+            "category": "street",
+            "image": "alley",
+            "caption": "拐进一条有花影的小巷",
+            "story": "从钟楼往西，一路留意沿街的店面。挑个不挡路的位置，看看红砖的纹理和巷口晃动的花影。想吃咸的就留意润饼，想吃甜的可以找满煎糕。",
+            "keywords": [
+              "街道",
+              "小吃",
+              "巷子",
+              "红砖",
+              "xijie"
+            ],
+            "source": "https://www.quanzhou.gov.cn/lyb/lyxw/202601/t20260119_3258243.htm"
+          },
+          "shortName": "西街",
+          "mapNames": [
+            "西街",
+            "泉州西街",
+            "西街步行街",
+            "泉州西街步行街"
+          ],
+          "arrival": "从钟楼往西，沿西街向开元寺方向漫步。",
+          "backup": "碰上排队就先看街巷，把小吃收进收藏。也可以直接走到下一站，不用消费。",
+          "photoTip": "让同伴停在巷口的明暗交界处。拍到店内或行人前先征求同意。",
+          "minutes": 35,
+          "tastes": [
+            {
+              "id": "runbing",
+              "name": "西街润饼",
+              "category": "food",
+              "image": "runbing",
+              "caption": "薄薄一张皮，裹起一口咸香",
+              "story": "先看摊主把薄皮摊开，再看不同的菜料怎样卷在一起。店家的馅料和调味各有不同，点单前可以问问今天包什么。这张卡记录的是小吃，地点指向西街。",
+              "keywords": [
+                "润饼",
+                "薄饼",
+                "春卷",
+                "runbing",
+                "咸口"
+              ],
+              "source": "https://www.quanzhou.gov.cn/lyb/tstc/tsxc/201510/t20151025_177006.htm"
+            },
+            {
+              "id": "cake",
+              "name": "满煎糕",
+              "category": "food",
+              "image": "cake",
+              "caption": "找一块带蜂窝小孔的甜糕",
+              "story": "掰开三角形的糕，看看松软的切面上有多少小孔。夹层里常能见到花生和糖。西街一带也有傍晚才开摊的店，没遇见就留到下次。",
+              "keywords": [
+                "甜品",
+                "西街",
+                "花生",
+                "manjiangao",
+                "甜口"
+              ],
+              "source": "https://www.qzwb.com/spec/content/2020-03/19/content_7025454.htm"
+            }
+          ]
+        },
+        {
+          "site": {
+            "id": "temple",
+            "name": "开元寺双塔",
+            "category": "landmark",
+            "image": "quanzhou",
+            "caption": "把两座石塔放进同一个画面",
+            "story": "镇国塔在东，仁寿塔在西。观察两座石塔层层挑出的檐角，再从街上换一个角度回望。塔的远近变了，看起来的高矮也会变。",
+            "keywords": [
+              "开元寺",
+              "东西塔",
+              "镇国塔",
+              "仁寿塔",
+              "摄影",
+              "kaiyuansi"
+            ],
+            "source": "https://www.quanzhou.gov.cn/lyb/qzzz/200407/t20040726_3125.htm"
+          },
+          "shortName": "开元寺",
+          "mapNames": [
+            "泉州开元寺",
+            "开元寺",
+            "大开元寺",
+            "泉州大开元寺"
+          ],
+          "arrival": "沿西街留意开元寺入口，按现场开放指引参观。",
+          "backup": "如遇闭门或限流，在允许停留的公共区域远望双塔。看不到也可以留到下次。",
+          "photoTip": "先看现场拍摄提示。允许拍照时，试试在树荫边用前景框住两座塔。",
+          "minutes": 40,
+          "question": {
+            "prompt": "远近会骗过眼睛，实际哪座石塔更高？",
+            "options": [
+              {
+                "id": "west",
+                "label": "西塔"
+              },
+              {
+                "id": "same",
+                "label": "一样高"
+              },
+              {
+                "id": "east",
+                "label": "东塔"
+              }
+            ],
+            "answer": "east",
+            "explanation": "东侧镇国塔高约 48 米，西侧仁寿塔高约 45 米。东塔要高出约 3 米。"
+          },
+          "tastes": []
+        }
+      ],
+      "theme": "classic"
+    },
+    {
+      "id": "quanzhou.frames",
+      "cityID": "quanzhou",
+      "city": "泉州",
+      "district": "鲤城区",
+      "wordmark": [
+        "QUAN",
+        "ZHOU"
+      ],
+      "theme": "photo",
+      "title": "骑楼里的光",
+      "summary": "拍一组有远有近的泉州。先沿骑楼找纵深，再低头找鱼，最后到府文庙抬头看屋檐。",
+      "cover": "arcade",
+      "badge": "lensBadge",
+      "badgeTitle": "金鱼入镜",
+      "center": [
+        24.909,
+        118.591
+      ],
+      "source": "https://szb.qzwb.com/qzwb/pc/cons/202505/09/content_133733.html",
+      "stops": [
+        {
+          "site": {
+            "id": "arcade",
+            "name": "中山路骑楼",
+            "category": "street",
+            "image": "arcade",
+            "caption": "让一排柱子通向远处",
+            "story": "从钟楼往南走进中山中路。街边的廊柱一根接一根，把阳光切成一段段亮斑。选一处明暗相间的地方，试着让三根柱子同时入画。",
+            "keywords": [
+              "骑楼",
+              "廊柱",
+              "光影",
+              "拍照",
+              "中山中路",
+              "zhongshanlu",
+              "qilou"
+            ],
+            "source": "https://gzw.quanzhou.gov.cn/gzdt/gqdt/202211/t20221111_2798571.htm"
+          },
+          "shortName": "中山路",
+          "mapNames": [
+            "中山路",
+            "中山中路",
+            "中山路步行街",
+            "泉州中山路",
+            "中山路历史文化街区"
+          ],
+          "arrival": "从钟楼南侧进中山中路，沿骑楼下的步行空间往南。地图若落在长街中段，以所在街口为准。",
+          "backup": "廊下人多就靠边等一等。光线平的时候，拍柱脚与地砖相交的线。",
+          "photoTip": "用 1× 竖拍。让最近的柱子贴住画面一边，把远处的亮点放在另一侧。",
+          "minutes": 25,
+          "question": {
+            "prompt": "墙边一排柱子把哪一段路遮住了？",
+            "options": [
+              {
+                "id": "walk",
+                "label": "沿街走廊"
+              },
+              {
+                "id": "roof",
+                "label": "屋顶露台"
+              },
+              {
+                "id": "alley",
+                "label": "后巷"
+              }
+            ],
+            "answer": "walk",
+            "explanation": "顺着柱子看，楼上的空间伸到人行道上方。换到廊内再拍一张，试试明暗反转。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "fishlane",
+            "name": "金鱼巷",
+            "category": "street",
+            "image": "fishstone",
+            "caption": "找一尾藏在脚边的鱼",
+            "story": "从中山路拐入巷口，先收起相机，看看石板上的金鱼。沿着鱼尾的弧线往前找，试试在不同的高度各拍一张。",
+            "keywords": [
+              "石板",
+              "浮雕",
+              "街拍",
+              "金鱼巷口",
+              "拍照",
+              "jinyuxiang"
+            ],
+            "source": "https://szb.qzwb.com/qzwb/pc/cons/202505/09/content_133733.html"
+          },
+          "shortName": "金鱼巷",
+          "mapNames": [
+            "金鱼巷",
+            "金鱼巷口",
+            "泉州金鱼巷",
+            "金鱼巷历史文化街区"
+          ],
+          "arrival": "沿中山中路找金鱼巷路牌，从靠中山路这一头进入。下一站要从同一巷口走回。",
+          "backup": "如果地面被人流遮住，可以从巷子两侧找金鱼纹样，不必蹲在通道里等。",
+          "photoTip": "选一条石板接缝做斜线，让鱼头朝画面里游。小心避开行人的鞋和脸。",
+          "minutes": 20,
+          "question": {
+            "prompt": "除了脚下的石板，哪里还藏着金鱼？",
+            "options": [
+              {
+                "id": "sign",
+                "label": "巷口路牌"
+              },
+              {
+                "id": "rail",
+                "label": "拱桥栏杆"
+              },
+              {
+                "id": "lantern",
+                "label": "路灯顶端"
+              }
+            ],
+            "answer": "rail",
+            "explanation": "拱桥的栏杆也雕着金鱼。试试把桥上的鱼和脚下的鱼拍成一对，让它们隔着两张照片相望。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "wenmiao",
+            "name": "泉州府文庙",
+            "category": "landmark",
+            "image": "wenmiao",
+            "caption": "等屋檐和天空分开",
+            "story": "从府文庙广场望向古建筑，先用眼睛勾一遍屋顶的边线。允许进入时，看看大成殿柱子上方的斗拱，再观察木构件一层层挑出屋檐的样子。",
+            "keywords": [
+              "文庙",
+              "大成殿",
+              "石柱",
+              "屋檐",
+              "拍照",
+              "fuwenmiao",
+              "wenmiao"
+            ],
+            "source": "https://www.quanzhou.gov.cn/lyb/lysy/zjsm/200805/t20080515_3489.htm"
+          },
+          "shortName": "府文庙",
+          "mapNames": [
+            "府文庙",
+            "泉州府文庙",
+            "泉州府文庙及学宫",
+            "泉州府文庙广场",
+            "泉州文庙",
+            "府文庙广场"
+          ],
+          "arrival": "从金鱼巷回到中山路，循府文庙广场指引走到外侧。入内以现场开放和拍摄要求为准。",
+          "backup": "如遇闭门或禁止拍照，在允许停留的广场从远处看屋顶轮廓。看不到大成殿就跳过线索。",
+          "photoTip": "先拍一张完整轮廓，再取一角。把檐线留在对角方向，天空留白。",
+          "minutes": 30,
+          "question": {
+            "prompt": "从外观找线索，大成殿的屋檐有几层？",
+            "options": [
+              {
+                "id": "one",
+                "label": "一层"
+              },
+              {
+                "id": "two",
+                "label": "两层"
+              },
+              {
+                "id": "three",
+                "label": "三层"
+              }
+            ],
+            "answer": "two",
+            "explanation": "大成殿用的是重檐庑殿顶。上下两道檐线搭在一起，远近两张照片里各有侧重。"
+          },
+          "tastes": []
+        }
+      ]
+    },
+    {
+      "id": "quanzhou.flavors",
+      "cityID": "quanzhou",
+      "city": "泉州",
+      "district": "鲤城区",
+      "wordmark": [
+        "QUAN",
+        "ZHOU"
+      ],
+      "theme": "taste",
+      "title": "从粽叶到汤勺",
+      "summary": "在东街找粽叶，拐进金鱼巷看圆子，再去水门巷闻一碗面线糊。沿街看招牌就能玩，不用每站都买。",
+      "cover": "thread",
+      "badge": "tasteBadge",
+      "badgeTitle": "一碗烟火",
+      "center": [
+        24.908,
+        118.593
+      ],
+      "source": "https://www.quanzhou.gov.cn/gastronomy/ch/scdt/sdxw/202604/t20260428_3287022.htm",
+      "stops": [
+        {
+          "site": {
+            "id": "meatzong",
+            "name": "东街烧肉粽",
+            "category": "food",
+            "image": "meatzong",
+            "caption": "想先蘸甜辣，还是花生香？",
+            "story": "顺着东街找写着烧肉粽的招牌。粽叶打开，糯米裹着卤肉和配料，桌边还有不同的蘸酱。只想尝一口，可以先问能否分食。",
+            "keywords": [
+              "东街",
+              "粽子",
+              "咸",
+              "肉粽",
+              "花生酱",
+              "甜辣酱",
+              "dongjie",
+              "shaorouzong",
+              "rouzong"
+            ],
+            "source": "https://quanzhou.gov.cn/gastronomy/ch/msjy/fypx/202501/t20250104_3126948.htm"
+          },
+          "shortName": "东街",
+          "mapNames": [
+            "东街",
+            "泉州东街",
+            "东街(东段)",
+            "泉州市东街"
+          ],
+          "arrival": "从钟楼东侧的东街起步，找近钟楼一段的烧肉粽招牌。去下一站时折回钟楼，转入中山中路。",
+          "backup": "看见队伍很长就先记下店名。无需进店，从招牌或菜单找出一种配料即可。",
+          "photoTip": "在同伴剥开粽叶后等一刻，拍一张叶脉和米粒的近景。",
+          "minutes": 30,
+          "question": {
+            "prompt": "除了甜辣酱，当地烧肉粽还常配哪一种？",
+            "options": [
+              {
+                "id": "jam",
+                "label": "果酱"
+              },
+              {
+                "id": "peanut",
+                "label": "花生酱"
+              },
+              {
+                "id": "mint",
+                "label": "薄荷酱"
+              }
+            ],
+            "answer": "peanut",
+            "explanation": "花生酱常用来配烧肉粽。是否另加、酱里含什么，点单前先问清楚。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "riceballs",
+            "name": "金鱼巷元宵圆",
+            "category": "food",
+            "image": "riceballs",
+            "caption": "一层一层，滚出一颗圆",
+            "story": "沿中山路走到金鱼巷口。泉州元宵圆的馅心蘸水后在糯米粉里反复滚动，个头才慢慢长大。不同店家和节令能遇见的口味各有不同。",
+            "keywords": [
+              "金鱼巷",
+              "圆子",
+              "甜品",
+              "甜食",
+              "糯米",
+              "汤圆",
+              "jinyuxiang",
+              "yuanxiaoyuan",
+              "yuanxiao"
+            ],
+            "source": "https://www.quanzhou.gov.cn/gastronomy/ch/scdt/sdxw/202512/t20251210_3239626.htm"
+          },
+          "shortName": "金鱼巷",
+          "mapNames": [
+            "金鱼巷",
+            "泉州金鱼巷",
+            "金鱼巷口",
+            "金鱼巷历史文化街区"
+          ],
+          "arrival": "回到钟楼后沿中山中路往南，留意金鱼巷口。只需在巷口一带寻找元宵圆。",
+          "backup": "遇到店休或当日不供应，看看街边的节令点心。把元宵圆先存进收藏，继续向南。",
+          "photoTip": "征得同意后，取景只留裹粉的圆子和竹筛边缘。没有现场制作时可拍一碗清甜的汤。",
+          "minutes": 35,
+          "question": {
+            "prompt": "泉州元宵圆的糯米外皮是怎么变厚的？",
+            "options": [
+              {
+                "id": "roll",
+                "label": "反复滚粉"
+              },
+              {
+                "id": "fold",
+                "label": "叠面皮"
+              },
+              {
+                "id": "fry",
+                "label": "裹浆油炸"
+              }
+            ],
+            "answer": "roll",
+            "explanation": "馅心蘸水、滚粉，再蘸水、再滚粉。薄薄的粉在滚动中一层层裹上去。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "thread",
+            "name": "水门巷面线糊",
+            "category": "food",
+            "image": "thread",
+            "caption": "一半酥脆，一半浸进热汤",
+            "story": "水门巷在中山南路西侧。认一认细短的面线和带着热气的糊汤。想尝不同口感，可以请店家把油条另外装，再掰一小段放进碗里。",
+            "keywords": [
+              "水门巷",
+              "早餐",
+              "面线",
+              "油条",
+              "咸",
+              "中山南路",
+              "shuimenxiang",
+              "mianxianhu"
+            ],
+            "source": "https://www.quanzhou.gov.cn/gastronomy/ch/msjy/fypx/202501/t20250104_3126950.htm"
+          },
+          "shortName": "水门巷",
+          "mapNames": [
+            "水门巷",
+            "泉州水门巷",
+            "水门巷口"
+          ],
+          "arrival": "从金鱼巷折回中山路，继续往南。到中山南路后找西侧水门巷的路牌。地图只定位街巷。",
+          "backup": "如果店已打烊，记录下看见的配料名，留给下一次早餐。时间不足时可以在上一站收尾。",
+          "photoTip": "碗边留一点桌面，等侧光照到汤匙时再拍。避免挡住店家出餐。",
+          "minutes": 40,
+          "question": {
+            "prompt": "面线糊旁，哪样搭配能同时吃到脆和软？",
+            "options": [
+              {
+                "id": "rice",
+                "label": "白米饭"
+              },
+              {
+                "id": "jelly",
+                "label": "石花膏"
+              },
+              {
+                "id": "stick",
+                "label": "油条"
+              }
+            ],
+            "answer": "stick",
+            "explanation": "油条掰成两段，一段直接吃，另一段短短地浸进糊汤里。试着说说哪一口更合心意。"
+          },
+          "tastes": []
+        }
+      ]
+    }
+  ]
+}

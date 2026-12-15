@@ -35,6 +35,17 @@ def check_app(phone, build=None, identifiers=None):
     print("Embedded Watch companion, versions and display names match")
     if build is None:
         return
+    archive = phone.parents[2]
+    metadata = plistlib.loads((archive / "Info.plist").read_bytes()).get("ApplicationProperties", {})
+    if metadata.get("ApplicationPath") != "Applications/TrainLog.app" or list(phone.parent.glob("*.app")) != [phone]:
+        raise SystemExit("Expected a single distributable iPhone app with an embedded Watch app")
+    if companion.get("WKApplication") is not True:
+        raise SystemExit("Missing single-target Watch application marker")
+    orientations = app.get("UISupportedInterfaceOrientations", [])
+    if app.get("UISupportedInterfaceOrientations~iphone", orientations) != ["UIInterfaceOrientationPortrait"]:
+        raise SystemExit("Unexpected iPhone interface orientations")
+    if 2 in app.get("UIDeviceFamily", []) and len(set(app.get("UISupportedInterfaceOrientations~ipad", orientations))) != 4:
+        raise SystemExit("Missing iPad multitasking orientations")
     if app["CFBundleVersion"] != build:
         raise SystemExit("Archive did not use this workflow's build number")
     if (app["CFBundleIdentifier"], companion["CFBundleIdentifier"]) != identifiers:

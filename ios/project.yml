@@ -31,10 +31,13 @@ targets:
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         GENERATE_INFOPLIST_FILE: YES
     info:
       path: TrainLog/Info.plist
       properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
           - audio
@@ -53,6 +56,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chenghao.trainlog.watchkitapp
+        SKIP_INSTALL: YES
         CODE_SIGN_ENTITLEMENTS: TrainLogWatch/TrainLogWatch.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Vigor
@@ -62,7 +66,10 @@ targets:
     info:
       path: TrainLogWatch/Info.plist
       properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
+        WKApplication: true
         NSHealthShareUsageDescription: 用于在力量训练中实时读取心率与活动热量消耗。
         NSHealthUpdateUsageDescription: 用于将力量训练记录与消耗写入苹果健康。
         WKBackgroundModes:

@@ -13,6 +13,7 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
+from xml.parsers.expat import ExpatError
 
 from check_app import check_app
 
@@ -245,8 +246,14 @@ def build_app(mode, folder, cleanup):
     if signed:
         for app in (phone, phone / "Watch/TrainLogWatch.app"):
             private_run(f"Invalid signature on {app.name}", "codesign", "--verify", "--strict", app)
-            rights = private_run(f"Cannot read {app.name} entitlements", "codesign", "-d", "--entitlements", "-", app)
-            require(plistlib.loads(rights).get(HEALTHKIT) is True, f"Missing signed HealthKit on {app.name}")
+            raw = private_run(f"Cannot read {app.name} entitlements", "codesign", "--display", "--entitlements", "-", "--xml", app)
+            try:
+                rights = plistlib.loads(raw)
+            except (plistlib.InvalidFileException, ExpatError, ValueError):
+                raise SystemExit(f"Invalid signed entitlements on {app.name}") from None
+            require(isinstance(rights, dict), f"Invalid signed entitlements on {app.name}")
+            require(rights.get(HEALTHKIT) is True, f"Missing signed HealthKit on {app.name}")
+            print(f"{app.name}: signature and signed HealthKit entitlement verified")
         export_archive(archive, export_options(mode, team, dict(zip(bundles, uuids)), identity), values)
     else:
         print("Unsigned Release archive passed. No signing or upload.")

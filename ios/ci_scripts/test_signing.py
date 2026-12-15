@@ -87,6 +87,39 @@ class SigningTests(unittest.TestCase):
             run.assert_not_called()
 
     @patch("builtins.print")
+    def test_signed_export_requires_healthkit_in_both_xml_signatures(self, _print):
+        valid = plistlib.dumps({tf.HEALTHKIT: True})
+        bundles = ("example.app", "example.app.watchkitapp")
+        env = {**OWNER, **dict.fromkeys(tf.SIGNING, "test")}
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ, env, clear=True))
+            run = stack.enter_context(patch.object(tf.subprocess, "run"))
+            run.return_value.stdout = b"app-store-connect testFlightInternalTestingOnly -authenticationKeyPath"
+            pair = ("TESTTEAM01", bundles, ("phone", "watch"), {"identity"})
+            stack.enter_context(patch.object(tf, "install_profiles", return_value=pair))
+            stack.enter_context(patch.object(tf, "install_identity", return_value="identity"))
+            stack.enter_context(patch.object(tf, "check_settings", return_value=bundles))
+            stack.enter_context(patch.object(tf, "check_app"))
+            private = stack.enter_context(patch.object(tf, "private_run"))
+            export = stack.enter_context(patch.object(tf, "export_archive"))
+            private.side_effect = [b"", b"", valid, b"", valid]
+            tf.build_app("sign", Path(temp), stack)
+            export.assert_called_once()
+            self.assertEqual(export.call_args.args[1]["destination"], "export")
+            calls = [call.args for call in private.call_args_list if call.args[1] == "codesign"]
+            self.assertEqual([args[-1].name for args in calls], ["TrainLog.app"] * 2 + ["TrainLogWatch.app"] * 2)
+            for verify, display in (calls[:2], calls[2:]):
+                self.assertEqual(verify[2:-1], ("--verify", "--strict"))
+                self.assertEqual(display[2:-1], ("--display", "--entitlements", "-", "--xml"))
+            export.reset_mock()
+            for bad, error in ((b"[Dict]\n[Key] private", "Invalid signed entitlements"),
+                               (plistlib.dumps({tf.HEALTHKIT: False}), "Missing signed HealthKit")):
+                private.side_effect = [b"", b"", valid, b"", bad]
+                with patch.dict(os.environ, env, clear=True), self.assertRaisesRegex(SystemExit, error + " on TrainLogWatch.app"):
+                    tf.build_app("sign", Path(temp), stack)
+                export.assert_not_called()
+
+    @patch("builtins.print")
     def test_export_never_uploads_or_uses_api_keys(self, _print):
         options = tf.export_options("sign", "TESTTEAM01", {}, "sample")
         with tempfile.TemporaryDirectory() as temp, patch.object(tf, "private_run") as command:

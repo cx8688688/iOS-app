@@ -28,6 +28,7 @@ final class ShiChengUITests: XCTestCase {
         tap("walk.checkIn")
         station("西街")
         tap("taste.cake")
+        XCTAssertTrue(element("taste.cake").isSelected)
         capture("西街小吃")
         tap("walk.checkIn")
         station("开元寺双塔")
@@ -127,7 +128,7 @@ final class ShiChengUITests: XCTestCase {
         capture("路线安排")
         tap("stop.temple")
         station("开元寺双塔")
-        tap("walk.defer")
+        visibleGuideAction("walk.defer").tap()
         station("泉州钟楼")
         tap("walk.stops")
         XCTAssertTrue(element("plan.progress").waitForExistence(timeout: 4))
@@ -165,7 +166,7 @@ final class ShiChengUITests: XCTestCase {
     func testMapAllowsManualSelectionWithoutLocationRequest() {
         launch()
         tap("walk.start")
-        tap("walk.map")
+        visibleGuideAction("walk.map").tap()
         XCTAssertTrue(element("map.location").waitForExistence(timeout: 5))
         tap("map.west")
         tap("map.walk")
@@ -175,6 +176,8 @@ final class ShiChengUITests: XCTestCase {
     func testLargerTypeKeepsNavigationReachable() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         launch()
+        XCTAssertGreaterThanOrEqual(element("discover.schedule").frame.minY,
+                                    element("discover.plan").frame.maxY - 1)
         capture("大字体发现")
         tap("walk.start")
         station("泉州钟楼")
@@ -299,7 +302,9 @@ final class ShiChengUITests: XCTestCase {
         station("西街")
         tap("walk.checkIn")
         station("开元寺双塔")
-        tap("walk.reschedule")
+        let reschedule = visibleGuideAction("walk.reschedule")
+        capture("途中重排")
+        reschedule.tap()
         XCTAssertTrue(element("time.budget").waitForExistence(timeout: 4))
         XCTAssertTrue(element("time.budget").label.contains("40"))
         XCTAssertTrue(finish.isSelected)
@@ -329,6 +334,24 @@ final class ShiChengUITests: XCTestCase {
             }
         }
         XCTFail("无法点按 \(id)", file: file, line: line)
+    }
+
+    private func visibleGuideAction(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let item = element(id)
+        let scroll = app.scrollViews.firstMatch
+        let footer = element("walk.checkIn")
+        XCTAssertTrue(footer.waitForExistence(timeout: 6), file: file, line: line)
+        let viewport = scroll.frame
+        let bottom = min(viewport.maxY, footer.frame.minY)
+        for _ in 0..<3 {
+            if item.exists, item.frame.maxY <= bottom, item.isHittable { break }
+            scroll.swipeUp()
+        }
+        XCTAssertTrue(item.waitForExistence(timeout: 6), file: file, line: line)
+        XCTAssertTrue(item.isHittable, "\(id) 无法操作", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(item.frame.minY, viewport.minY, file: file, line: line)
+        XCTAssertLessThanOrEqual(item.frame.maxY, bottom, "\(id) 被固定操作栏遮挡", file: file, line: line)
+        return item
     }
 
     private func station(_ name: String, file: StaticString = #filePath, line: UInt = #line) {

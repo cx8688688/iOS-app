@@ -7,13 +7,10 @@ struct WalkScreen: View {
     @State private var lastCheckIn: ContinuousClock.Instant?
     @State private var finishedOuting = false
 
-    var body: some View {
-        let stop = store.stop
-        let trail = store.trail
-        let journey = store.journey
+    private func stationGuide(stop: Stop, trail: Trail, journey: Journey) -> some View {
         let chosen = journey.taste(at: stop) ?? stop.site
         let index = (trail.stops.firstIndex { $0.id == stop.id } ?? 0) + 1
-        Screen {
+        return Screen {
             PageTitle("漫游") {
                 Picker("漫游方式", selection: mode) {
                     ForEach(WalkMode.allCases, id: \.self) { choice in
@@ -132,7 +129,16 @@ struct WalkScreen: View {
                 .padding(.top, -9)
         }
         .id(stop.id)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .contentShape(Rectangle())
+        .clipped()
+    }
+
+    var body: some View {
+        let stop = store.stop
+        let trail = store.trail
+        let journey = store.journey
+        VStack(spacing: 0) {
+            stationGuide(stop: stop, trail: trail, journey: journey)
             HStack(spacing: 12) {
                 Button { router.panel = .plan } label: { RoundIcon(symbol: "map", size: 54) }
                     .accessibilityLabel("路线与站点")

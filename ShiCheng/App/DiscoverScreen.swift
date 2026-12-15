@@ -49,18 +49,27 @@ struct DiscoverScreen: View {
             .accessibilityHint("打开漫游")
             .accessibilityIdentifier("walk.start")
 
-            HStack(spacing: 12) {
+            let stacked = size >= .xxLarge
+            let planLayout = stacked
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(spacing: 8))
+            planLayout {
                 Button { router.panel = .plan } label: {
                     HStack(spacing: 11) {
                         Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
                             .font(.headline)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("看看怎么走").font(.headline)
-                            Text(trail.stops.map(\.shortName).joined(separator: " → "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
+                            let stops = trail.stops.map(\.shortName)
+                            ViewThatFits(in: .horizontal) {
+                                Text(stops.joined(separator: " → ")).fixedSize()
+                                Text(stops.joined(separator: "→")).fixedSize()
+                                Text(stops.joined(separator: " → "))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 0)
                     }
@@ -76,12 +85,14 @@ struct DiscoverScreen: View {
                           systemImage: store.journey.isComplete(trail) ? "paperplane" : "clock")
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
+                        .frame(maxWidth: stacked ? .infinity : nil, minHeight: 44)
                         .foregroundStyle(Color.ink)
                         .background(Color.sun, in: Capsule())
                 }
                 .accessibilityIdentifier("discover.schedule")
-                .padding(.trailing, 13)
+                .padding(.leading, stacked ? 15 : 0)
+                .padding(.trailing, stacked ? 15 : 13)
+                .padding(.bottom, stacked ? 15 : 0)
             }
             .buttonStyle(.plain)
             .paperCard(23)

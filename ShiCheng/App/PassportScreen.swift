@@ -205,21 +205,27 @@ struct BadgeArtwork: View {
             let width = proxy.size.width
             let dark = scheme == .dark
             HStack(spacing: width * 0.026) {
-                VStack(alignment: .leading, spacing: -width * 0.025) {
-                    ForEach(trail.wordmark.indices, id: \.self) { index in
-                        Text(trail.wordmark[index])
-                            .font(.system(size: width * 0.223, weight: .black).width(.compressed))
-                            .tracking(-width * 0.008)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.35)
-                            .frame(width: width * 0.43, height: width * 0.188, alignment: .leading)
+                LinearGradient(
+                    colors: dark
+                        ? [Color(white: 0.68), .white, Color(white: 0.55), .white, Color(white: 0.66)]
+                        : [Color(white: 0.73), Color(white: 0.32), Color(white: 0.77),
+                           Color(white: 0.34), Color.ink],
+                    startPoint: UnitPoint(x: 0.32, y: 0),
+                    endPoint: UnitPoint(x: 0.64, y: 1)
+                )
+                .frame(width: width * 0.43, height: width * 0.41)
+                .mask(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: -width * 0.05) {
+                        ForEach(trail.wordmark.indices, id: \.self) { index in
+                            Text(trail.wordmark[index])
+                                .font(.system(size: width * 0.223, weight: .black).width(.compressed))
+                                .tracking(-width * 0.002)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.35)
+                                .frame(width: width * 0.43, height: width * 0.23, alignment: .leading)
+                        }
                     }
                 }
-                .foregroundStyle(
-                    LinearGradient(colors: [.white, Color(white: 0.58), Color(white: 0.86),
-                                            Color(white: 0.96), Color(white: 0.40), Color(white: 0.13)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
                 .shadow(color: .black.opacity(0.15), radius: 8, y: 6)
                 Image(trail.badge)
                     .resizable()

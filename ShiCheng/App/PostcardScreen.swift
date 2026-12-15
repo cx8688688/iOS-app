@@ -161,7 +161,7 @@ private struct TicketArtwork: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ticket.wordmark)
                         .font(.system(size: 85, weight: .black).width(.compressed))
-                        .tracking(-2.8)
+                        .tracking(-0.6)
                         .lineLimit(1)
                         .minimumScaleFactor(0.25)
                         .frame(width: 318, alignment: .leading)
@@ -262,6 +262,9 @@ private struct InvitationArtwork: View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottomLeading) {
                 Photo(card.cover, alignment: card.cover == "quanzhou" ? .top : .center)
+                    .frame(width: 360, height: card.cover == "quanzhou" ? 265 : 208)
+                    .frame(width: 360, height: 208, alignment: .bottom)
+                    .clipped()
                 LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.72)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 7) {
                     Text("一起去\(card.city) · \(card.theme)")

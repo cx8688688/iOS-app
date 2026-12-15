@@ -261,7 +261,7 @@ private struct CoverArtwork: View {
                 }
                 Text(trail.wordmark.joined())
                     .font(.system(size: width * 0.28, weight: .black).width(.compressed))
-                    .tracking(-width * 0.007)
+                    .tracking(-width * 0.0015)
                     .lineLimit(1)
                     .minimumScaleFactor(0.25)
                     .foregroundStyle(.white.opacity(0.98))

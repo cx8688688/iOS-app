@@ -1,0 +1,111 @@
+import os
+import plistlib
+import tempfile
+import unittest
+from contextlib import ExitStack
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+import testflight as tf
+
+
+OWNER = {
+    "GITHUB_EVENT_NAME": "workflow_dispatch",
+    "GITHUB_REPOSITORY": "cx8688688/iOS-app",
+    "GITHUB_REF": "refs/heads/native/ios-app",
+    "GITHUB_ACTOR": "cx8688688",
+    "GITHUB_TRIGGERING_ACTOR": "cx8688688",
+    "GITHUB_RUN_ATTEMPT": "1",
+    "GITHUB_RUN_NUMBER": "42",
+}
+
+
+class SigningTests(unittest.TestCase):
+    def test_owner_dispatch_only(self):
+        for mode in ("sign", "upload-internal"):
+            tf.check_request(mode, OWNER)
+            for key in ("GITHUB_EVENT_NAME", "GITHUB_REPOSITORY", "GITHUB_REF", "GITHUB_ACTOR", "GITHUB_TRIGGERING_ACTOR"):
+                with self.subTest(mode=mode, key=key), self.assertRaises(SystemExit):
+                    tf.check_request(mode, {**OWNER, key: "other"})
+
+    def test_repeated_upload_and_unknown_mode_rejected(self):
+        with self.assertRaises(SystemExit):
+            tf.check_request("upload-internal", {**OWNER, "GITHUB_RUN_ATTEMPT": "2"})
+        with self.assertRaises(SystemExit):
+            tf.check_request("upload", OWNER)
+        with self.assertRaises(SystemExit):
+            tf.export_options("verify", "", {}, "")
+
+    @patch("builtins.print")
+    def test_verify_archives_without_signing_or_export(self, _print):
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "42"}, clear=True))
+            run = stack.enter_context(patch.object(tf.subprocess, "run"))
+            run.return_value.stdout = b"app-store-connect testFlightInternalTestingOnly -authenticationKeyPath"
+            stack.enter_context(patch.object(tf, "check_settings"))
+            stack.enter_context(patch.object(tf, "check_app"))
+            private = stack.enter_context(patch.object(tf, "private_run"))
+            export = stack.enter_context(patch.object(tf, "export_archive"))
+            tf.build_app("verify", Path(temp), stack)
+            command = run.call_args.args[0]
+            for value in ("archive", "generic/platform=iOS", "Release", "CURRENT_PROJECT_VERSION=42",
+                          "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO"):
+                self.assertIn(value, command)
+            self.assertNotIn("-xcconfig", command)
+            private.assert_not_called()
+            export.assert_not_called()
+
+    def test_missing_secrets_stop_before_subprocess(self):
+        with patch.dict(os.environ, OWNER, clear=True), patch.object(tf.subprocess, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "P12_BASE64"), ExitStack() as stack:
+                tf.build_app("sign", Path("."), stack)
+            run.assert_not_called()
+
+    @patch("builtins.print")
+    def test_export_never_uploads_or_uses_api_keys(self, _print):
+        options = tf.export_options("sign", "TESTTEAM01", {}, "sample")
+        with tempfile.TemporaryDirectory() as temp, patch.object(tf, "private_run") as command:
+            folder = Path(temp)
+            (folder / "export").mkdir()
+            (folder / "export/Vigor.ipa").touch()
+            tf.export_archive(folder / "Vigor.xcarchive", options, {})
+            saved = plistlib.loads((folder / "ExportOptions.plist").read_bytes())
+            self.assertEqual(saved["destination"], "export")
+            self.assertNotIn("-allowProvisioningUpdates", command.call_args.args)
+            self.assertNotIn("-authenticationKeyPath", command.call_args.args)
+
+    def test_upload_is_internal_with_explicit_build_number(self):
+        profiles = {"example.app": "phone", "example.app.watchkitapp": "watch"}
+        options = tf.export_options("upload-internal", "TESTTEAM01", profiles, "sample")
+        self.assertEqual(options["destination"], "upload")
+        self.assertTrue(options["testFlightInternalTestingOnly"])
+        self.assertFalse(options["manageAppVersionAndBuildNumber"])
+        self.assertEqual(options["provisioningProfiles"], profiles)
+
+    def test_profile_restrictions(self):
+        valid = {
+            "TeamIdentifier": ["TESTTEAM01"],
+            "ExpirationDate": datetime(2100, 1, 1),
+            "UUID": "11111111-1111-4111-8111-111111111111",
+            "DeveloperCertificates": [b"test certificate"],
+            "Entitlements": {
+                "com.apple.developer.team-identifier": "TESTTEAM01",
+                "application-identifier": "TESTTEAM01.example.app",
+                "beta-reports-active": True,
+                tf.HEALTHKIT: True,
+            },
+        }
+        self.assertEqual(tf.profile_data(valid, "test")[:2], ("TESTTEAM01", "example.app"))
+        for change in ({"ExpirationDate": datetime(2000, 1, 1)}, {"ProvisionedDevices": []},
+                       {"ProvisionsAllDevices": True}, {"TeamIdentifier": ["OTHERTEAM1"]}):
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                tf.profile_data({**valid, **change}, "test")
+        for change in ({tf.HEALTHKIT: False}, {"get-task-allow": True}, {"beta-reports-active": False},
+                       {"application-identifier": "TESTTEAM01.*"}):
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                tf.profile_data({**valid, "Entitlements": {**valid["Entitlements"], **change}}, "test")
+
+
+if __name__ == "__main__":
+    unittest.main()

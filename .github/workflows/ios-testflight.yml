@@ -1,0 +1,88 @@
+name: Vigor TestFlight
+
+on:
+  push:
+    branches: [native/ios-app]
+    paths:
+      - ".github/workflows/ios-testflight.yml"
+      - "ios/ci_scripts/**"
+      - "ios/project.yml"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "verify = no signing, sign = local export only, upload-internal = send to Apple"
+        type: choice
+        required: true
+        default: verify
+        options:
+          - verify
+          - sign
+          - upload-internal
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
+defaults:
+  run:
+    working-directory: ios
+
+jobs:
+  verify:
+    name: Unsigned iPhone and Watch archive
+    if: github.event_name == 'push' || inputs.mode == 'verify'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test signing rules with synthetic data
+        run: python3 -B -m unittest discover -s ci_scripts
+      - name: Prepare Xcode project
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk watchos --show-sdk-version
+          brew install xcodegen
+          xcodegen generate
+      - name: Archive and inspect both device apps without credentials
+        run: python3 -B ci_scripts/testflight.py verify
+
+  signed:
+    name: Manual signing and internal TestFlight
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'cx8688688/iOS-app' &&
+      github.ref == 'refs/heads/native/ios-app' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (inputs.mode == 'sign' || inputs.mode == 'upload-internal')
+    environment: vigor-testflight
+    concurrency:
+      group: vigor-testflight
+      cancel-in-progress: false
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Run the selected signing operation
+        env:
+          MODE: ${{ inputs.mode }}
+          P12_BASE64: ${{ secrets.P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          WATCH_PROFILE_BASE64: ${{ secrets.WATCH_PROFILE_BASE64 }}
+          ASC_PRIVATE_KEY_BASE64: ${{ inputs.mode == 'upload-internal' && secrets.ASC_PRIVATE_KEY_BASE64 || '' }}
+          ASC_KEY_ID: ${{ inputs.mode == 'upload-internal' && secrets.ASC_KEY_ID || '' }}
+          ASC_ISSUER_ID: ${{ inputs.mode == 'upload-internal' && secrets.ASC_ISSUER_ID || '' }}
+        run: python3 -B ci_scripts/testflight.py "$MODE"

@@ -13,9 +13,17 @@ output/
 .DS_Store
 DerivedData/
 *.p12
+*.pfx
+*.pem
+*.key
+*.certSigningRequest
+*.csr
 *.mobileprovision
+*.provisionprofile
 *.cer
 *.p8
+*.ipa
+*.xcarchive/
 *.xcresult/
 xcuserdata/
 ios/TrainLog/Info.plist

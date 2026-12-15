@@ -83,7 +83,7 @@ struct PlanView: View {
                     .shadow(color: .black.opacity(0.14), radius: 12, y: 9)
                     .frame(maxWidth: .infinity).accessibilityHidden(true)
                 Text("先定一个小目标").font(.title.bold())
-                Text("选一个想达到的体重，给自己几周时间。轻日会估算每日参考热量，也能帮你记住想坚持的小事。")
+                Text("选一个想达到的体重，给自己几周时间。Poise 会估算每日参考热量，也能帮你记住想坚持的小事。")
                     .foregroundStyle(.secondary)
                 Button("制定减重计划") { model.editor = .plan }
                     .buttonStyle(SunnyButton()).accessibilityIdentifier("plan.create")

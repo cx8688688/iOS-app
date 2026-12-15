@@ -1,8 +1,8 @@
-# 轻日与训练随手记
+# Poise · 饮食与体重记录
 
-本分支 [`codex/lightday-ios`](https://github.com/cx8688688/iOS-app/tree/codex/lightday-ios/LightDay) 用于独立 iPhone 减重应用 **轻日（LightDay）**。源码、资源、配置和测试集中在 [LightDay](LightDay/README.md)，可单独取出。训练应用在 [`native/ios-app`](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 分支继续开发。两个工作树分别推送到各自的同名分支，共享仓库的可见范围。训练端的自动构建不会因轻日分支的推送而启动。
+本分支 [`codex/lightday-ios`](https://github.com/cx8688688/iOS-app/tree/codex/lightday-ios/LightDay) 用于独立 iPhone 减重应用 **Poise**。源码、资源、配置和测试集中在 [LightDay](LightDay/README.md)，可单独取出。训练应用在 [`native/ios-app`](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 分支继续开发。两个工作树分别推送到各自的同名分支，共享仓库的可见范围。训练端的自动构建不会因 Poise 分支的推送而启动。
 
-- [轻日启动、环境与测试](LightDay/README.md) · [验收进度](LightDay/progress.md) · [离线预览](LightDay/Preview/index.html)
+- [Poise 启动、环境与测试](LightDay/README.md) · [验收进度](LightDay/progress.md) · [离线预览](LightDay/Preview/index.html)
 - 进入 `LightDay` 目录后用 `swift test` 验证核心逻辑。在 Mac 上用 `xcodegen generate --spec project.yml` 生成工程，打开 `LightDay.xcodeproj` 运行。
 
 ## 训练随手记（Native iOS / watchOS）

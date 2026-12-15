@@ -1,4 +1,4 @@
-# 轻日 iPhone 界面
+# Poise iPhone 界面
 
 SwiftUI 入口位于 LightDayApp.swift，页面共用本机日记。系统相机和照片选择器只在主动操作时使用。苹果健康仅读取活动能量。
 

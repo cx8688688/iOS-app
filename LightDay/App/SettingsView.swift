@@ -33,11 +33,13 @@ struct SettingsView: View {
                     HStack(spacing: 12) {
                         Image("Bowl").resizable().scaledToFit().frame(width: 56, height: 56).accessibilityHidden(true)
                         VStack(alignment: .leading) {
-                            Text("轻日").font(.title2.bold())
-                            Text("LightDay · 1.0").font(.subheadline).foregroundStyle(.secondary)
+                            Text("Poise").font(.title2.bold())
+                            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                                Text("版本 \(version)").font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
                     }
-                    Text("计划和日记保存在这台 iPhone 的应用目录。轻日不访问 Vigor 的记录或密钥。卸载应用会移除本机日记。")
+                    Text("计划和日记保存在这台 iPhone 的应用目录。Poise 不访问 Vigor 的记录或密钥。卸载应用会移除本机日记。")
                         .font(.footnote)
                 }
                 Section {
@@ -125,7 +127,7 @@ struct CalculationGuide: View {
         List {
             Section("适用范围") {
                 Text("自动计划供 18 至 79 岁成人参考。孕期、哺乳期、有进食障碍史或需遵循专业饮食方案时，请使用单纯记录模式并咨询专业人员。")
-                Text("BMI 仅作筛查。目标 BMI 低于 18.5 或每周目标超过 0.9 公斤时，轻日不会生成热量缺口。")
+                Text("BMI 仅作筛查。目标 BMI 低于 18.5 或每周目标超过 0.9 公斤时，Poise 不会生成热量缺口。")
             }
             Section("计划如何计算") {
                 Text("按 Mifflin–St Jeor 方程，用起始体重、身高、年龄和公式性别估算静息消耗。日常消耗约为静息消耗乘以活动系数。")

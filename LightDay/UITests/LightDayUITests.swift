@@ -16,6 +16,12 @@ final class LightDayUITests: XCTestCase {
         item.tap()
     }
 
+    @MainActor func testSettingsShowsPoise() {
+        let app = launch()
+        tap(app.buttons["设置"], in: app)
+        XCTAssertTrue(app.staticTexts["Poise"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testNewUserCanSkipPlanAndNavigate() {
         let app = launch()
         tap(app.buttons["plan.start"], in: app)

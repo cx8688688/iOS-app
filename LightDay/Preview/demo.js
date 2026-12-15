@@ -242,7 +242,7 @@ function menuLink(){
 }
 function planView() {
     const p=planAt(0)
-    if(!p?.kg)return `<section class="card empty"><img src="${bowlPath}" alt="" width="165"><h2>先定一个小目标</h2><p class="hint">选一个想达到的体重，给自己几周时间。轻日会估算每日参考热量，也能帮你记住想坚持的小事。</p>${button("plan","制定减重计划","primary")}<p class="hint">也可以直接开始记录体重和饮食。</p></section>`+menuLink()
+    if(!p?.kg)return `<section class="card empty"><img src="${bowlPath}" alt="" width="165"><h2>先定一个小目标</h2><p class="hint">选一个想达到的体重，给自己几周时间。Poise 会估算每日参考热量，也能帮你记住想坚持的小事。</p>${button("plan","制定减重计划","primary")}<p class="hint">也可以直接开始记录体重和饮食。</p></section>`+menuLink()
     const current=latest(0)>=p.start?records[latest(0)]:p.kg
     const ref=budget(p,0)
     const top=`<section class="card stack plan-hero"><div class="between"><b class="flex">${icon("flag",17)}阶段目标</b><b>${ref?"第 "+(1-p.start)+" 天":reached(p,0)?"已到目标":"去复盘"}</b></div>
@@ -510,11 +510,11 @@ function details(){
     const ref=budget(planAt(day),day), eaten=energy(foodsAt(day))
     show("热量详情",card(row(dayLabel(day)+"已摄入",eaten+" 千卡"))+
         (ref?card(row("估算静息消耗",ref.rest)+row("日常消耗（含静息）",ref.base)+row("额外活动","—")+row("计划调整","−"+ref.gap)+row("当日参考",ref.total+" 千卡")):`<p>这天没有启用热量缺口。</p>`)+
-        `<p class="hint">营养素只合计已填写的项目。轻日按起始资料估算静息消耗，结合活动系数与阶段目标给出参考值。预览不连接苹果健康。</p>
+        `<p class="hint">营养素只合计已填写的项目。Poise 按起始资料估算静息消耗，结合活动系数与阶段目标给出参考值。预览不连接苹果健康。</p>
         <p class="hint">参考数字不能代替个人营养评估，复盘日也不代表承诺的达标时间。热量超出时无需跳餐补偿。</p>`)
 }
 function settings(){
-    show("设置",`<section class="panel stack"><h2>轻日 · 交互预览</h2><p class="hint">在这个页面可以试着记餐、称重、调整目标。所有输入只留在当前页面，刷新恢复示例。请勿填写真实健康隐私或密钥。</p></section>`+
+    show("设置",`<section class="panel stack"><h2>Poise · 交互预览</h2><p class="hint">在这个页面可以试着记餐、称重、调整目标。所有输入只留在当前页面，刷新恢复示例。请勿填写真实健康隐私或密钥。</p></section>`+
         card(`<h3>苹果健康与饮食识别</h3><p class="hint">在原生 iPhone 应用中，可选择读取活动能量，或配置自己的饮食识别服务。此预览不申请设备权限或访问网络。</p>`)+
         button("empty","体验空白日记","primary")+button("reset","恢复演示记录","secondary"))
 }

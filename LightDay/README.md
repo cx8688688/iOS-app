@@ -1,12 +1,14 @@
-# 轻日 · LightDay
+# Poise
 
-轻日是从 Vigor 减重与饮食模块拆出的独立 iPhone 应用，支持 iOS 17 及以上。可先记一餐或一次体重，是否启用减重计划由用户决定。原生应用初次启动为空白日记，无需账户、训练设备或网络连接。
+Poise 是从 Vigor 减重与饮食模块拆出的独立 iPhone 应用，支持 iOS 17 及以上。可先记一餐或一次体重，是否启用减重计划由用户决定。原生应用初次启动为空白日记，无需账户、训练设备或网络连接。
 
 [交互预览](Preview/index.html)　·　[工程配置](project.yml)　·　[验收进度](progress.md)　·　[图标与插图](App/README.md)
 
+iPhone 桌面与应用内名称为 **Poise**。工程、目录与 scheme 沿用 `LightDay`，应用标识、钥匙串服务名和日记文件路径保持不变。
+
 ## 先体验
 
-在电脑上用浏览器打开 `Preview/index.html`，保留相邻目录。单文件版 `LightDay-Preview.html` 可单独复制。两者均使用虚构数据，刷新即重置。预览设置里可以切换到空白日记。请勿在预览中填写真实健康资料。
+在电脑上用浏览器打开 `Preview/index.html`，保留相邻目录。单文件版 `Poise-Preview.html` 可单独复制。两者均使用虚构数据，刷新即重置。预览设置里可以切换到空白日记。请勿在预览中填写真实健康资料。
 
 | 页面 | 使用方法 |
 | --- | --- |
@@ -21,14 +23,14 @@
 
 使用安装了 iOS SDK 和 iPhone 模拟器的 Xcode。建议用 Xcode 26 或更新版本，以便在 iOS 26 上检查系统 [Liquid Glass 控件](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)。较早系统使用系统材质，开启降低透明度后改用实色。应用只依赖系统框架。
 
-**使用交付包**　把 `LightDay-iOS.zip` 解压到「下载」目录。随包工程已包含共享的 `LightDay` scheme，可直接打开。
+**使用交付包**　把 `Poise-iOS.zip` 解压到「下载」目录。随包工程已包含共享的 `LightDay` scheme，可直接打开。
 
 ```bash
 cd "$HOME/Downloads/LightDay"
 open LightDay.xcodeproj
 ```
 
-在 Xcode 选择 `LightDay` 和 iOS 17 或更高版本的 iPhone 模拟器，按 ⌘R 启动，按 ⌘U 运行测试。真机需在 Signing & Capabilities 选择开发团队，核对 HealthKit 能力和可用的独立 Bundle ID。`com.chenghao.lightday` 是开发用标识，未注册或签名。
+在 Xcode 选择 `LightDay` 和 iOS 17 或更高版本的 iPhone 模拟器，按 ⌘R 启动，按 ⌘U 运行测试。真机需在 Signing & Capabilities 选择开发团队，核对 HealthKit 能力和可用的独立 Bundle ID。`com.chenghao.lightday` 是工程预设值，注册状态以开发者后台为准。
 
 **从仓库源码生成**　在本地分支 `codex/lightday-ios` 的仓库根目录运行以下命令。仓库以 [XcodeGen 配置](https://github.com/yonaskolb/XcodeGen/blob/master/Docs/ProjectSpec.md) 为准，生成的工程不入 Git。修改源文件列表或工程配置后请重新生成。
 

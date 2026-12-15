@@ -120,7 +120,7 @@ struct Diary: Equatable, Codable {
     }
 
     func validated() throws {
-        guard version == 1 else { throw InputError("记录来自其他版本，请更新轻日后再试。") }
+        guard version == 1 else { throw InputError("记录来自其他版本，请更新 Poise 后再试。") }
         guard Set(meals.map(\.id)).count == meals.count, meals.allSatisfy(\.valid) else {
             throw InputError("请核对食物名称、份量、热量和营养素。每餐最多 40 项。")
         }

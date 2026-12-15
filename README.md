@@ -4,7 +4,7 @@
 
 - 代码位于[native/ios-app 分支](https://github.com/cx8688688/iOS-app/tree/native/ios-app)。工程名为 `TrainLog`，设备上的显示名为 Vigor。
 - [当前进度与待验证事项](docs/progress.md)区分自动化结果、实机测试与发布状态。
-- [原生工程指南](ios/README.md)包含工程生成、启动、模拟器测试与 AI 设置。[真机验收指南](docs/testflight-setup.md)覆盖账号激活后的签名、安装和复测。
+- [原生工程指南](ios/README.md)包含工程生成、启动、模拟器测试与 AI 设置。[Windows 装机指南](docs/testflight-setup.md)覆盖 Apple 账号配置、TestFlight 内测和真机验收。
 
 ## 开始使用
 
@@ -25,6 +25,6 @@ xcodegen generate
 open TrainLog.xcodeproj
 ```
 
-选择 `TrainLog` 和 iPhone 模拟器运行。已有 [GitHub Actions](.github/workflows/ios-ci.yml) 对 `ios/` 或构建工作流的改动执行 iOS 模拟器单元及界面测试和 watchOS 模拟器构建，关闭签名。只更新根说明与 `docs/` 不触发构建。
+选择 `TrainLog` 和 iPhone 模拟器运行。[常规构建](.github/workflows/ios-ci.yml)对 `ios/` 或构建工作流的改动执行 iOS 模拟器单元及界面测试和 watchOS 模拟器构建。[Vigor TestFlight](.github/workflows/ios-testflight.yml)提供双端真机架构归档检查。推送只运行无签名任务，签名和内部上传需要仓库所有者手动选择。只更新根说明与 `docs/` 不触发构建。
 
 [架构与数据流](docs/design.md) · [阶段目标](docs/plan.md) · [文档索引](docs/README.md) · [协作规则](AGENT.md)

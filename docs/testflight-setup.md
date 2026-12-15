@@ -1,21 +1,118 @@
 # Vigor 真机安装与验收指南
 
-开发者账号激活后，可以先用 Mac 上的 Xcode 直接安装到 iPhone 和配对的 Apple Watch。需要在 Windows 开发后无线安装时，再配置 TestFlight。当前的 [GitHub Actions](../.github/workflows/ios-ci.yml) 只运行无签名测试与构建，无法直接安装到真机。
+只有 Windows、iPhone 和 Apple Watch 时，可以用 GitHub 的 macOS 运行机归档，通过 TestFlight 安装。需要有效的 Apple Developer Program 会员和自己的 GitHub 仓库权限。设备最低为 iOS 17 和 watchOS 10。TestFlight 安装无需登记设备 UDID 或开启[开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。
 
-## 一、先检查签名和工程
+**首次操作先完成第一节。** 如果两个标识能注册，再准备证书。账号密码、签名文件、密钥和 Base64 内容均不要放入聊天、仓库、截图或日志。签名材料与 Vigor 里填写的 AI 服务商 Key 相互独立。
 
-1. 在 Mac 检出仓库的 `native/ios-app` 分支，对照[当前进度](progress.md)记录版本。按[工程指南](../ios/README.md)生成并打开 `ios/TrainLog.xcodeproj`，先在空白模拟器运行测试。
-2. 在 Xcode 的 Accounts 中登录自己的开发者账号。在 `TrainLog` 和 `TrainLogWatch` 的 Signing & Capabilities 同时选择相同 Team 和自动签名。核对两个 App ID 的可用性、签名描述文件、[HealthKit 能力](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/)以及工程内的 [iPhone](../ios/TrainLog/TrainLog.entitlements) 和 [Watch](../ios/TrainLogWatch/TrainLogWatch.entitlements) 授权文件。
-3. [project.yml](../ios/project.yml) 中预设手机 `com.chenghao.trainlog`，手表 `com.chenghao.trainlog.watchkitapp`。能否注册以开发者账号为准。若有冲突，先统一修改两端标识和手表的 `WKCompanionAppBundleIdentifier`，重新生成工程。生成目录中的手动设置可能在下次生成时丢失。升级测试需使用相同应用身份。
-4. 私钥、证书、描述文件、账号密码、服务商 Key 均不入库。使用临时 Mac 时不要把长期凭据、设备数据或账号会话留在机器上。
+| 在 [Vigor TestFlight](https://github.com/cx8688688/iOS-app/actions/workflows/ios-testflight.yml) 选择的操作 | 使用的 Apple 凭据 | 结果 |
+| --- | --- | --- |
+| `verify`（默认） | 无 | 构建并检查 iPhone 和内嵌手表的无签名 Release 归档，不能装机 |
+| `sign` | 证书、密码、两份描述文件 | 临时签名、核对两端 HealthKit 权限、导出 IPA 后清理，不上传 |
+| `upload-internal` | 签名四项加 API 三项 | 重新归档并上传仅供 TestFlight 内部测试的构建，后续需在 Apple 后台选择测试员 |
 
-## 二、安装到自己的设备
+[工作流](../.github/workflows/ios-testflight.yml)在 `native/ios-app` 上变更工程配置、归档脚本或该工作流时自动执行无签名检查。普通推送不会触发签名或上传。当前验证结果见[项目进度](progress.md)。
 
-- **能把设备连接到 Mac 时**，解锁并信任电脑，按照 [Apple 真机运行说明](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)和[开发者模式说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)完成配对及授权。选择 `TrainLog` 和自己的 iPhone，点击 Run。再检查配对 Apple Watch 上是否安装 Vigor，必要时选择 `TrainLogWatch` 与配对的手表运行。
-- **通过 TestFlight 安装时**，先按第四节上传签名构建并添加内部测试员。iPhone 接受邀请后在 TestFlight 安装，确认手表上的版本也已更新。记录系统版本、机型、App 版本与构建号。
-- 第一次运行可先不配置 AI、不连接苹果健康。用虚构的模板和饮食数据走通手工记录。进行旧版升级测试时使用独立的测试数据，保留旧版安装，避免卸载后丢失本地记录。
+## 一、注册两个 App ID，创建一条 App 记录
 
-## 三、真机验收清单
+1. 登录 [Apple Developer](https://developer.apple.com/account/)，核对会员资格和团队。如有待接受的协议，请账户持有人先阅读并处理。
+2. 打开 [Identifiers](https://developer.apple.com/account/resources/identifiers/list)，点「＋ → App IDs → App → Continue」。选 Explicit，按表分别创建两个标识。若同一团队已有对应标识，打开原记录核对即可。[Apple 注册说明](https://developer.apple.com/cn/help/account/identifiers/register-an-app-id/)
+
+| Description 建议 | Bundle ID（逐字填写） | Capabilities |
+| --- | --- | --- |
+| Vigor iPhone | `com.chenghao.trainlog` | HealthKit |
+| Vigor Watch | `com.chenghao.trainlog.watchkitapp` | HealthKit |
+
+两个目标都只用基础 [HealthKit](https://developer.apple.com/documentation/healthkit/setting-up-healthkit)。保留临床记录、后台递送等额外选项为未选。若标识被其他团队占用，先暂停创建 App，统一修改 [project.yml](../ios/project.yml) 的两个 `PRODUCT_BUNDLE_IDENTIFIER` 和手表的 `INFOPLIST_KEY_WKCompanionAppBundleIdentifier`。手表标识以手机标识加 `.watchkitapp` 组成。改完重新跑 `verify`。
+
+在 [App Store Connect → App](https://appstoreconnect.apple.com/apps) 点「＋ → 新建 App」。平台选 iOS，套装 ID 选**手机**那一项，主要语言选简体中文。名称可试 `Vigor 训练随手记`，以后台可用性为准。SKU 可用团队内唯一的 `VIGOR-IOS-001`，创建后无法更改。手表随 iOS 构建上传，无需另建第二个 App。[新建 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-a-new-app/) · [手表 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-watchos-app-information/) · [SKU 说明](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information/)
+
+## 二、在 Windows 准备一张分发证书和两份描述文件
+
+如果已有有效的 Apple Distribution 证书及对应的带私钥 P12，可跳过生成步骤。把 P12 的副本命名为 `Vigor.p12` 放到本机 `%LOCALAPPDATA%\VigorSigning` 目录，沿用它的密码。只持有 `.cer` 无法还原私钥。不要为此撤销其他应用正在使用的证书。
+
+在 PowerShell 中运行以下命令。[本机脚本](../ios/ci_scripts/prepare_signing.py)需要 Python 3.9+ 和 OpenSSL，可使用 Git for Windows 随附的 OpenSSL。它只在本地处理文件。
+
+```powershell
+cd H:\document\IOSAPP
+.\.venv\Scripts\Activate.ps1
+python -B .\ios\ci_scripts\prepare_signing.py csr
+```
+
+- 填写邮箱，另设 16 至 128 位签名文件密码，使用不含空格的英文字符、数字或符号。密码输入不回显，保存在自己的密码管理器里。
+- 按 Win + R 打开 `%LOCALAPPDATA%\VigorSigning`。只将 `Vigor.certSigningRequest` 提交到 [Certificates → ＋ → Apple Distribution](https://developer.apple.com/account/resources/certificates/list)，下载证书到同一目录并命名为 `distribution.cer`。确认 Windows 已显示文件扩展名。将加密私钥 `Vigor.key` 留在本机并妥善备份。[Apple 的证书请求说明](https://developer.apple.com/cn/help/account/certificates/create-a-certificate-signing-request/)
+- 在同一个 PowerShell 窗口继续执行以下命令，输入刚才设置的密码。成功后得到 `Vigor.p12`。脚本会拒绝覆盖已有文件。
+
+```powershell
+python -B .\ios\ci_scripts\prepare_signing.py p12
+```
+
+打开 [Profiles](https://developer.apple.com/account/resources/profiles/list)，点「＋ → Distribution → App Store Connect」。分别选手机和手表 App ID，**都选刚才同一张分发证书**。给描述文件起不同名称，下载到上述目录，分别重命名为 `iPhone.mobileprovision` 和 `Watch.mobileprovision`。如果之后修改了 HealthKit 能力或证书，重新生成受影响的描述文件。[Apple 描述文件说明](https://developer.apple.com/cn/help/account/provisioning-profiles/create-an-app-store-provisioning-profile/)
+
+## 三、配置 GitHub 环境，先只验证签名
+
+1. 打开[仓库 Environments](https://github.com/cx8688688/iOS-app/settings/environments)，新建或编辑 `vigor-testflight`。在 Deployment branches and tags 选择 Selected branches and tags，添加 **Branch** 规则 `native/ios-app`，不要加通配符或 Tag。保存后再配置 Environment secrets。[GitHub 环境设置](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+2. 这是公开仓库。保护该分支的写入权限，运行前核对提交和工作流。密钥只放在上述环境的 Secrets 里。不要把值放进 Variables、工作流输入、源码或提交信息。Base64 可以还原原文件。
+3. 以下命令使用本机 [GitHub CLI](https://cli.github.com/manual/gh_secret_set)，将文件转为单行 Base64 后通过管道传入指定环境。先运行 `gh auth status`，如未登录或登录过期，使用 [浏览器登录](https://cli.github.com/manual/gh_auth_login)命令 `gh auth login --hostname github.com --git-protocol https --web` 登录仓库所有者账号。确认账号和环境后逐行执行，遇到错误先停下。重复执行会替换同名值。
+
+```powershell
+cd H:\document\IOSAPP
+.\.venv\Scripts\Activate.ps1
+$folder = Join-Path $env:LOCALAPPDATA 'VigorSigning'
+$repo = 'cx8688688/iOS-app'
+$environment = 'vigor-testflight'
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$folder\Vigor.p12")) | gh secret set P12_BASE64 --env $environment --repo $repo
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$folder\iPhone.mobileprovision")) | gh secret set IOS_PROFILE_BASE64 --env $environment --repo $repo
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$folder\Watch.mobileprovision")) | gh secret set WATCH_PROFILE_BASE64 --env $environment --repo $repo
+gh secret set P12_PASSWORD --env $environment --repo $repo
+gh secret list --env $environment --repo $repo
+```
+
+在 `P12_PASSWORD` 提示中输入生成 P12 时用的密码。核对环境中有上述四个名称，无需另填 Team ID。[归档脚本](../ios/ci_scripts/testflight.py)从描述文件读取团队、证书和两个标识，并在临时钥匙串中导入证书。
+
+准备好后，由仓库所有者打开 [Actions → Vigor TestFlight](https://github.com/cx8688688/iOS-app/actions/workflows/ios-testflight.yml)，点击 Run workflow，选择 `native/ios-app`。先用 `verify` 确认当前提交，再单独运行一次 `sign`。核对 **Manual signing and internal TestFlight** 任务显示成功，并看到 `Signed export succeeded`。签名任务显示 `skipped` 说明这次没有执行签名。所有临时安装包会被清理。
+
+## 四、确定要装机时再上传
+
+`sign` 成功后，只有手动运行 `upload-internal` 才会向 Apple 发送构建。先检查是否已有开启自动分发的内部组，避免上传后自动通知其他测试员。核对[权限用途](../ios/project.yml)、[隐私清单](../ios/Shared/PrivacyInfo.xcprivacy)、实际 AI 数据流和出口合规。两端 `ITSAppUsesNonExemptEncryption` 当前均为 `false`，应据实核对 [Apple 的加密声明](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption)。
+
+1. 进入 [App Store Connect → 用户和访问](https://appstoreconnect.apple.com/access/users)，点「集成 → App Store Connect API」。若看到「请求访问权限」，先由账户持有人处理。
+2. 选择「团队密钥 → ＋」，例如取名 `Vigor Internal Upload`，职能选「开发者」。该权限可[上传构建](https://developer.apple.com/cn/help/app-store-connect/manage-builds/upload-builds/)。团队密钥的权限覆盖团队内所有 App，注意控制使用范围。[Apple API 密钥管理](https://developer.apple.com/cn/help/app-store-connect/get-started/app-store-connect-api/)
+3. 保存页面上的 Key ID 和 Issuer ID。Issuer ID 是带连字符的 UUID，与开发者 Team ID 不同。下载一次性提供的 `.p8`，安全备份，再将本机使用的副本放到 `%LOCALAPPDATA%\VigorSigning\AuthKey.p8`。
+4. 用同一个环境保存以下三项。后两项在终端的交互提示中分别填 Key ID 和 Issuer ID。
+
+```powershell
+cd H:\document\IOSAPP
+.\.venv\Scripts\Activate.ps1
+$folder = Join-Path $env:LOCALAPPDATA 'VigorSigning'
+$repo = 'cx8688688/iOS-app'
+$environment = 'vigor-testflight'
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$folder\AuthKey.p8")) | gh secret set ASC_PRIVATE_KEY_BASE64 --env $environment --repo $repo
+gh secret set ASC_KEY_ID --env $environment --repo $repo
+gh secret set ASC_ISSUER_ID --env $environment --repo $repo
+gh secret list --env $environment --repo $repo
+```
+
+核对七个名称和当前提交。确认准备上传后在同一工作流新开一次 Run workflow，选 `native/ios-app` 和 `upload-internal`。构建号使用本工作流的[运行序号](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)。若上传中断，先查 Apple 后台是否已收到该版本，确需重试才新开运行。相同运行的 Re-run 会沿用构建号，脚本会拒绝重复上传。
+
+等待 Apple 处理完成，在「App → Vigor → TestFlight」核对构建号及「内部」标记。创建仅包含自己的内部测试组，先关闭自动分发，选择构建并邀请自己的 App Store Connect 用户。[内部测试说明](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/add-internal-testers/)
+
+在与手表配对的 iPhone 上安装 [TestFlight](https://testflight.apple.com/)，接受邀请，先装 Vigor 手机端。打开 TestFlight 中 Vigor 的详细信息，在 Apple Watch 区域点安装或更新。核对手机及手表上的版本。内部测试构建有效期最长 90 天。
+
+### 遇到问题时
+
+公开日志仅显示签名失败的环节。排查时提供运行链接和报错文字即可，保留签名材料在自己手中。
+
+| 现象 | 先检查 |
+| --- | --- |
+| 找不到 Run workflow 或签名任务跳过 | 用仓库所有者登录，核对分支为 `native/ios-app`，操作选 `sign`。推送和 `verify` 时跳过签名属于预期行为 |
+| 提示 `Missing environment secret` | 在 `vigor-testflight` 下核对缺失名称，检查是否误填成 Variable，核对分支规则 |
+| P12 导入失败 | 确认证书和本机私钥配套，`P12_PASSWORD` 与导出密码一致。密码应直接填写，文件需转 Base64 |
+| 提示描述文件、证书或 HealthKit 不匹配 | 核对两个 App ID、分发类型和证书。修改能力后应下载新描述文件，更新环境中对应的值 |
+| 上传成功但手机没有构建 | 先看 App Store Connect 的处理状态和合规提示，再核对内部组、构建版本及邀请邮箱 |
+
+## 五、真机验收清单
+
+第一次运行可先不配置 AI 或苹果健康。用虚构的数据走通手工记录。升级验证保留旧版安装和测试数据，避免卸载丢失本机记录。
 
 每项记录设备、版本、操作、预期与实际结果。先用虚构内容和不含个人信息的照片，真实服务商请求可能产生费用。反馈时隐藏密钥、原始照片、身份和健康信息。
 
@@ -43,12 +140,8 @@
 | 主页 → 记一餐 | 拍一碗面和一个鸡蛋，填写「午餐，面吃了一半，鸡蛋吃完了」 | 核对模型是否已按半份估算，避免对半份再减半。修改其中一种食物时，另一种的热量和营养素应保持原值 |
 | 主页 → 今日状态 | 在「单独向 AI 提问」里输入「明天只有半小时，如何安排训练？」 | 未联网也能查看本机数据。提问预览只包含自己输入的问题。先取消，核对没有新答复，确认服务商与费用后再决定是否发送 |
 
-## 四、需要无线更新时再配置 TestFlight
+## 可选的 Mac 路径
 
-1. 用已验证的手机 Bundle ID 在 App Store Connect [创建 App 记录](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)，核对名称、主语言、SKU 和角色权限。商店名称可用性需在账号里确认。
-2. 按 [Apple SDK 要求](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a)使用 Xcode 26 或更高版本及相应 SDK。检查 `MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION`，同一版本后续上传增加构建号。工程最低支持 iOS 17 和 watchOS 10。
-3. 选择主应用 `TrainLog` 和真机通用目的地，执行 Product → Archive。在 Organizer 核查签名、嵌入的手表端和权限说明。验证通过后，按 [Apple 指南上传构建](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)。
-4. 待处理完成，在 TestFlight 创建内部测试组，选择构建并[添加符合条件的 App Store Connect 用户](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)。账号激活、邀请和上传都需要实际操作。
-5. 若采用 Xcode Cloud，按 [Apple 设置流程](https://developer.apple.com/documentation/Xcode/Configuring-Your-First-Xcode-Cloud-Workflow)另行确认仓库访问、分支、工程入口、共享方案、签名及发布动作。已有 [ci_post_clone.sh](../ios/ci_scripts/ci_post_clone.sh) 仅负责生成工程，不能据此认定云工作流已启用。
+有 Mac 时，按[工程指南](../ios/README.md)生成工程，在 Xcode 的 Accounts 中登录，给 `TrainLog` 和 `TrainLogWatch` 选择同一团队和自动签名，核对两端 HealthKit。按 [Apple 真机运行说明](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)完成配对和开发者模式设置，分别在 iPhone 和手表上 Run。重新生成工程可能重置手动设置。
 
-分发前检查 [PrivacyInfo.xcprivacy](../ios/Shared/PrivacyInfo.xcprivacy) 中 `UserDefaults` 的[声明原因](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons)、实际第三方 AI 数据处理、隐私说明和权限文案。双端配置了 [ITSAppUsesNonExemptEncryption](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption) 为 `false`，上传前仍需依据实际功能核对出口合规答案。
+[Xcode Cloud](https://developer.apple.com/documentation/xcode/configuring-your-first-xcode-cloud-workflow/) 是独立服务。项目里的 [ci_post_clone.sh](../ios/ci_scripts/ci_post_clone.sh) 仅负责生成工程，GitHub 装机流程不依赖该服务。

@@ -24,7 +24,16 @@
 
 两个目标都只用基础 [HealthKit](https://developer.apple.com/documentation/healthkit/setting-up-healthkit)。保留临床记录、后台递送等额外选项为未选。若标识被其他团队占用，先暂停创建 App，统一修改 [project.yml](../ios/project.yml) 的两个 `PRODUCT_BUNDLE_IDENTIFIER` 和手表的 `INFOPLIST_KEY_WKCompanionAppBundleIdentifier`。手表标识以手机标识加 `.watchkitapp` 组成。改完重新跑 `verify`。
 
-在 [App Store Connect → App](https://appstoreconnect.apple.com/apps) 点「＋ → 新建 App」。平台选 iOS，套装 ID 选**手机**那一项，主要语言选简体中文。名称可试 `Vigor 训练随手记`，以后台可用性为准。SKU 可用团队内唯一的 `VIGOR-IOS-001`，创建后无法更改。手表随 iOS 构建上传，无需另建第二个 App。[新建 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-a-new-app/) · [手表 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-watchos-app-information/) · [SKU 说明](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information/)
+在 [App Store Connect → App](https://appstoreconnect.apple.com/apps) 点「＋ → 新建 App」。手表随 iOS 构建上传，只创建一条记录。[新建 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-a-new-app/) · [手表 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-watchos-app-information/) · [字段与修改限制](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/app-and-compliance-information/)
+
+| 字段 | 建议填写 | 创建前核对 |
+| --- | --- | --- |
+| 平台 | iOS | 选择手机主应用 |
+| 名称 | `Vigor 训练随手记` | 以后台可用性为准，首次提审前可修改 |
+| 主要语言 | 简体中文 | 用于商店信息 |
+| 套装 ID | `com.chenghao.trainlog` | 首次上传构建后无法更改，勿选带 `.watchkitapp` 的标识 |
+| SKU | `VIGOR-IOS-001` | 仅供内部识别，团队内唯一，创建记录后无法更改 |
+| 用户访问权限 | 仅自己管理的团队可选完全访问权限 | 团队有其他成员时按需限制访问。测试员另在 TestFlight 中添加 |
 
 ## 二、在 Windows 准备一张分发证书和两份描述文件
 
@@ -112,9 +121,15 @@ gh secret list --env $environment --repo $repo
 
 ## 五、真机验收清单
 
-第一次运行可先不配置 AI 或苹果健康。用虚构的数据走通手工记录。升级验证保留旧版安装和测试数据，避免卸载丢失本机记录。
+**第一次安装**可以先不配置 AI。若已允许向苹果健康写入数据，请用实际餐食和训练进行验证，避免写入虚构记录。
 
-每项记录设备、版本、操作、预期与实际结果。先用虚构内容和不含个人信息的照片，真实服务商请求可能产生费用。反馈时隐藏密钥、原始照片、身份和健康信息。
+1. 在 iPhone 点「计划 → ＋ → 新建空白模板」，添加一个动作和一组训练后保存。到「主页 → 记一餐 → 手动填写」保存一餐，重新打开手机应用，确认模板和餐食都在。
+2. 打开手表上的 Vigor，在手机点「自己 → Apple Watch」同步模板。在手表选刚保存的模板，完成一组，点「结束并同步」。
+3. 等待同步后在手机「记录 → 训练历史」核对仅有一场对应的训练。若手表仍显示「待回传」，重连后点「重试」，确认没有重复入库。后续更新保留旧版安装和数据，验证覆盖升级。
+
+**日常试用**时，观察 AI 周计划要改几处才能开练、拍照后哪些食物或份量常需修正、今日状态能否解释热量变化。对照手表断连重连、锁屏及耳机播报的实际体验。平时只需记下卡住的步骤和是否能恢复。
+
+**复现问题**时记录设备、版本和构建号、操作、预期与实际结果。用虚构数据复现时，先关闭对苹果健康的写入权限。测试 AI 时使用不含个人信息的照片，真实服务商请求可能产生费用。反馈时隐藏密钥、原始照片、身份和健康信息。
 
 | 检查 | 操作 | 预期结果 |
 | --- | --- | --- |

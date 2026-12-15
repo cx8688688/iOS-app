@@ -100,6 +100,25 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertFalse(element("result.west").exists)
     }
 
+    func testDiscoverCardsAndInviteAboveTabBarAndBuildLabel() {
+        launch()
+        tap("save.west")
+        XCTAssertTrue(element("save.west").label.contains("取消收藏"))
+        tap("place.west")
+        XCTAssertTrue(element("detail.map").waitForExistence(timeout: 6))
+        tap("panel.done")
+        tap("discover.invite")
+        XCTAssertTrue(element("invite.image").waitForExistence(timeout: 8))
+        tap("panel.done")
+        tap("tab.saved")
+        XCTAssertTrue(element("saved.west").waitForExistence(timeout: 5))
+        tap("tab.passport")
+        tap("passport.about")
+        let version = element("about.version")
+        XCTAssertTrue(version.waitForExistence(timeout: 5))
+        XCTAssertNotNil(version.label.range(of: #"版本 \d+\.\d+(\.\d+)? · 构建 \d+"#, options: .regularExpression))
+    }
+
     func testDirectSelectionChangingPaceAndDeferring() {
         launch()
         tap("walk.start")

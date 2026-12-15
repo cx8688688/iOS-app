@@ -2,10 +2,10 @@
 
 [GitHub Actions](https://github.com/cx8688688/iOS-app/blob/codex/shicheng-ios/.github/workflows/shicheng-ios.yml) 对独立分支的应用、测试、工程及检查脚本变动执行两项验证。工作流只读仓库，不读取签名凭据。
 
-- `simulator` 使用共享方案，在同版本 iOS 上分别使用大屏浅色和 iPhone SE 第三代深色。两台模拟器都运行完整的单元和界面测试。每台单独保存测试摘要与 PNG，包括模拟器截图和应用渲染的分享卡。附件保留七天。
+- `simulator` 使用共享方案，在 macOS 15 上分别使用 iOS 26 大屏浅色和较早系统的 iPhone SE 第三代深色。两台模拟器都运行完整的单元和界面测试。每台单独保存测试摘要与 PNG，包括模拟器截图和应用渲染的分享卡。附件保留七天。
 - `archive` 使用 iPhoneOS SDK 生成无签名 Release 归档，检查应用标识、版本字段、架构、设备族、资源与权限声明。归档留在临时运行环境，无法用于安装或上传。
 
-[ci.py](ci.py) 使用 Python 标准库。`device` 从 simctl 列出的可用 iOS 26 及以上运行时选设备，加 `--compact` 会在临时 Mac 上创建小屏模拟器。`audit` 读取 .app 内的资源和架构。`shots` 按 xcresulttool 导出清单筛选 PNG，并对照两个测试目录中按 `func test名称()` 声明的 XCTest 方法数复核测试摘要。测试未执行、跳过或失败都需排查。
+[ci.py](ci.py) 使用 Python 标准库。`device` 从 simctl 列出的可用 iOS 26 及以上运行时选设备，加 `--compact` 会选择预装的第三代 iPhone SE，要求系统满足应用最低版本并早于 iOS 26，用于覆盖旧版材质和短屏布局。`audit` 读取 .app 内的资源和架构。`shots` 按 xcresulttool 导出清单筛选 PNG，并对照两个测试目录中按 `func test名称()` 声明的 XCTest 方法数复核测试摘要。测试未执行、跳过或失败都需排查。
 
 [test_ci.py](test_ci.py) 使用临时测试数据，无需证书。在 Windows 仓库根目录使用已有项目虚拟环境进行以下检查。
 

@@ -298,7 +298,17 @@ struct AboutScreen: View {
 
     var body: some View {
         Screen {
-            Text("拾城").font(.largeTitle.bold())
+            VStack(alignment: .leading, spacing: 6) {
+                Text("拾城").font(.largeTitle.bold())
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                   let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                    Text("版本 \(version) · 构建 \(build)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("about.version")
+                }
+            }
             Text("一条走得完的路线，一张留得住的城市护照。")
                 .font(.headline)
             ForEach(topics, id: \.title) { topic in

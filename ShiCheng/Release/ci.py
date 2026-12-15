@@ -7,22 +7,30 @@ import subprocess
 from pathlib import Path
 
 
-def choose_device(devices):
+def choose_device(devices, compact=False):
     choices = []
     for runtime, group in devices.items():
         match = re.search(r"\.iOS-(\d+)((?:-\d+)*)$", runtime)
-        if not match or int(match[1]) < 26:
+        if not match:
             continue
         version = tuple(int(n) for n in (match[1] + match[2]).split("-"))
+        if compact and not 17 <= version[0] < 26:
+            continue
+        if not compact and version[0] < 26:
+            continue
         for phone in group:
             name = phone.get("name", "")
             udid = phone.get("udid", "")
             if not phone.get("isAvailable") or not name.startswith("iPhone "):
                 continue
+            if compact and name != "iPhone SE (3rd generation)":
+                continue
             if not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", udid):
                 continue
             choices.append((version, name.endswith("Pro Max"), name, udid))
     if not choices:
+        if compact:
+            raise ValueError("No available iPhone SE (3rd generation) on a pre-iOS 26 runtime")
         raise ValueError("No available iOS 26+ iPhone simulator")
     return max(choices)
 
@@ -128,12 +136,7 @@ def main():
     args = parser.parse_args()
     if args.command == "device":
         devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-        version, _, _, udid = choose_device(devices["devices"])
-        if args.compact:
-            runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + "-".join(map(str, version))
-            udid = subprocess.check_output([
-                "xcrun", "simctl", "create", "ShiCheng SE", "iPhone SE (3rd generation)", runtime
-            ], text=True).strip()
+        _, _, _, udid = choose_device(devices["devices"], compact=args.compact)
         print(udid)
     elif args.command == "audit":
         archs = subprocess.check_output(["xcrun", "lipo", "-archs", str(args.app / "ShiCheng")], text=True).split()

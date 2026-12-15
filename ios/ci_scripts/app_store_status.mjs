@@ -19,7 +19,8 @@ export async function readStatus(env, request = fetch) {
     throw Error('Invalid ASC_PRIVATE_KEY_BASE64')
   }
 
-  async function get(stage, path) {
+  async function get(stage, query, extra = '') {
+    const path = query + extra
     const now = Math.floor(Date.now() / 1000)
     const header = encode({ alg: 'ES256', kid, typ: 'JWT' })
     const payload = encode({ iss, iat: now - 5, exp: now + 120, aud: 'appstoreconnect-v1', scope: ['GET ' + path] })
@@ -33,7 +34,12 @@ export async function readStatus(env, request = fetch) {
     })
     if (!response.ok) {
       const message = 'Apple ' + stage + ' HTTP ' + response.status
-      if (response.status >= 500 && response.status < 600 && stage !== 'builds') {
+      const serverError = response.status >= 500 && response.status < 600
+      if (serverError && extra) {
+        console.warn(message)
+        return get(stage, query)
+      }
+      if (stage === 'buildUploads' && (serverError || response.status === 403)) {
         console.warn(message)
         return null
       }
@@ -45,18 +51,16 @@ export async function readStatus(env, request = fetch) {
   }
 
   const appQuery = '/v1/apps?filter[bundleId]=' + bundle
-  const apps = await get('apps', appQuery + '&fields[apps]=bundleId') ?? await get('apps', appQuery)
-  if (!apps) throw Error('Apple app lookup unavailable')
+  const apps = await get('apps', appQuery, '&fields[apps]=bundleId')
   const app = apps.data[0]
   if (apps.data.length !== 1 || app.attributes.bundleId !== bundle || !/^\d+$/.test(app.id)) {
     throw Error('Vigor app record not matched')
   }
   const uploadQuery = '/v1/apps/' + app.id + '/buildUploads?filter[cfBundleVersion]=' + build
   const fields = '&fields[builds]=version,processingState,buildAudienceType,expired'
-  const result = await get('buildUploads', uploadQuery + '&include=build' + fields)
-    ?? await get('buildUploads', uploadQuery)
+  const result = await get('buildUploads', uploadQuery, '&include=build')
   if (!result) {
-    const builds = await get('builds', '/v1/builds?filter[app]=' + app.id + '&filter[version]=' + build + fields)
+    const builds = await get('builds', '/v1/builds?filter[app]=' + app.id + '&filter[version]=' + build, fields)
     if (builds.data.length === 0) return 'UPLOAD_UNKNOWN_NO_BUILD'
     const item = builds.data[0]
     if (builds.data.length !== 1 || item.type !== 'builds' || item.attributes.version !== build) {
@@ -89,7 +93,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     console.log('Apple upload status: ' + await readStatus(process.env))
   } catch (error) {
-    const safe = /^(Invalid (build number|ASC_KEY_ID|ASC_ISSUER_ID|ASC_PRIVATE_KEY_BASE64|Apple response)|Apple (apps|buildUploads|builds) HTTP \d{3}|Apple app lookup unavailable|Vigor app record not matched|Ambiguous build response)$/
+    const safe = /^(Invalid (build number|ASC_KEY_ID|ASC_ISSUER_ID|ASC_PRIVATE_KEY_BASE64|Apple response)|Apple (apps|buildUploads|builds) HTTP \d{3}|Vigor app record not matched|Ambiguous build response)$/
     console.error(safe.test(error.message) ? error.message : 'Apple status request failed. Private diagnostics suppressed.')
     process.exitCode = 1
   }

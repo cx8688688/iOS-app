@@ -124,7 +124,7 @@ gh secret list --env $environment --repo $repo
 
 若上传中断，先查原构建号。`VALID_INTERNAL_ONLY` 表示该构建已处理完成且仅供内测。`PROCESSING` 表示仍在处理。`NOT_FOUND` 只代表查询时没有匹配记录。遇到 `Invalid ASC_ISSUER_ID`，说明查询在发出请求前中止，需从「团队密钥」顶部重新复制 36 位 Issuer ID，单独更新这一项。
 
-若某一步返回 HTTP 5xx，脚本会保留原筛选条件，去掉附加字段再查一次。若上传记录仍不可用，会按相同 App 和构建号核对[构建列表](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-builds)，整个流程最多五次 GET 请求。`UPLOAD_UNKNOWN_NO_BUILD` 说明列表中没有匹配构建，上传状态仍未知。不要据此重传。
+若某一步返回 HTTP 5xx，脚本会保留原筛选条件，去掉附加字段再查一次。遇到 HTTP 403 时不重试被拒绝的请求。如果上传记录接口返回 403 或持续返回 5xx，脚本会用相同的权限，按同一 App 和构建号核对[构建列表](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-builds)。整个流程最多六次 GET 请求。`UPLOAD_UNKNOWN_NO_BUILD` 说明列表中没有匹配构建，上传状态仍未知。不要据此重传。
 
 也可以在 [App Store Connect](https://appstoreconnect.apple.com/apps) 打开对应 App，点「TestFlight」，在侧栏选择 iOS，展开「构建上传」，将右上角的筛选切换到「所有状态」。按构建号查找，点状态可查看详情。[Apple 操作说明](https://developer.apple.com/cn/help/app-store-connect/manage-builds/view-builds-and-metadata/) 若查不到或状态不明确，先核对任务日志和邮件通知，暂缓再次上传。
 

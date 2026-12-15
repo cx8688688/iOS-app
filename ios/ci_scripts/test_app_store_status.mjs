@@ -86,6 +86,29 @@ test('do not retry denied or malformed responses or disclose their contents', as
   }
 })
 
+test('after buildUploads denies access only check the scoped build list', async t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  for (const errors of [[403], [500, 403]]) {
+    const replies = [app, ...errors, 500, { data: [] }]
+    const paths = []
+    const status = await readStatus(env, async (url, options) => {
+      const path = new URL(url)
+      paths.push(path.pathname)
+      if (path.pathname === '/v1/builds') {
+        const claim = JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1], 'base64url'))
+        assert.deepEqual(claim.scope, ['GET ' + path.pathname + decodeURIComponent(path.search)])
+        assert.equal(path.searchParams.get('filter[app]'), '123')
+        assert.equal(path.searchParams.get('filter[version]'), '10')
+      }
+      const reply = replies.shift()
+      return typeof reply === 'number' ? new Response('private response', { status: reply }) : Response.json(reply)
+    })
+    assert.deepEqual(paths, ['/v1/apps', ...errors.map(() => '/v1/apps/123/buildUploads'), '/v1/builds', '/v1/builds'])
+    assert.equal(status, 'UPLOAD_UNKNOWN_NO_BUILD')
+  }
+  assert.equal(warn.mock.calls.filter(call => call.arguments[0] === 'Apple buildUploads HTTP 403').length, 2)
+})
+
 test('invalid inputs never reach Apple', async () => {
   for (const change of [{ VIGOR_BUILD: '1&x' }, { ASC_KEY_ID: 'bad' }, { ASC_ISSUER_ID: 'bad' }, { ASC_PRIVATE_KEY_BASE64: 'bad' }]) {
     await assert.rejects(readStatus({ ...env, ...change }, () => assert.fail()), /Invalid/)

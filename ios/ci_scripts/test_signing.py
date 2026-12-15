@@ -1,3 +1,4 @@
+import base64
 import os
 import plistlib
 import tempfile
@@ -86,6 +87,36 @@ class SigningTests(unittest.TestCase):
                 tf.build_app("sign", Path("."), stack)
             run.assert_not_called()
 
+    def test_invalid_upload_inputs_stop_before_xcode(self):
+        env = {**OWNER, **dict.fromkeys(tf.SIGNING, "test"), "ASC_KEY_ID": "EXAMPLE123",
+               "ASC_ISSUER_ID": "12345678-abcd-4123-aaaa-123456789012",
+               "ASC_PRIVATE_KEY_BASE64": base64.b64encode(b"-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----").decode()}
+        for name, bad in (("ASC_ISSUER_ID", "not-a-uuid"), ("ASC_ISSUER_ID", "EXAMPLE123"),
+                          ("ASC_KEY_ID", "invalid"), ("ASC_PRIVATE_KEY_BASE64", "bm8=")):
+            with self.subTest(name=name), patch.dict(os.environ, {**env, name: bad}, clear=True), ExitStack() as stack:
+                run = stack.enter_context(patch.object(tf.subprocess, "run"))
+                with self.assertRaisesRegex(SystemExit, f"^Invalid {name}"):
+                    tf.build_app("upload-internal", Path("."), stack)
+                run.assert_not_called()
+
+    @patch("builtins.print")
+    def test_internal_export_uses_only_validated_credentials_once(self, _print):
+        key = b"-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n"
+        values = {"ASC_KEY_ID": "EXAMPLE123", "ASC_ISSUER_ID": "12345678-abcd-4123-aaaa-123456789012",
+                  "ASC_PRIVATE_KEY_BASE64": base64.b64encode(key).decode()}
+        options = tf.export_options("upload-internal", "TESTTEAM01", {}, "sample")
+        with tempfile.TemporaryDirectory() as temp, patch.object(tf, "private_run") as command:
+            folder = Path(temp)
+            credentials = tf.upload_credentials(values)
+            tf.export_archive(folder / "Vigor.xcarchive", options, credentials)
+            command.assert_called_once()
+            args = command.call_args.args
+            self.assertEqual(args[args.index("-authenticationKeyPath") + 1].read_bytes(), key)
+            self.assertEqual(args[args.index("-authenticationKeyIssuerID") + 1], values["ASC_ISSUER_ID"])
+            with self.assertRaises(SystemExit):
+                tf.export_archive(folder / "Vigor.xcarchive", {**options, "testFlightInternalTestingOnly": False}, credentials)
+            command.assert_called_once()
+
     @patch("builtins.print")
     def test_signed_export_requires_healthkit_in_both_xml_signatures(self, _print):
         valid = plistlib.dumps({tf.HEALTHKIT: True})
@@ -126,7 +157,7 @@ class SigningTests(unittest.TestCase):
             folder = Path(temp)
             (folder / "export").mkdir()
             (folder / "export/Vigor.ipa").touch()
-            tf.export_archive(folder / "Vigor.xcarchive", options, {})
+            tf.export_archive(folder / "Vigor.xcarchive", options)
             saved = plistlib.loads((folder / "ExportOptions.plist").read_bytes())
             self.assertEqual(saved["destination"], "export")
             self.assertNotIn("-allowProvisioningUpdates", command.call_args.args)

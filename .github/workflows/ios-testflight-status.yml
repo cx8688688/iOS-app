@@ -1,0 +1,38 @@
+name: Vigor TestFlight status
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Read Apple upload status for this Vigor build number"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'cx8688688/iOS-app' &&
+      github.ref == 'refs/heads/native/ios-app' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: vigor-testflight
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ios/ci_scripts
+      - name: Check status reader using synthetic data
+        run: node --test ios/ci_scripts/test_app_store_status.mjs
+      - name: Read Vigor upload status
+        env:
+          VIGOR_BUILD: ${{ inputs.build }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: node ios/ci_scripts/app_store_status.mjs

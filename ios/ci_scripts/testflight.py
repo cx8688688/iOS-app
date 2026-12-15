@@ -188,7 +188,22 @@ def export_options(mode, team, profiles, identity):
     }
 
 
-def export_archive(archive, options, values):
+def upload_credentials(values):
+    key_id = values["ASC_KEY_ID"].strip()
+    require(re.fullmatch("[A-Z0-9]{10}", key_id), "Invalid ASC_KEY_ID")
+    issuer = values["ASC_ISSUER_ID"].strip()
+    try:
+        normalized = str(UUID(issuer))
+    except ValueError:
+        raise SystemExit("Invalid ASC_ISSUER_ID. Copy the Issuer ID from Team Keys. Upload not started.") from None
+    require(normalized == issuer.lower(), "Invalid ASC_ISSUER_ID. Expected a hyphenated UUID.")
+    pem = decode(values, "ASC_PRIVATE_KEY_BASE64")
+    require(pem.startswith(b"-----BEGIN PRIVATE KEY-----") and pem.rstrip().endswith(b"-----END PRIVATE KEY-----"),
+            "Invalid ASC_PRIVATE_KEY_BASE64")
+    return key_id, normalized, pem
+
+
+def export_archive(archive, options, credentials=None):
     folder = archive.parent
     output = folder / "export"
     settings = folder / "ExportOptions.plist"
@@ -200,13 +215,12 @@ def export_archive(archive, options, values):
         require(len(list(output.glob("*.ipa"))) == 1, "Expected one exported IPA")
         print("Signed export succeeded. No upload. The temporary IPA will be removed.")
         return
-    require(options["destination"] == "upload" and options["testFlightInternalTestingOnly"], "Internal uploads only")
-    key_id = values["ASC_KEY_ID"].strip()
-    require(re.fullmatch("[A-Z0-9]{10}", key_id), "Invalid ASC_KEY_ID")
-    issuer = str(UUID(values["ASC_ISSUER_ID"].strip()))
+    require(options["destination"] == "upload" and options["testFlightInternalTestingOnly"] is True, "Internal uploads only")
+    require(credentials is not None, "Missing App Store Connect credentials")
+    key_id, issuer, pem = credentials
     key = folder / f"AuthKey_{key_id}.p8"
-    key.write_bytes(decode(values, "ASC_PRIVATE_KEY_BASE64"))
-    require(key.read_bytes().startswith(b"-----BEGIN PRIVATE KEY-----"), "Invalid ASC_PRIVATE_KEY_BASE64")
+    key.write_bytes(pem)
+    print("Starting internal-only upload via Xcode.", flush=True)
     private_run("Upload failed. Check App Store Connect processing, app record, agreements and API team key before retrying.",
                 *command, "-allowProvisioningUpdates", "-authenticationKeyPath", key,
                 "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer)
@@ -223,6 +237,7 @@ def build_app(mode, folder, cleanup):
         required = SIGNING + API if mode == "upload-internal" else SIGNING
         for name in required:
             require(values[name], f"Missing environment secret {name}")
+        credentials = upload_credentials(values) if mode == "upload-internal" else None
     help_text = subprocess.run(["xcodebuild", "-help"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True).stdout
     for option in (b"app-store-connect", b"testFlightInternalTestingOnly", b"-authenticationKeyPath"):
         require(option in help_text, f"Xcode does not advertise {option.decode()}")
@@ -254,7 +269,7 @@ def build_app(mode, folder, cleanup):
             require(isinstance(rights, dict), f"Invalid signed entitlements on {app.name}")
             require(rights.get(HEALTHKIT) is True, f"Missing signed HealthKit on {app.name}")
             print(f"{app.name}: signature and signed HealthKit entitlement verified")
-        export_archive(archive, export_options(mode, team, dict(zip(bundles, uuids)), identity), values)
+        export_archive(archive, export_options(mode, team, dict(zip(bundles, uuids)), identity), credentials)
     else:
         print("Unsigned Release archive passed. No signing or upload.")
 

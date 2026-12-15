@@ -11,7 +11,7 @@
 | [Shared](Shared) 与 [TrainLogWatch](TrainLogWatch) | 双端共享消息格式与隐私清单、手表训练和本地待回传记录 |
 | [TrainLogTests](TrainLogTests) | 解析、网络替身、图片、SwiftData、热量、同步及 SwiftUI 布局测试 |
 | [TrainLogUITests](TrainLogUITests) | 四个标签页和三个核心流程的界面测试，截图流程使用相同的用例 |
-| [ci_scripts](ci_scripts) | 双端安装包检查、Windows 证书准备、GitHub Actions 归档及可选的 Xcode Cloud 初始化 |
+| [ci_scripts](ci_scripts) | 双端安装包检查、Windows 证书准备、GitHub Actions 归档、Apple 上传状态查询及可选的 Xcode Cloud 初始化 |
 
 ## 在 Mac 上启动与复现测试
 
@@ -54,6 +54,8 @@ cd H:\document\IOSAPP
 .\.venv\Scripts\Activate.ps1
 python -B -m unittest discover -s ios/ci_scripts -v
 ```
+
+[上传状态查询](../.github/workflows/ios-testflight-status.yml)单独手动运行，只访问当前 App 及指定构建号。使用运行机自带的 Node.js，通过内置模块签发短时、仅允许指定 GET 请求的令牌。可在激活虚拟环境的仓库根目录用 Node.js 22 运行 `node --test ios/ci_scripts/test_app_store_status.mjs`，测试使用临时生成的密钥和模拟响应。
 
 在 Mac 完成前面的工程生成后，可在 `ios` 目录复测无签名归档。示例构建号仅在本次命令中生效。
 

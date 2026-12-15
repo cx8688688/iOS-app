@@ -79,8 +79,11 @@ def profile_data(data):
     prefix, _, bundle = rights["application-identifier"].partition(".")
     require(re.fullmatch("[A-Z0-9]{10}", prefix) and bundle == BUNDLE, "Expected the explicit Poise App ID")
     require("iOS" in data["Platform"], "Expected an iOS profile")
+    identifier = data.get("UUID")
+    require(isinstance(identifier, str) and re.fullmatch(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", identifier),
+            "Expected a valid Poise profile UUID")
     fingerprints = {hashlib.sha1(cert).hexdigest().upper() for cert in data["DeveloperCertificates"]}
-    return team, str(UUID(data["UUID"])).upper(), fingerprints
+    return team, identifier, fingerprints
 
 
 def install_profile(values, folder, cleanup):

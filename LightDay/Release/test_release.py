@@ -58,6 +58,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual((team, uuid), (self.team, self.profile["UUID"]))
         self.assertEqual(identities, {hashlib.sha1(b"test-certificate").hexdigest().upper()})
 
+    def test_profile_uuid_keeps_issued_case_and_format(self):
+        issued = "01a23BC4-d012-4bb0-86f7-11111111abcd"
+        for value in [issued, issued.lower(), issued.upper()]:
+            with self.subTest(value=value):
+                self.assertEqual(release.profile_data({**self.profile, "UUID": value})[1], value)
+        for value in [None, "../" + issued, "{" + issued + "}", issued.replace("-", "")]:
+            with self.subTest(value=value), self.assertRaisesRegex(SystemExit, "UUID"):
+                release.profile_data({**self.profile, "UUID": value})
+
     def test_wrong_distribution_profile(self):
         for key, value in [("ProvisionsAllDevices", True), ("ProvisionedDevices", []), ("Platform", ["watchOS"]),
                            ("ExpirationDate", datetime.now(timezone.utc) - timedelta(days=1))]:

@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
+from xml.parsers.expat import ExpatError
 
 
 BUNDLE = "com.chenghao.lightday"
@@ -224,8 +225,14 @@ def build_app(mode, folder, cleanup):
     app = check_archive(archive, build)
     if signed:
         private_run("Invalid Poise signature", "codesign", "--verify", "--strict", app)
-        rights = private_run("Cannot read Poise entitlements", "codesign", "-d", "--entitlements", "-", app)
-        require(plistlib.loads(rights).get(HEALTHKIT) is True, "Missing signed HealthKit entitlement")
+        raw = private_run("Cannot read Poise entitlements", "codesign", "--display", "--entitlements", "-", "--xml", app)
+        try:
+            rights = plistlib.loads(raw)
+        except (plistlib.InvalidFileException, ValueError, ExpatError):
+            raise SystemExit("Invalid signed entitlements on Poise") from None
+        require(isinstance(rights, dict), "Invalid signed entitlements on Poise")
+        require(rights.get(HEALTHKIT) is True, "Missing signed HealthKit entitlement")
+        print("Poise distribution signature and HealthKit entitlement verified.")
         export_archive(archive, export_options(mode, team, profile, identity), values)
     else:
         require(not (app / "embedded.mobileprovision").exists(), "Unexpected provisioning profile")

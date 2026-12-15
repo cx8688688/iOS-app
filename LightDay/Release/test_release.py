@@ -90,6 +90,42 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             release.export_options("verify", self.team, self.profile["UUID"], "test")
 
+    def test_signed_export_requires_verified_healthkit_xml(self):
+        xml = release.plistlib.dumps({release.HEALTHKIT: True})
+        app = Path("LightDay.app")
+        env = {"GITHUB_RUN_NUMBER": "1", **dict.fromkeys(release.SIGNING, "example")}
+        with release.ExitStack() as stack:
+            simulated = stack.enter_context(patch.object(os, "environ", env.copy()))
+            stack.enter_context(patch.object(release, "requested_mode", return_value="sign"))
+            stack.enter_context(patch.object(Path, "read_bytes", return_value=xml))
+            run = stack.enter_context(patch.object(release.subprocess, "run"))
+            run.return_value.stdout = b"app-store-connect testFlightInternalTestingOnly -authenticationKeyPath"
+            profile = (self.team, self.profile["UUID"], {"example"})
+            stack.enter_context(patch.object(release, "install_profile", return_value=profile))
+            stack.enter_context(patch.object(release, "install_identity", return_value="example"))
+            stack.enter_context(patch.object(release, "check_archive", return_value=app))
+            private = stack.enter_context(patch.object(release, "private_run"))
+            export = stack.enter_context(patch.object(release, "export_archive"))
+            stack.enter_context(patch("builtins.print"))
+            private.side_effect = [b"", b"", xml]
+            release.build_app("sign", Path("."), stack)
+            self.assertTrue(all(name not in simulated for name in release.SIGNING))
+            calls = [c.args[1:] for c in private.call_args_list if c.args[1] == "codesign"]
+            self.assertEqual(calls, [("codesign", "--verify", "--strict", app),
+                                     ("codesign", "--display", "--entitlements", "-", "--xml", app)])
+            export.assert_called_once()
+            self.assertEqual(export.call_args.args[1]["destination"], "export")
+            export.reset_mock()
+            for raw, message in [(b"[Dict]\n[Key] com.apple.developer.healthkit", "Invalid signed entitlements"),
+                                 (b'<?xml version="1.0"?><plist>', "Invalid signed entitlements"),
+                                 (release.plistlib.dumps([]), "Invalid signed entitlements"),
+                                 (release.plistlib.dumps({release.HEALTHKIT: False}), "Missing signed HealthKit")]:
+                simulated.update(env)
+                private.side_effect = [b"", b"", raw]
+                with self.assertRaisesRegex(SystemExit, message):
+                    release.build_app("sign", Path("."), stack)
+                export.assert_not_called()
+
     def test_archive_identity_and_privacy(self):
         info = {
             "CFBundleIdentifier": release.BUNDLE, "CFBundleDisplayName": "Poise", "CFBundleVersion": "7",

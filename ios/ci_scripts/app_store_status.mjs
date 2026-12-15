@@ -19,27 +19,51 @@ export async function readStatus(env, request = fetch) {
     throw Error('Invalid ASC_PRIVATE_KEY_BASE64')
   }
 
-  async function get(path) {
+  async function get(stage, path) {
     const now = Math.floor(Date.now() / 1000)
     const header = encode({ alg: 'ES256', kid, typ: 'JWT' })
     const payload = encode({ iss, iat: now - 5, exp: now + 120, aud: 'appstoreconnect-v1', scope: ['GET ' + path] })
     const message = header + '.' + payload
     const signature = sign('sha256', Buffer.from(message), { key, dsaEncoding: 'ieee-p1363' })
-    const response = await request('https://api.appstoreconnect.apple.com' + path, {
+    const url = new URL(path, 'https://api.appstoreconnect.apple.com')
+    url.search = url.searchParams.toString()
+    const response = await request(url.href, {
       method: 'GET', redirect: 'error', signal: AbortSignal.timeout(20000),
       headers: { Authorization: 'Bearer ' + message + '.' + signature.toString('base64url') }
     })
-    if (!response.ok) throw Error('Apple HTTP ' + response.status)
-    return response.json()
+    if (!response.ok) {
+      const message = 'Apple ' + stage + ' HTTP ' + response.status
+      if (response.status >= 500 && response.status < 600 && stage !== 'builds') {
+        console.warn(message)
+        return null
+      }
+      throw Error(message)
+    }
+    const result = await response.json()
+    if (!Array.isArray(result?.data)) throw Error('Invalid Apple response')
+    return result
   }
 
-  const apps = await get('/v1/apps?filter[bundleId]=' + bundle + '&fields[apps]=bundleId')
+  const appQuery = '/v1/apps?filter[bundleId]=' + bundle
+  const apps = await get('apps', appQuery + '&fields[apps]=bundleId') ?? await get('apps', appQuery)
+  if (!apps) throw Error('Apple app lookup unavailable')
   const app = apps.data[0]
   if (apps.data.length !== 1 || app.attributes.bundleId !== bundle || !/^\d+$/.test(app.id)) {
     throw Error('Vigor app record not matched')
   }
-  const result = await get('/v1/apps/' + app.id + '/buildUploads?filter[cfBundleVersion]=' + build +
-    '&include=build&fields[builds]=version,processingState,buildAudienceType,expired')
+  const uploadQuery = '/v1/apps/' + app.id + '/buildUploads?filter[cfBundleVersion]=' + build
+  const fields = '&fields[builds]=version,processingState,buildAudienceType,expired'
+  const result = await get('buildUploads', uploadQuery + '&include=build' + fields)
+    ?? await get('buildUploads', uploadQuery)
+  if (!result) {
+    const builds = await get('builds', '/v1/builds?filter[app]=' + app.id + '&filter[version]=' + build + fields)
+    if (builds.data.length === 0) return 'UPLOAD_UNKNOWN_NO_BUILD'
+    const item = builds.data[0]
+    if (builds.data.length !== 1 || item.type !== 'builds' || item.attributes.version !== build) {
+      throw Error('Ambiguous build response')
+    }
+    return buildStatus(item.attributes)
+  }
   if (result.data.length === 0) return 'NOT_FOUND'
   if (result.data.length !== 1 || result.data[0].attributes.cfBundleVersion !== build) {
     throw Error('Ambiguous build response')
@@ -49,18 +73,23 @@ export async function readStatus(env, request = fetch) {
   const id = upload.relationships?.build?.data?.id
   const info = result.included?.find(item => item.type === 'builds' && item.id === id)?.attributes
   if (state === 'FAILED' || ['FAILED', 'INVALID'].includes(info?.processingState)) return 'FAILED'
-  if (state === 'COMPLETE' && id && info?.version === build && info.processingState === 'VALID') {
-    if (info.expired) return 'EXPIRED'
-    return info.expired === false && info.buildAudienceType === 'INTERNAL_ONLY' ? 'VALID_INTERNAL_ONLY' : 'CHECK_AUDIENCE'
-  }
+  if (state === 'COMPLETE' && id && info?.version === build) return buildStatus(info)
   return ['AWAITING_UPLOAD', 'PROCESSING', 'COMPLETE'].includes(state) ? state : 'CHECK_APP_STORE_CONNECT'
+}
+
+function buildStatus(info) {
+  if (['FAILED', 'INVALID'].includes(info.processingState)) return 'FAILED'
+  if (info.processingState === 'PROCESSING') return 'PROCESSING'
+  if (info.processingState !== 'VALID') return 'CHECK_APP_STORE_CONNECT'
+  if (info.expired) return 'EXPIRED'
+  return info.expired === false && info.buildAudienceType === 'INTERNAL_ONLY' ? 'VALID_INTERNAL_ONLY' : 'CHECK_AUDIENCE'
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     console.log('Apple upload status: ' + await readStatus(process.env))
   } catch (error) {
-    const safe = /^(Invalid (build number|ASC_KEY_ID|ASC_ISSUER_ID|ASC_PRIVATE_KEY_BASE64)|Apple HTTP \d{3}|Vigor app record not matched|Ambiguous build response)$/
+    const safe = /^(Invalid (build number|ASC_KEY_ID|ASC_ISSUER_ID|ASC_PRIVATE_KEY_BASE64|Apple response)|Apple (apps|buildUploads|builds) HTTP \d{3}|Apple app lookup unavailable|Vigor app record not matched|Ambiguous build response)$/
     console.error(safe.test(error.message) ? error.message : 'Apple status request failed. Private diagnostics suppressed.')
     process.exitCode = 1
   }

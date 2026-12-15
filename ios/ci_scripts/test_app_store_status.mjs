@@ -15,7 +15,8 @@ const build = { type: 'builds', id: 'b', attributes: { version: '10', processing
 test('only two scoped GETs, exact Vigor app and requested internal build', async () => {
   const replies = [app, { data: [upload], included: [build] }]
   const result = await readStatus(env, async (url, options) => {
-    const path = url.slice('https://api.appstoreconnect.apple.com'.length)
+    const path = decodeURIComponent(url.slice('https://api.appstoreconnect.apple.com'.length))
+    assert.match(url, /filter%5B\w+%5D=/)
     assert.equal(new URL(url).origin, 'https://api.appstoreconnect.apple.com')
     assert.equal(options.method, 'GET')
     assert.equal(options.redirect, 'error')
@@ -27,6 +28,62 @@ test('only two scoped GETs, exact Vigor app and requested internal build', async
   })
   assert.equal(replies.length, 0)
   assert.equal(result, 'VALID_INTERNAL_ONLY')
+})
+
+test('a 500 can be isolated without broadening either app or upload filter', async t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const replies = [500, app, 500, { data: [] }]
+  const lookups = []
+  const result = await readStatus(env, async (url, options) => {
+    const { pathname, search } = new URL(url)
+    const path = decodeURIComponent(pathname + search)
+    const claim = JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1], 'base64url'))
+    assert.deepEqual(claim.scope, ['GET ' + path])
+    assert.equal(options.method, 'GET')
+    lookups.push(path)
+    const reply = replies.shift()
+    return reply === 500 ? new Response('private response', { status: 500 }) : Response.json(reply)
+  })
+  assert.equal(result, 'NOT_FOUND')
+  assert.equal(lookups[1], '/v1/apps?filter[bundleId]=com.chenghao.trainlog')
+  assert.equal(lookups[3], '/v1/apps/123/buildUploads?filter[cfBundleVersion]=10')
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [['Apple apps HTTP 500'], ['Apple buildUploads HTTP 500']])
+})
+
+test('unavailable uploads and an empty builds list cannot confirm a missing upload', async t => {
+  t.mock.method(console, 'warn', () => {})
+  for (const [data, expected] of [
+    [[], 'UPLOAD_UNKNOWN_NO_BUILD'],
+    [[build], 'VALID_INTERNAL_ONLY'],
+    [[{ ...build, attributes: { ...build.attributes, processingState: 'PROCESSING' } }], 'PROCESSING'],
+    [[{ ...build, attributes: { ...build.attributes, expired: true } }], 'EXPIRED']
+  ]) {
+    const replies = [app, 500, 503, { data }]
+    const result = await readStatus(env, async (url, options) => {
+      if (replies.length === 1) {
+        const { pathname, searchParams } = new URL(url)
+        assert.equal(pathname, '/v1/builds')
+        assert.equal(searchParams.get('filter[app]'), '123')
+        assert.equal(searchParams.get('filter[version]'), '10')
+        assert.equal(options.method, 'GET')
+      }
+      const reply = replies.shift()
+      return typeof reply === 'number' ? new Response(null, { status: reply }) : Response.json(reply)
+    })
+    assert.equal(result, expected)
+    assert.equal(replies.length, 0)
+  }
+})
+
+test('do not retry denied or malformed responses or disclose their contents', async () => {
+  for (const response of [new Response('private response', { status: 403 }), Response.json({ errors: ['private response'] })]) {
+    let calls = 0
+    await assert.rejects(readStatus(env, async () => {
+      calls++
+      return response
+    }), /^(Error: )?(Apple apps HTTP 403|Invalid Apple response)$/)
+    assert.equal(calls, 1)
+  }
 })
 
 test('invalid inputs never reach Apple', async () => {

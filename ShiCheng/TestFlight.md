@@ -11,7 +11,7 @@
 | 用户访问权限 | 按团队需要限定能管理此 App 的成员。内部测试员在 TestFlight 里单独添加 |
 
 1. 先在正确团队的[标识符页面](https://developer.apple.com/account/resources/identifiers/list)按 Apple 的[精确 App ID 注册说明](https://developer.apple.com/cn/help/account/identifiers/register-an-app-id/)检查可用性。当前仅有一个 iPhone 应用目标，不用为单元测试或 UI 测试单独注册。它没有手表扩展、健康数据、推送或后台定位功能。
-2. 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 依照[添加新 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-a-new-app/)创建记录。名称、标识和 SKU 均须在创建页面确认可用性。若只需改商店名称，先核对中文展示名。若套装 ID 被占用，先定下替代值，再同步 [project.yml](project.yml)、[Xcode 工程](ShiCheng.xcodeproj/project.pbxproj)中应用与两项测试的标识、[检查脚本](Release/ci.py)和[测试](Release/test_ci.py)，重跑远程验证。
+2. 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 依照[添加新 App](https://developer.apple.com/cn/help/app-store-connect/create-an-app-record/add-a-new-app/)创建记录。若无法新建，检查是否有账户持有人、管理或 App 管理权限，以及账户持有人是否已在「商务」接受最新协议。名称、标识和 SKU 均须在创建页面确认可用性。若只需改商店名称，先核对中文展示名。若套装 ID 被占用，先定下替代值，再同步 [project.yml](project.yml)、[Xcode 工程](ShiCheng.xcodeproj/project.pbxproj)中应用与两项测试的标识、[检查脚本](Release/ci.py)和[测试](Release/test_ci.py)，重跑远程验证。
 3. 后续只需告知标识和记录是否创建成功。不要把账号密码、私钥、证书、描述文件或它们的 Base64 内容发到聊天、截图或仓库里。
 
 ## 内测准备

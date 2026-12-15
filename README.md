@@ -1,3 +1,15 @@
+# 拾城 · 城市漫游手册
+
+[本分支](https://github.com/cx8688688/iOS-app/tree/codex/shicheng-ios/ShiCheng)用于独立 iPhone 应用拾城。先从泉州古城的一次散步开始，按手上的时间挑路线，沿途看街景、找线索、记下喜欢的小吃。走完全线后可点亮徽章、制作纪念票。
+
+- 在 Mac 上打开 [ShiCheng.xcodeproj](ShiCheng/ShiCheng.xcodeproj)，选择 `ShiCheng` 方案与 iPhone 模拟器。支持 iOS 17 及以上。按 ⌘R 运行，按 ⌘U 测试。工程使用系统框架，不需要服务端密钥。
+- 在 Windows 上可查看[远程验证说明](ShiCheng/Release/README.md)和[开发进度](ShiCheng/progress.md)。[拾城工作流](.github/workflows/shicheng-ios.yml)只执行测试与无签名归档，不会向 Apple 发布。
+- [工程与玩法](ShiCheng/README.md) · [浏览器体验版构建](ShiCheng/Preview/README.md) · [内测准备](ShiCheng/TestFlight.md) · [真机清单](ShiCheng/UITests/README.md)
+
+三款应用分别在独立分支维护。训练应用见 [Vigor](https://github.com/cx8688688/iOS-app/tree/native/ios-app)，饮食与体重记录见 [Poise](https://github.com/cx8688688/iOS-app/tree/codex/lightday-ios/LightDay)。下方保留本分支基线的训练工程说明。
+
+---
+
 # Vigor · 训练随手记
 
 用 iPhone 做计划、逐组记训练、拍照或手动记饮食，并在设备上查看健康与训练趋势。支持热身、正式、递减、力竭组，练中可调动作和重量，休息结束可通过 AirPods 播报。配对的 Apple Watch 可以从缓存模板开练。

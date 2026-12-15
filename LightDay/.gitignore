@@ -7,3 +7,14 @@ DerivedData/
 *.ipa
 *.local.json
 LightDay-v1.json
+*.dpapi
+*.cer
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.csr
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile

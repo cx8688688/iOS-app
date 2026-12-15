@@ -101,8 +101,11 @@ def profile_data(data, label):
             f"{label} has an invalid team")
     bundle = rights["application-identifier"].partition(".")[2]
     require(bundle and "*" not in bundle, f"{label} needs an explicit App ID")
+    identifier = data.get("UUID")
+    require(isinstance(identifier, str) and re.fullmatch(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", identifier),
+            f"{label} has an invalid profile UUID")
     fingerprints = {hashlib.sha1(cert).hexdigest().upper() for cert in data["DeveloperCertificates"]}
-    return team, bundle, str(UUID(data["UUID"])).upper(), fingerprints
+    return team, bundle, identifier, fingerprints
 
 
 def install_profiles(values, folder, cleanup):

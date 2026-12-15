@@ -111,7 +111,7 @@ class SigningTests(unittest.TestCase):
         valid = {
             "TeamIdentifier": ["TESTTEAM01"],
             "ExpirationDate": datetime(2100, 1, 1),
-            "UUID": "11111111-1111-4111-8111-111111111111",
+            "UUID": "1a234567-bbbb-4cde-8abc-0fedcba98765",
             "DeveloperCertificates": [b"test certificate"],
             "Entitlements": {
                 "com.apple.developer.team-identifier": "TESTTEAM01",
@@ -120,7 +120,10 @@ class SigningTests(unittest.TestCase):
                 tf.HEALTHKIT: True,
             },
         }
-        self.assertEqual(tf.profile_data(valid, "test")[:2], ("TESTTEAM01", "example.app"))
+        for identifier in (valid["UUID"], valid["UUID"].upper()):
+            with self.subTest(identifier=identifier):
+                self.assertEqual(tf.profile_data({**valid, "UUID": identifier}, "test")[:3],
+                                 ("TESTTEAM01", "example.app", identifier))
         for change in ({"ExpirationDate": datetime(2000, 1, 1)}, {"ProvisionedDevices": []},
                        {"ProvisionsAllDevices": True}, {"TeamIdentifier": ["OTHERTEAM1"]}):
             with self.subTest(change=change), self.assertRaises(SystemExit):
@@ -129,6 +132,9 @@ class SigningTests(unittest.TestCase):
                        {"application-identifier": "TESTTEAM01.*"}):
             with self.subTest(change=change), self.assertRaises(SystemExit):
                 tf.profile_data({**valid, "Entitlements": {**valid["Entitlements"], **change}}, "test")
+        for invalid in (None, "../" + valid["UUID"], "{" + valid["UUID"] + "}", valid["UUID"].replace("-", "")):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(SystemExit, "UUID"):
+                tf.profile_data({**valid, "UUID": invalid}, "test")
 
 
 if __name__ == "__main__":

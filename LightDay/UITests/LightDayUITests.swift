@@ -111,10 +111,17 @@ final class LightDayUITests: XCTestCase {
         XCTAssertEqual(input.value as? String, "70.0")
         tap(app.navigationBars.buttons["取消"], in: app)
         tap(app.buttons["water.open"], in: app)
+        let total = app.descendants(matching: .any)["water.total"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(total.value as? String, "0 毫升")
         tap(app.buttons["water.save"], in: app)
         tap(app.buttons["water.open"], in: app)
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(total.value as? String, "250 毫升")
         tap(app.buttons["water.delete"], in: app)
         tap(app.alerts.buttons["删除"], in: app)
-        XCTAssertTrue(app.staticTexts["0 ml"].firstMatch.waitForExistence(timeout: 5))
+        let empty = expectation(for: NSPredicate(format: "value == %@", "0 毫升"), evaluatedWith: total)
+        wait(for: [empty], timeout: 5)
+        XCTAssertFalse(app.buttons["water.delete"].exists)
     }
 }

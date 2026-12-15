@@ -130,7 +130,12 @@ struct WaterEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent(day.fullLabel, value: "\(model.diary.water(day)) ml")
+                    let total = model.diary.water(day)
+                    LabeledContent(day.fullLabel, value: "\(total) ml")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(day.fullLabel)饮水量")
+                        .accessibilityValue("\(String(total)) 毫升")
+                        .accessibilityIdentifier("water.total")
                     HStack(spacing: 8) {
                         ForEach([150, 250, 350, 500], id: \.self) { ml in
                             Button { input = String(ml) } label: {

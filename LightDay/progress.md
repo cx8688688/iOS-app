@@ -7,7 +7,7 @@
 - [x] 完成应用图标、三套屏幕倍率的餐碗插图、浅深色玻璃控件和离线交互预览。工程配置和启动方式见 [README](README.md)。
 - [x] 统一桌面、设置、计划、日记错误提示及预览中的 Poise 名称。工程仍为 `LightDay`，应用标识和存储位置不变。
 - [x] 配置独立的 iPhone 模拟器测试及 Release 归档。发布流程与证书申请见 [Windows 与 TestFlight](TestFlight.md)。
-- [x] 应用负责人已确认完成 App ID 和 App Store Connect 记录。本机已生成 Poise 的证书签名请求。GitHub 环境 `poise-testflight` 已限制为一个分支 `codex/lightday-ios` 和零个标签。创建后回读确认密钥与变量均为空。
+- [x] 已完成 App ID 和 App Store Connect 记录。分发证书、App Store Connect 描述文件与 HealthKit 已核对。签名环境 `poise-testflight` 仅允许分支 `codex/lightday-ios`，允许的标签数量为 0。
 
 ## 验证结果
 
@@ -21,10 +21,11 @@
 | 更名与离线体验 | 浏览器在源码版和单文件版各核对 3 种窗口的标题、辅助标签、设置、热量明细和空白计划，共 60/60 个检查点通过。断网后可切换四页并进入设置。 |
 | iPhone 模拟器 | [GitHub Actions · 5985f54](https://github.com/cx8688688/iOS-app/actions/runs/49483411824) 使用 Xcode 26.3、iOS 26.2 和 iPhone 17 Pro Max 模拟器。无签名编译通过，已核对显示名、套装 ID、权限说明和隐私清单。29 项单元测试与 6 项界面测试全部通过，覆盖设置页名称及饮水记录增删。 |
 | iPhone Release | [无签名归档 · 59e2ba4](https://github.com/cx8688688/iOS-app/actions/runs/49487198045) 在标准 macOS 26 运行器上使用 Xcode 26.3 验证了 Poise 1.0.0（构建 4）、iPhoneOS arm64、设备类型 `[1]`、套装 ID、权限说明和隐私清单。签名任务已跳过。 |
-| Windows 签名准备 | 已在本机核对 Poise 申请文件的签名和配对私钥。用一次性样本验证加密导出、不匹配证书、错误口令与防覆盖。真实分发证书待苹果签发。 |
-| 发布保护 | 8 项脚本测试通过，临时 Git 仓库另行验证了 10 种请求场景。没有向云端传入签名凭据，未签名、上传或分发。 |
+| Windows 签名准备 | 已在 Windows 本机核验申请与证书配对，导出带密码的分发证书包，并核对描述文件的签名、开发团队、应用标识、证书和 HealthKit。签名材料保存在仓库外。 |
+| 分发签名 | [签名与导出 · 9cea8b4](https://github.com/cx8688688/iOS-app/actions/runs/49503945756) 在 GitHub 标准 macOS 运行器上验证了 Poise 1.0.0（构建 7）的分发签名、签名中的 HealthKit 权限和临时 IPA 导出。未保留安装包，未上传 TestFlight。 |
+| 发布保护 | 9 项脚本测试通过，覆盖签名权限的 XML 解析、HealthKit 缺失时阻止导出以及签名与上传的分离。临时 Git 仓库另行验证了 10 种请求场景。签名验证结束，发布请求已恢复为 `verify`。上传需要单独的授权和新提交。 |
 | 真机验收 | 系统玻璃效果、动态字体、真机权限、钥匙串、联网识别及安装待验证。 |
 
 ## 下一步
 
-按 [Windows 与 TestFlight](TestFlight.md) 第 3 步向苹果提交现有申请，下载 Apple Distribution 证书及 Poise 的 App Store Connect 描述文件，随后在本机导出加密的 `.p12`。经授权后依次验证分发签名、上传内部测试版，按[设备验收清单](UITests/README.md)核对安装和权限。
+确认 App Store Connect API 的访问状态及密钥权限范围。按 [Windows 与 TestFlight 指南](TestFlight.md) 另行配置上传凭据，在获得授权后上传内部测试版，再按[设备验收清单](UITests/README.md)核对安装和权限。

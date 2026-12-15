@@ -4,7 +4,7 @@
 
 ## 当前状态（2026-12-10）
 
-- **当前分支**：`native/ios-app`（私有仓库）
+- 训练应用的最新状态见 [`native/ios-app` 分支的进度页](https://github.com/cx8688688/iOS-app/blob/native/ios-app/docs/progress.md)。
 - **当前阶段**：**M4（M4-1 / M4-2 / M4-3）全部完成并已推送触发 GitHub Actions `macos-15` 双端 CI 验收（iOS 全量单元测试 + `TrainLogWatch` watchOS 编译）**。
 
 ## 已完成

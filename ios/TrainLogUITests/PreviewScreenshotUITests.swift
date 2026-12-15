@@ -43,19 +43,31 @@ final class PreviewScreenshotUITests: XCTestCase {
     }
 
     @MainActor
-    func testTemplateInputRequiresConfirmationToDiscard() {
+    func testTemplateInputRequiresConfirmationToDiscard() throws {
         let app = launch()
         tap(app.tabBars.firstMatch.buttons["计划"])
         tap(app.buttons["plan.add"])
         tap(app.buttons["语音 / 文字让 AI 做模板"])
-        tap(app.buttons["填入示例"])
-        tap(app.buttons["关闭"])
-        tap(app.alerts.firstMatch.buttons["继续编辑"])
         let generate = app.buttons["AI 生成模板"]
         XCTAssertTrue(generate.waitForExistence(timeout: 5))
+        XCTAssertFalse(generate.isEnabled)
+        tap(app.buttons["填入示例"])
+        let filled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "enabled == true"), object: generate
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [filled], timeout: 8), .completed, "填入示例后应允许生成模板")
+        let editor = app.textViews.firstMatch
+        let original = try XCTUnwrap(editor.value as? String)
+        XCTAssertFalse(original.isEmpty)
+        let close = app.navigationBars["AI 制作训练模板"].buttons["关闭"]
+        tap(close)
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "已有草稿时关闭应弹出确认")
+        tap(app.alerts.buttons["继续编辑"])
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, original)
         XCTAssertTrue(generate.isEnabled)
-        tap(app.buttons["关闭"])
-        tap(app.alerts.firstMatch.buttons["放弃并关闭"])
+        tap(close)
+        tap(app.alerts.buttons["放弃并关闭"])
         XCTAssertTrue(app.buttons["plan.add"].waitForExistence(timeout: 5))
     }
 

@@ -42,8 +42,41 @@ def check_request(mode, env):
         require(env.get("GITHUB_RUN_ATTEMPT") == "1", "Check App Store Connect first. Start a new run for a new build number.")
 
 
+def xcode_failure(result):
+    reasons = (
+        (r"does not match the bundle|doesn't match the bundle|has app id", "bundle ID mismatch"),
+        (r"no profiles? for|couldn't find .*profile|no matching .*profile", "profile not found"),
+        (r"requires a provisioning profile|missing provisioning profile", "profile not selected"),
+        (r"doesn't include signing certificate|does not include signing certificate", "profile certificate mismatch"),
+        (r"no signing certificate|no .*signing identit", "missing signing certificate"),
+        (r"errSecInternalComponent|user interaction is not allowed", "keychain access"),
+        (r"unable to build chain|not trusted|certificate has expired", "certificate trust"),
+        (r"conflicting provisioning|automatically signed|xcode managed", "signing style conflict"),
+        (r"requires a development team", "team not selected"),
+        (r"doesn't support .*platform|not valid for .*platform", "profile platform mismatch"),
+        (r"entitlement|capability|healthkit", "entitlement mismatch"),
+        (r"embedded binary|validateembeddedbinary|watchkit app", "embedded app validation"),
+        (r"provisioning profile", "profile rejected"),
+        (r"\bcodesign\b", "code signing failed"),
+        (r"compileassetcatalog|app icon", "asset catalog"),
+        (r"swiftcompile|swiftdriver|swiftemitmodule", "Swift compilation"),
+        (r"exportarchive", "archive export"),
+    )
+    issues = []
+    for line in (result.stdout + b"\n" + result.stderr).decode(errors="replace").splitlines():
+        if not re.search(r"error:|errSec|^Command |^\s*(?:CodeSign|SwiftCompile|ValidateEmbeddedBinary) ", line, re.I):
+            continue
+        target = next((name for name, _ in TARGETS if f"in target '{name}'" in line), "Xcode")
+        reason = next((label for pattern, label in reasons if re.search(pattern, line, re.I)), None)
+        if reason:
+            issues.append(f"{target}: {reason}")
+    return (f"(Xcode {result.returncode}) " + " | ".join(dict.fromkeys(issues))).rstrip()
+
+
 def private_run(message, *args):
     result = subprocess.run(args, capture_output=True)
+    if result.returncode and args[0] == "xcodebuild":
+        raise SystemExit(f"{message} {xcode_failure(result)}")
     require(result.returncode == 0, message)
     return result.stdout
 

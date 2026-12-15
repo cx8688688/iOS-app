@@ -22,6 +22,30 @@ OWNER = {
 
 
 class SigningTests(unittest.TestCase):
+    @patch("testflight.subprocess.run")
+    def test_xcode_errors_only_expose_known_categories_and_targets(self, run):
+        run.return_value.returncode = 65
+        run.return_value.stdout = (
+            b"error: Provisioning profile 'private name' has app ID 'private.id', "
+            b"which does not match the bundle ID 'another.id'. (in target 'TrainLogWatch' from project 'TrainLog')"
+        )
+        run.return_value.stderr = b"error: No signing certificate for team 'SENSITIVE1' (in target 'TrainLog' from project 'TrainLog')"
+        with self.assertRaises(SystemExit) as error:
+            tf.private_run("Archive failed", "xcodebuild", "archive")
+        self.assertEqual(str(error.exception),
+                         "Archive failed (Xcode 65) TrainLogWatch: bundle ID mismatch | TrainLog: missing signing certificate")
+
+    @patch("testflight.subprocess.run")
+    def test_unrecognized_errors_and_non_xcode_output_remain_private(self, run):
+        run.return_value.returncode = 1
+        run.return_value.stdout = b"password and private metadata"
+        run.return_value.stderr = b"error: unknown failure (in target 'untrusted name')\n::warning::hidden"
+        with self.assertRaisesRegex(SystemExit, r"^Archive failed \(Xcode 1\)$"):
+            tf.private_run("Archive failed", "xcodebuild", "archive")
+        run.return_value.stderr = b"error: No signing certificate for team SENSITIVE1"
+        with self.assertRaisesRegex(SystemExit, "^Keychain failed$"):
+            tf.private_run("Keychain failed", "security", "import")
+
     def test_owner_dispatch_only(self):
         for mode in ("sign", "upload-internal"):
             tf.check_request(mode, OWNER)

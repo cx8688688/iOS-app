@@ -90,6 +90,8 @@ class ReleaseTests(unittest.TestCase):
         }
         privacy = release.plistlib.loads((Path(__file__).resolve().parents[1] / "App/PrivacyInfo.xcprivacy").read_bytes())
         release.check_app(info, privacy, "7")
+        with self.assertRaisesRegex(SystemExit, "UIDeviceFamily"):
+            release.check_app({**info, "UIDeviceFamily": [1, 2]}, privacy, "7")
         for key in info:
             with self.subTest(key=key), self.assertRaises(SystemExit):
                 release.check_app({**info, key: ""}, privacy, "7")

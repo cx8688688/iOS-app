@@ -182,6 +182,7 @@ def check_archive(archive, build):
     require(list(apps.glob("*.app")) == [app], "Expected exactly one Poise application")
     info = plistlib.loads((app / "Info.plist").read_bytes())
     privacy = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())
+    print(f"Archived UIDeviceFamily = {info.get('UIDeviceFamily')}")
     check_app(info, privacy, build)
     archs = private_run("Cannot inspect the iOS binary", "xcrun", "lipo", "-archs", app / "LightDay")
     require(b"arm64" in archs.split(), "Missing arm64")

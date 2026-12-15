@@ -24,7 +24,7 @@ defaults:
 jobs:
   verify:
     if: github.repository == 'cx8688688/iOS-app' && github.ref == 'refs/heads/codex/lightday-ios'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     outputs:
       mode: ${{ steps.request.outputs.mode }}
@@ -61,7 +61,7 @@ jobs:
       github.actor == 'cx8688688' && github.triggering_actor == 'cx8688688' &&
       github.run_attempt == 1 && !github.event.forced &&
       (needs.verify.outputs.mode == 'sign' || needs.verify.outputs.mode == 'upload-internal')
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     environment: poise-testflight
     concurrency: poise-testflight

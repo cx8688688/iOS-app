@@ -240,12 +240,23 @@ final class PreviewScreenshotUITests: XCTestCase {
         let weekly = app.buttons["2–3 次"]
         reveal(weekly, in: app)
         tap(weekly)
+        XCTAssertTrue(weekly.isSelected)
+        let incomplete = app.buttons["fitness.completeExercise"]
+        XCTAssertTrue(incomplete.waitForExistence(timeout: 6))
+        XCTAssertTrue(incomplete.label.contains("每次时长和通常强度"))
+        XCTAssertFalse(app.buttons["fitness.save"].isEnabled)
+        tap(incomplete)
         let duration = app.buttons["至少 30 分钟"]
         reveal(duration, in: app)
         tap(duration)
+        XCTAssertTrue(duration.isSelected)
+        XCTAssertTrue(incomplete.label.contains("通常强度"))
+        XCTAssertFalse(incomplete.label.contains("每次时长"))
         let effort = app.buttons["气喘出汗"]
         reveal(effort, in: app)
         tap(effort)
+        XCTAssertTrue(effort.isSelected)
+        XCTAssertFalse(incomplete.exists)
         let sleep = app.textFields["fitness.sleep"]
         reveal(sleep, in: app)
         tap(sleep)

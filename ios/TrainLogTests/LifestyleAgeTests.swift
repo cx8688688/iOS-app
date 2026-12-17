@@ -99,6 +99,34 @@ final class LifestyleAgeTests: XCTestCase {
         XCTAssertEqual(draft.snapshot(profile: profile, day: day(10))?.readings[.sleep]?.value, 7.4)
     }
 
+    func testTenInputsKeepAnUnfinishedQuestionnaireEditableAndRoundTripExactly() throws {
+        let today = day(10)
+        let profile = BodyProfile(confirmed: true)
+        var draft = FitnessDraft(today: today)
+        let inputs: [LifestyleMetric: String] = [
+            .waist: "90", .pulse: "70", .sleep: "8", .regularity: "28", .steps: "9200",
+            .lowZone: "120", .highZone: "20", .strength: "75", .oxygen: "48", .fat: "18"
+        ]
+        for (metric, text) in inputs { draft[metric] = text }
+        let optional = try XCTUnwrap(draft.snapshot(profile: profile, day: today))
+        XCTAssertTrue(optional.valid)
+        XCTAssertNil(optional.heartCheck)
+        draft.frequency = .several
+        XCTAssertNil(draft.snapshot(profile: profile, day: today))
+        draft.halfHour = true
+        XCTAssertNil(draft.snapshot(profile: profile, day: today))
+        draft.effort = .moderate
+        let complete = try XCTUnwrap(draft.snapshot(profile: profile, day: today))
+        XCTAssertTrue(complete.valid)
+        XCTAssertEqual(complete.readings, optional.readings)
+        XCTAssertEqual(complete.effects, optional.effects)
+        XCTAssertEqual(complete.effects.map(\.tenths), [-6, -4, -3, -4, -1, -3, 6, 0, 1, -2])
+        XCTAssertEqual(complete.label, "23.4 岁")
+        XCTAssertEqual(complete.heartCheck?.activityIndex, 15)
+        let reopened = FitnessDraft(today: today, last: complete)
+        XCTAssertEqual(reopened.snapshot(profile: profile, day: today), complete)
+    }
+
     func testPrefillUsesNewerHealthDataAndDoesNotOverwriteEditsOrClears() throws {
         let previous = check([.sleep: 7, .pulse: 67, .waist: 84, .fat: 16], date: 9)
         let today = day(10)

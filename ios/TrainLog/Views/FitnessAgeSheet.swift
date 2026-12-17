@@ -60,32 +60,34 @@ struct FitnessAgeSheet: View {
         NavigationStack {
             ZStack {
                 AppTheme.background
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if let latest, !showEditor {
-                            result(latest)
-                        } else {
-                            intro
-                            profileRow
-                            if eligible {
-                                automaticFill
-                                fields("基础指标", [.waist, .pulse])
-                                exercise
-                                fields("睡眠与日常活动", [.sleep, .regularity, .steps])
-                                fields("每周训练", [.lowZone, .highZone, .strength])
-                                fields("心肺与身体成分", [.oxygen, .fat])
+                ScrollViewReader { scroll in
+                    VStack(spacing: 0) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                if let latest, !showEditor {
+                                    result(latest)
+                                } else {
+                                    intro
+                                    profileRow
+                                    if eligible {
+                                        automaticFill
+                                        fields("基础指标", [.waist, .pulse])
+                                        exercise.id(LifestyleMetric.habit)
+                                        fields("睡眠与日常活动", [.sleep, .regularity, .steps])
+                                        fields("每周训练", [.lowZone, .highZone, .strength])
+                                        fields("心肺与身体成分", [.oxygen, .fat])
+                                    }
+                                }
+                                if !legacy.isEmpty && (!showEditor || latest == nil) { legacyRecords }
+                                method
                             }
+                            .padding()
+                            .disabled(store.busy)
                         }
-                        if !legacy.isEmpty && (!showEditor || latest == nil) { legacyRecords }
-                        method
+                        .id(showEditor)
+                        .scrollDismissesKeyboard(.immediately)
+                        if showEditor && eligible && focus == nil { saveButton(scroll) }
                     }
-                    .padding()
-                    .disabled(store.busy)
-                }
-                .id(showEditor)
-                .scrollDismissesKeyboard(.immediately)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if showEditor && eligible && focus == nil { saveButton }
                 }
             }
             .navigationTitle("身体年龄")
@@ -230,6 +232,7 @@ struct FitnessAgeSheet: View {
                         .accessibilityLabel("\(metric.title)，\(metric.unit)")
                         .accessibilityIdentifier("fitness.\(metric.rawValue)")
                     Text(metric.unit).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             if draft.invalid(metric) {
@@ -289,6 +292,7 @@ struct FitnessAgeSheet: View {
                             .foregroundStyle(chosen ? Color.white : AppTheme.textPrimary)
                             .background(chosen ? WellbeingStyle.teal : AppTheme.elevatedSurface,
                                         in: RoundedRectangle(cornerRadius: 12))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -297,7 +301,7 @@ struct FitnessAgeSheet: View {
         }
     }
 
-    private var saveButton: some View {
+    private func saveButton(_ scroll: ScrollViewProxy) -> some View {
         let preview = candidate
         return VStack(spacing: 6) {
             Group {
@@ -307,7 +311,15 @@ struct FitnessAgeSheet: View {
                 } else if draft.inputs.keys.contains(where: draft.invalid) {
                     Text("请先更正标红的数值和单位。").foregroundStyle(AppTheme.failureRed)
                 } else if draft.frequency != nil && draft.habit == nil {
-                    Text("请补全运动习惯，或清空这份可选问卷。")
+                    let missing = [draft.halfHour == nil ? "每次时长" : nil, draft.effort == nil ? "通常强度" : nil]
+                        .compactMap { $0 }.joined(separator: "和")
+                    Button {
+                        withAnimation { scroll.scrollTo(LifestyleMetric.habit, anchor: .center) }
+                    } label: {
+                        Label("补填\(missing)，或清空问卷", systemImage: "arrow.up.circle.fill")
+                            .frame(minHeight: 36)
+                    }
+                    .accessibilityIdentifier("fitness.completeExercise")
                 } else if let preview, preview.hasCoverage {
                     Text("请检查身体档案和每周训练总时长。")
                 } else {

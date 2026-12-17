@@ -28,10 +28,10 @@ xcodebuild -list -project TrainLog.xcodeproj
 open TrainLog.xcodeproj
 ```
 
-在 Xcode 选择 `TrainLog` 和可用 iPhone，使用 Run 启动。终端可在同一 `ios` 目录用下面的命令复现无签名测试。`simctl` 查询选择已安装的第一台可用 iPhone。
+在 Xcode 选择 `TrainLog` 和可用 iPhone，使用 Run 启动。终端可在同一 `ios` 目录用下面的命令复现无签名测试。[模拟器选择脚本](ci_scripts/select_simulator.py)和两项自动化测试使用相同的选择顺序。在普通 iPhone 中优先使用最新系统，同版本优先 iPhone 17。仅有 iPhone Duo 可用时才使用侧边导航布局。
 
 ```bash
-SIM_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $(NF-3); exit }')"
+SIM_ID="$(xcrun simctl list devices available -j | python3 -B ci_scripts/select_simulator.py)"
 test -n "$SIM_ID" &&
 xcodebuild test -project TrainLog.xcodeproj -scheme TrainLog \
   -destination "platform=iOS Simulator,id=$SIM_ID" CODE_SIGNING_ALLOWED=NO &&
@@ -47,7 +47,7 @@ xcodebuild build -project TrainLog.xcodeproj -scheme TrainLogWatch \
 
 按[签名和装机指南](../docs/testflight-setup.md)准备 Apple 账号和 GitHub 环境。[Vigor TestFlight 工作流](../.github/workflows/ios-testflight.yml)在 `native/ios-app` 上修改工程配置、`ci_scripts/` 或该工作流时只做无签名归档。其他代码改动可手动选 `verify`。它还会检查真机平台和架构、构建号、HealthKit 授权文件及两套描述文件的选择规则。仅仓库所有者手动选择 `sign` 或 `upload-internal` 才会启动签名任务。
 
-在 Windows 的仓库根目录可用项目虚拟环境复测签名规则。测试采用构造数据，不读取个人签名文件。
+在 Windows 的仓库根目录可用项目虚拟环境复测模拟器选择和签名规则。测试采用构造数据，不读取个人签名文件。
 
 ```powershell
 cd H:\document\IOSAPP

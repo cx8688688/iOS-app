@@ -9,6 +9,7 @@ struct DestinationView: View {
     @State private var choosing = false
     @State private var mapError = false
     @State private var copied = false
+    @State private var revealed = false
 
     var body: some View {
         Screen {
@@ -40,6 +41,7 @@ struct DestinationView: View {
             } else {
                 basic
             }
+            if let clue = place.discovery { discoveryCard(clue) }
             if place.arrival != nil || place.address != nil { arrivalCard }
             if let advice = place.ticket { suggestions(advice) }
             if let walk = place.walk, let route = store.guide.trail(walk) {
@@ -202,6 +204,38 @@ struct DestinationView: View {
                 .font(.subheadline.weight(.medium)).padding(.vertical, 5)
         }
         .padding(19).paperCard()
+    }
+
+    private func discoveryCard(_ clue: PlaceDiscovery) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("现场找一找", systemImage: "binoculars.fill")
+                .font(.subheadline.bold()).foregroundStyle(Color.ink)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Color.sun, in: Capsule())
+            Text(clue.question).font(.headline).lineSpacing(4)
+                .accessibilityIdentifier("destination.question")
+            Button { revealed.toggle() } label: {
+                HStack {
+                    Text(revealed ? "收起答案" : "看看答案").font(.subheadline.bold())
+                    Spacer()
+                    Image(systemName: revealed ? "chevron.up" : "chevron.down")
+                        .font(.caption.bold())
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("destination.reveal")
+            if revealed {
+                Divider()
+                Text(clue.answer).lineSpacing(5)
+                    .accessibilityIdentifier("destination.answer")
+                Link("看看出处 ↗", destination: clue.url)
+                    .font(.subheadline.bold()).frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 19).padding(.top, 18).padding(.bottom, 9)
+        .paperCard()
     }
 
     private var arrivalCard: some View {

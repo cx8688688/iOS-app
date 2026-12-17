@@ -18,6 +18,48 @@ struct ChoicePill: View {
     }
 }
 
+struct DistrictIndex: View {
+    @Environment(TravelStore.self) private var store
+
+    var body: some View {
+        Screen {
+            Text("今天逛哪一区？").font(.title.bold())
+            Text("从你住的区域或最想去的地方开始。列表先推荐四个去处，点进各区还能查全部地点。")
+                .font(.subheadline).foregroundStyle(.secondary)
+            ForEach(store.city.areas) { area in
+                NavigationLink(value: Panel.area(area.name)) {
+                    districtRow(area)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("areas." + area.name)
+            }
+        }
+        .navigationTitle("北京 16 区")
+    }
+
+    private func districtRow(_ area: DistrictGuide) -> some View {
+        let count = store.city.places.filter { $0.district == area.name }.count
+        return HStack(spacing: 12) {
+            if let first = area.picks.first, let place = store.city.place(first) {
+                PlaceArtwork(place: place, size: 64)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(area.name).font(.headline.bold())
+                    Text("\(count) 处").font(.caption).foregroundStyle(.secondary)
+                }
+                Text(area.headline).font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.caption.bold())
+        }
+        .multilineTextAlignment(.leading)
+        .padding(13).paperCard(23)
+        .contentShape(Rectangle())
+    }
+}
+
 struct CityDirectory: View {
     @Environment(TravelStore.self) private var store
     @Environment(\.dynamicTypeSize) private var type
@@ -27,9 +69,10 @@ struct CityDirectory: View {
     @State private var filters: Set<String>
     @FocusState private var editing: Bool
 
-    init(kind: String?, detailed: Bool) {
+    init(kind: String? = nil, detailed: Bool = false, district: String? = nil, discoveries: Bool = false) {
         _kind = State(initialValue: kind)
-        _filters = State(initialValue: detailed ? ["有攻略"] : [])
+        _district = State(initialValue: district)
+        _filters = State(initialValue: discoveries ? ["找一找"] : detailed ? ["有攻略"] : [])
     }
 
     var body: some View {
@@ -57,6 +100,10 @@ struct CityDirectory: View {
                     LazyVStack(alignment: .leading, spacing: 11) {
                         Color.clear.frame(height: 1).id("top")
                         criteria
+                        if let district, query.isEmpty, kind == nil, filters.isEmpty,
+                           let area = store.city.areas.first(where: { $0.name == district }) {
+                            areaNote(area)
+                        }
                         HStack {
                             Text("\(results.count) 个地点")
                                 .font(.headline).accessibilityIdentifier("guide.count")
@@ -66,7 +113,7 @@ struct CityDirectory: View {
                                     .accessibilityIdentifier("guide.reset")
                             }
                         }
-                        Text("「有攻略」含具体步骤和备选去处。免票地点也可能需预约，特展与体验另查。")
+                        Text(filters.contains("找一找") ? "先读现场问题，找到线索后展开答案。无需签到或开启定位。" : "「有攻略」含具体步骤和备选去处。免票地点也可能需预约，特展与体验另查。")
                             .font(.caption).foregroundStyle(.secondary)
                         if results.isEmpty {
                             ContentUnavailableView {
@@ -89,7 +136,21 @@ struct CityDirectory: View {
             }
         }
         .background(Color.canvas)
-        .navigationTitle("北京景点大全")
+        .navigationTitle(filters.contains("找一找") ? "现场找一找" : district ?? "北京景点大全")
+    }
+
+    private func areaNote(_ area: DistrictGuide) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text(area.headline).font(.title3.bold())
+            Text(area.summary).font(.subheadline).lineSpacing(4)
+            Divider()
+            Label(area.tip, systemImage: "lightbulb")
+                .font(.footnote).lineSpacing(3).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18).paperCard(23)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("area.advice")
     }
 
     private var criteria: some View {

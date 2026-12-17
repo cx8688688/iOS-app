@@ -448,6 +448,32 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertTrue(element("destination.window").label.contains("20:00"))
     }
 
+    func testCityDistrictsAndOnSiteDiscovery() {
+        app.launch()
+        tap("guide.areas")
+        XCTAssertTrue(element("areas.东城区").waitForExistence(timeout: 6))
+        capture("北京分区")
+        tap("areas.东城区")
+        XCTAssertTrue(element("area.advice").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("guide.count").label.contains("63"))
+        capture("东城指南")
+        tap("panel.done")
+        tap("guide.discoveries")
+        XCTAssertTrue(element("guide.count").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("guide.count").label.contains("37"))
+        tap("guide.place.s2")
+        XCTAssertTrue(element("destination.question").waitForExistence(timeout: 6))
+        XCTAssertFalse(element("destination.answer").exists)
+        tap("destination.reveal")
+        let answer = element("destination.answer")
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        XCTAssertTrue(answer.label.contains("千龙吐水"))
+        if !answer.isHittable { app.swipeUp() }
+        capture("现场找一找")
+        tap("destination.reveal")
+        XCTAssertFalse(answer.exists)
+    }
+
     func testCityBookingCalendarAndReadyMadeDay() {
         app.launch()
         tap("guide.tickets")
@@ -473,6 +499,8 @@ final class ShiChengUITests: XCTestCase {
         tap("trip.bookings")
         tap("trip.review.s2")
         XCTAssertTrue(element("trip.review.s2").isSelected)
+        XCTAssertTrue(element("transfer.s21").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("transfer.tip.s21").label.contains("神武门"))
         tap("trip.place.s21")
         XCTAssertTrue(element("destination.s21").waitForExistence(timeout: 8))
     }

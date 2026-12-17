@@ -73,6 +73,7 @@ struct BeijingHome: View {
                     }
                 }
             }
+            exploreTools
             heading("北京人气地标", .directory())
             ForEach(store.city.places.prefix(6)) { place in
                 DestinationRow(place: place, root: true)
@@ -90,6 +91,41 @@ struct BeijingHome: View {
             Text("封面为北京主题示意图。地点资料可离线查看，余票与临时开放以官方通知为准。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    private var exploreTools: some View {
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            exploreButton("北京 16 区", subtitle: "分区看玩法", icon: "map.fill",
+                          panel: .areas, id: "areas", tint: Color(red: 0.7, green: 0.88, blue: 0.82))
+            let count = store.city.places.filter { $0.discovery != nil }.count
+            exploreButton("现场找一找", subtitle: "\(count) 道观察题", icon: "binoculars.fill",
+                          panel: .discoveries, id: "discoveries", tint: .sun)
+        }
+    }
+
+    private func exploreButton(_ title: String, subtitle: String, icon: String, panel: Panel,
+                               id: String, tint: Color) -> some View {
+        Button { router.panel = panel } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 34, height: 34).background(tint, in: Circle())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.subheadline.bold())
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 11).padding(.vertical, 14)
+            .paperCard(21).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("guide." + id)
     }
 
     private var header: some View {

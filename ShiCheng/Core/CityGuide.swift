@@ -49,6 +49,34 @@ struct ArrivalAdvice: Decodable, Sendable {
     let url: URL
 }
 
+struct PlaceDiscovery: Decodable, Sendable {
+    let question: String
+    let answer: String
+    let url: URL
+}
+
+struct DistrictGuide: Decodable, Identifiable, Sendable {
+    let name: String
+    let headline: String
+    let summary: String
+    let tip: String
+    let picks: [String]
+    var id: String { name }
+}
+
+struct Transfer: Decodable, Sendable {
+    enum Mode: String, Decodable, Sendable {
+        case walking, transit, park
+    }
+
+    let from: String
+    let to: String
+    let mode: Mode
+    let tip: String
+    let origin: String?
+    let destination: String?
+}
+
 struct Destination: Decodable, Identifiable, Sendable {
     let id: String
     let name: String
@@ -67,6 +95,7 @@ struct Destination: Decodable, Identifiable, Sendable {
     let entry: EntryNote?
     let freeUnit: FreeVenue?
     let arrival: ArrivalAdvice?
+    let discovery: PlaceDiscovery?
 
     var mode: String {
         if let ticket { return ticket.mode }
@@ -74,7 +103,8 @@ struct Destination: Decodable, Identifiable, Sendable {
         return entry?.mode ?? "先核实"
     }
 
-    var mapURL: URL? { Self.map("北京市\(district) \(name)") }
+    var mapQuery: String { "北京市\(district) \(name)" }
+    var mapURL: URL? { Self.map(mapQuery) }
 
     var entranceURL: URL? {
         guard let gate = arrival?.gate else { return nil }
@@ -98,6 +128,7 @@ struct Destination: Decodable, Identifiable, Sendable {
     func has(_ filter: String) -> Bool {
         switch filter {
         case "有攻略": ticket != nil
+        case "找一找": discovery != nil
         case "免费": mode.contains("免费")
         case "需预约": mode.contains("预约")
         case "两小时内": minutes <= 120
@@ -136,13 +167,15 @@ struct CityGuide: Decodable, Sendable {
     }
 
     static let kinds = ["名胜古迹", "博物馆", "胡同街区", "京味美食", "乐园亲子", "长城山野", "公园花园", "城市地标", "艺术演出"]
-    static let filters = ["有攻略", "免费", "需预约", "亲子", "室内", "夜游", "摄影", "慢逛", "两小时内"]
+    static let filters = ["有攻略", "免费", "需预约", "找一找", "亲子", "室内", "夜游", "摄影", "慢逛", "两小时内"]
     static let districts = ["东城区", "西城区", "朝阳区", "海淀区", "丰台区", "石景山区", "通州区", "昌平区", "顺义区", "大兴区", "房山区", "门头沟区", "怀柔区", "平谷区", "密云区", "延庆区"]
 
     let version: Int
     let checked: String
     let sources: Sources
     let places: [Destination]
+    let areas: [DistrictGuide]
+    let transfers: [Transfer]
     let themes: [CitySelection]
     let plans: [CitySelection]
     let tips: [VisitorTip]
@@ -150,7 +183,7 @@ struct CityGuide: Decodable, Sendable {
     private var keywords: [String] = []
 
     private enum CodingKeys: CodingKey {
-        case version, checked, sources, places, themes, plans, tips
+        case version, checked, sources, places, themes, plans, tips, areas, transfers
     }
 
     var bookingOrder: [Destination] {
@@ -165,6 +198,27 @@ struct CityGuide: Decodable, Sendable {
 
     func items(_ ids: [String]) -> [Destination] {
         ids.compactMap(place)
+    }
+
+    func transfer(from: Destination, to: Destination) -> Transfer? {
+        transfers.first { $0.from == from.id && $0.to == to.id }
+    }
+
+    func directions(from: Destination, to: Destination, unified: Bool) -> URL? {
+        guard from.id != to.id else { return nil }
+        let leg = transfer(from: from, to: to)
+        let mode = leg?.mode ?? .transit
+        guard mode != .park else { return nil }
+        let origin = leg?.origin.map { "北京市 " + $0 } ?? from.mapQuery
+        let destination = leg?.destination.map { "北京市 " + $0 } ?? to.mapQuery
+        var link = URLComponents(string: unified ? "https://maps.apple.com/directions" : "https://maps.apple.com/")
+        link?.queryItems = [
+            URLQueryItem(name: unified ? "source" : "saddr", value: origin),
+            URLQueryItem(name: unified ? "destination" : "daddr", value: destination),
+            URLQueryItem(name: unified ? "mode" : "dirflg",
+                         value: unified ? mode.rawValue : (mode == .walking ? "w" : "r"))
+        ]
+        return link?.url
     }
 
     func search(_ query: String = "", kind: String? = nil, district: String? = nil,
@@ -188,6 +242,10 @@ struct CityGuide: Decodable, Sendable {
             } else {
                 matches.append(item)
             }
+        }
+        if let district, terms.isEmpty, kind == nil, filters.isEmpty,
+           let area = areas.first(where: { $0.name == district }) {
+            return items(area.picks) + matches.filter { !area.picks.contains($0.id) }
         }
         return preferred + matches
     }
@@ -222,6 +280,28 @@ struct CityGuide: Decodable, Sendable {
               allLinks.allSatisfy(Self.safe), Set(tips.map(\.title)).count == tips.count else {
             throw Issue.invalidGuide
         }
+        guard areas.map(\.name) == Self.districts else { throw Issue.invalidGuide }
+        let districts = Dictionary(uniqueKeysWithValues: places.map { ($0.id, $0.district) })
+        for area in areas {
+            guard !area.headline.isEmpty, !area.summary.isEmpty, !area.tip.isEmpty,
+                  !area.picks.isEmpty, Set(area.picks).count == area.picks.count,
+                  area.picks.allSatisfy({ districts[$0] == area.name }) else {
+                throw Issue.invalidSelection(area.name)
+            }
+        }
+        var links: [String: Set<String>] = [:]
+        for leg in transfers {
+            guard leg.from != leg.to, ids.contains(leg.from), ids.contains(leg.to),
+                  leg.origin?.isEmpty != true, leg.destination?.isEmpty != true, !leg.tip.isEmpty,
+                  links[leg.from, default: []].insert(leg.to).inserted else {
+                throw Issue.invalidSelection(leg.from)
+            }
+        }
+        for plan in plans {
+            for (from, to) in zip(plan.ids, plan.ids.dropFirst()) where links[from]?.contains(to) != true {
+                throw Issue.invalidSelection(plan.title)
+            }
+        }
         let groups = themes + plans
         guard Set(groups.map(\.title)).count == groups.count else { throw Issue.invalidGuide }
         for group in groups {
@@ -246,6 +326,11 @@ struct CityGuide: Decodable, Sendable {
             if let unit = item.freeUnit {
                 guard !unit.name.isEmpty, Self.safe(unit.url) else { throw Issue.invalidPlace(item.id) }
             }
+            if let clue = item.discovery {
+                guard !clue.question.isEmpty, !clue.answer.isEmpty, Self.safe(clue.url) else {
+                    throw Issue.invalidPlace(item.id)
+                }
+            }
             if let arrival = item.arrival {
                 guard !arrival.way.isEmpty, !arrival.hours.isEmpty, arrival.gate?.isEmpty != true,
                       Self.safe(arrival.url) else { throw Issue.invalidPlace(item.id) }
@@ -262,6 +347,7 @@ struct CityGuide: Decodable, Sendable {
             lookup[item.id] = index
             var words = [item.name, item.aliases ?? "", item.district, item.kind, item.idea] + item.tags
             words += [item.address ?? "", item.arrival?.gate ?? "", item.freeUnit?.name ?? "", item.mode]
+            if let clue = item.discovery { words += [clue.question, clue.answer, "找一找"] }
             if !item.name.hasPrefix("北京") { words.append("北京" + item.name) }
             if let advice = item.ticket {
                 words += [advice.channel ?? "", "攻略 门票 买票"]

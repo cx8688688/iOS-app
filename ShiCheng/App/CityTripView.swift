@@ -36,6 +36,43 @@ struct SelectionIndex: View {
     }
 }
 
+struct TransferView: View {
+    let from: Destination
+    let to: Destination
+    @Environment(TravelStore.self) private var store
+
+    private var directions: URL? {
+        if #available(iOS 18.4, *) {
+            return store.city.directions(from: from, to: to, unified: true)
+        }
+        return store.city.directions(from: from, to: to, unified: false)
+    }
+
+    var body: some View {
+        let leg = store.city.transfer(from: from, to: to)
+        let walk = leg?.mode == .walking
+        VStack(alignment: .leading, spacing: 5) {
+            if let tip = leg?.tip {
+                Text(tip).font(.subheadline).lineSpacing(3).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("transfer.tip." + to.id)
+            }
+            if let url = directions {
+                Link(destination: url) {
+                    Label(walk ? "查两站间步行" : "查两站间公共交通",
+                          systemImage: walk ? "figure.walk" : "tram.fill")
+                        .font(.subheadline.bold()).frame(minHeight: 44)
+                }
+                .accessibilityLabel("从\(from.name)到\(to.name)查交通")
+                .accessibilityIdentifier("transfer." + to.id)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 12)
+        .overlay(alignment: .leading) { Capsule().fill(Color.sun).frame(width: 3) }
+        .padding(.horizontal, 12)
+    }
+}
+
 struct SelectionDetail: View {
     let id: String
     let plan: Bool
@@ -69,7 +106,10 @@ struct SelectionDetail: View {
                         .accessibilityIdentifier("ideas.trip")
                     }
                 }
-                ForEach(stops) { place in DestinationRow(place: place) }
+                ForEach(Array(stops.enumerated()), id: \.element.id) { index, place in
+                    if plan && index > 0 { TransferView(from: stops[index - 1], to: place) }
+                    DestinationRow(place: place)
+                }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if plan {
@@ -154,7 +194,8 @@ struct CityTripView: View {
                 .padding(18).paperCard()
             } else {
                 daySummary(items)
-                ForEach(items) { item in
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { TransferView(from: items[index - 1], to: item) }
                     station(item)
                 }
                 addControls
@@ -256,6 +297,10 @@ struct CityTripView: View {
             Text("\(items.count) 站 · 停留约 \(Destination.duration(time))").font(.title3.bold())
             Text("不含交通和排队 · \(open) 处待核对")
                 .font(.subheadline).foregroundStyle(.secondary)
+            if items.count > 1 {
+                Text("点两站之间的链接，会用地图查询这两个地点。请核对实际门区和线路。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if let caution = trip.caution(in: store.city) {
                 Label(caution, systemImage: "clock.badge.exclamationmark")
                     .font(.footnote.weight(.medium))

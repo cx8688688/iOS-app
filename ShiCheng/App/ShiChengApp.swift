@@ -89,6 +89,7 @@ enum Panel: Hashable, Identifiable {
     case cities, search, places, plan, journal, badge, postcard, about, invitation, schedule, album
     case directory(String? = nil, detailed: Bool = false), tickets, tips, trip, dayIdeas, interests, visited
     case destination(String), collection(String), dayIdea(String)
+    case areas, area(String), discoveries
     case detail(String, route: String? = nil)
     case map(String, route: String? = nil)
 
@@ -157,6 +158,9 @@ struct PanelView: View {
             switch panel {
             case .cities: CitySelector()
             case .directory(let kind, let detailed): CityDirectory(kind: kind, detailed: detailed)
+            case .areas: DistrictIndex()
+            case .area(let name): CityDirectory(district: name)
+            case .discoveries: CityDirectory(discoveries: true)
             case .destination(let id):
                 if let place = store.city.place(id) { DestinationView(place: place) }
                 else { ContentUnavailableView("地点已更新", systemImage: "map") }

@@ -94,6 +94,64 @@ final class CityGuideTests: XCTestCase {
         XCTAssertTrue(trip.bookingChecks(in: city, now: start.addingTimeInterval(5 * 86400)).isEmpty)
     }
 
+    func testDistrictHighlightsAndDiscoveriesResolveInEveryDistrict() throws {
+        let city = try guide()
+        let discoveries = city.search(filters: ["找一找"])
+        XCTAssertEqual(discoveries.count, 37)
+        XCTAssertEqual(Set(discoveries.map(\.district)), Set(CityGuide.districts))
+        XCTAssertEqual(city.search("千龙吐水").first?.id, "s2")
+        XCTAssertTrue(try XCTUnwrap(city.place("s2")?.discovery).url.host == "www.dpm.org.cn")
+        XCTAssertEqual(city.areas.map(\.name), CityGuide.districts)
+        var total = 0
+        for area in city.areas {
+            let items = city.search(district: area.name)
+            XCTAssertEqual(items.prefix(4).map(\.id), area.picks)
+            XCTAssertEqual(items.count, Set(items.map(\.id)).count)
+            XCTAssertTrue(items.allSatisfy { $0.district == area.name })
+            XCTAssertFalse(city.search(district: area.name, filters: ["找一找"]).isEmpty)
+            total += items.count
+        }
+        XCTAssertEqual(total, city.places.count)
+        XCTAssertEqual(city.search("故宫", district: "西城区").first?.district, "西城区")
+        XCTAssertEqual(city.search("海淀公园", district: "海淀区").first?.id, "b68")
+    }
+
+    func testTransfersFollowOrderedPairsAndOnlySendTwoPublicEndpoints() throws {
+        let city = try guide()
+        let palace = try XCTUnwrap(city.place("s2"))
+        let hill = try XCTUnwrap(city.place("s21"))
+        let standard = try XCTUnwrap(city.directions(from: palace, to: hill, unified: true))
+        let route = try XCTUnwrap(URLComponents(url: standard, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(route.host, "maps.apple.com")
+        XCTAssertEqual(route.path, "/directions")
+        XCTAssertEqual(route.queryItems, [
+            URLQueryItem(name: "source", value: "北京市 故宫博物院神武门"),
+            URLQueryItem(name: "destination", value: "北京市 景山公园南门"),
+            URLQueryItem(name: "mode", value: "walking")
+        ])
+        let legacy = try XCTUnwrap(city.directions(from: palace, to: hill, unified: false))
+        XCTAssertEqual(URLComponents(url: legacy, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name), ["saddr", "daddr", "dirflg"])
+        XCTAssertNil(city.directions(from: hill, to: hill, unified: true))
+        XCTAssertNil(city.transfer(from: hill, to: palace))
+        let other = try XCTUnwrap(city.directions(from: hill, to: palace, unified: true))
+        XCTAssertEqual(URLComponents(url: other, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, hill.mapQuery)
+        XCTAssertEqual(city.transfers.count, 32)
+        for plan in city.plans {
+            let points = city.items(plan.ids)
+            for (from, to) in zip(points, points.dropFirst()) {
+                let leg = try XCTUnwrap(city.transfer(from: from, to: to))
+                XCTAssertEqual(city.directions(from: from, to: to, unified: true) == nil, leg.mode == .park)
+            }
+        }
+        var trip = CityTrip()
+        trip.append(["s2", "s21", "b4"], to: 1)
+        XCTAssertNil(trip.caution(in: city))
+        XCTAssertTrue(trip.summary(in: city).contains("从神武门出馆"))
+        trip.shift("s2", by: 1)
+        XCTAssertFalse(trip.summary(in: city).contains("从神武门出馆"))
+        XCTAssertTrue(try XCTUnwrap(trip.caution(in: city)).contains("跨区"))
+    }
+
     func testAdviceAndDayIdeasResolveWithoutMissingOrDuplicateStops() throws {
         let city = try guide()
         for idea in city.plans {
@@ -133,7 +191,9 @@ final class CityGuideTests: XCTestCase {
         #endif
         let raw = try String(contentsOf: path, encoding: .utf8)
         let trails = try Guidebook.bundled()
-        for (key, value) in [("\"gate\":\"午门\"", "\"gate\":\"\""),
+        for (key, value) in [("\"from\":\"s2\",\"to\":\"s21\"", "\"from\":\"s2\",\"to\":\"s2\""),
+                             ("\"picks\":[\"s2\"", "\"picks\":[\"s21\""),
+                             ("\"gate\":\"午门\"", "\"gate\":\"\""),
                              ("https://wwj.beijing.gov.cn/bjww/362771/362773/", "http://invalid.example/"),
                              ("https://", "http://"), ("\"s2\"", "\"s3\""),
                              ("\"alternative\":\"s21\"", "\"alternative\":\"unknown\""),

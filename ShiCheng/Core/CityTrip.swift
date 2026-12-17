@@ -104,6 +104,9 @@ struct CityTrip: Codable, Equatable, Sendable {
             let when = date(day).map { "  " + Self.label($0) } ?? ""
             lines.append("\n第 \(day) 天\(when)")
             for (index, item) in stops.enumerated() {
+                if index > 0, let leg = book.transfer(from: stops[index - 1], to: item) {
+                    lines.append("途中 · " + leg.tip)
+                }
                 lines.append("\(index + 1). \(item.name)（\(item.district) · 约 \(item.duration)）")
                 if let advice = item.ticket {
                     let info = [advice.mode, advice.channel, advice.bookingWindow, advice.closureNote]
@@ -122,7 +125,11 @@ struct CityTrip: Codable, Equatable, Sendable {
         let minutes = stops.reduce(0) { $0 + $1.minutes }
         if minutes > 420 && stops.count > 1 { return "仅游览就超过 7 小时，建议移一站到另一天。" }
         if stops.count > 1, stops.contains(where: { $0.minutes >= 360 }) { return "大型乐园或远郊长线适合留一整天，其他地点可移到另一天。" }
-        if Set(stops.map(\.district)).count > 1 { return "这天会跨区，先查两站之间的实际车程。" }
+        for (from, to) in zip(stops, stops.dropFirst()) where from.district != to.district {
+            if book.transfer(from: from, to: to)?.mode != .walking {
+                return "这天会跨区，先查两站之间的实际车程。"
+            }
+        }
         return nil
     }
 

@@ -28,7 +28,7 @@
 
 ## 数据关系和失败处理
 
-- 主页和今日状态共用[身心记录入口](../ios/TrainLog/Views/WellbeingShortcuts.swift)。[本机记录](../ios/TrainLog/Services/WellbeingStore.swift)用公历年月日区分自评和体能评估，在应用支持目录内单独保存，启用完整文件保护并将目录排除在备份之外。先校验再原子写入，成功后才更新界面。读取失败或版本不兼容时禁止覆盖，原有 SwiftData 库仍可使用。卸载应用会丢失这些记录。
+- 主页和今日状态共用[身心记录入口](../ios/TrainLog/Views/WellbeingShortcuts.swift)。[本机记录](../ios/TrainLog/Services/WellbeingStore.swift)按公历年月日保存自评和体能评估，在应用支持目录内启用[完整文件保护](https://developer.apple.com/documentation/foundation/nsdata/writingoptions/completefileprotection)，每次保存都标记目录[排除备份](https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup)。系统最终决定备份和恢复行为。先校验再原子写入，成功后才更新界面。读取失败或版本不兼容时禁止覆盖，原有 SwiftData 库仍可使用。
 - [自评趋势](../ios/TrainLog/Models/Wellbeing.swift)按需查询已授权的睡眠区间，仅在内存中与训练日期对照。[体能年龄](../ios/TrainLog/Services/FitnessAge.swift)只保留用户确认时的输入，重算结果不修改档案。苹果健康原始样本不写入该文件。自评与评估均不进入 AI 请求、手表消息或苹果健康写入。[方法与限制](m3-spec.md#身体年龄)按数据来源分别列出。
 
 - 启动时 [RecordStore.open](../ios/TrainLog/Services/RecordStore.swift) 先准备本机存储目录，再打开已有 SwiftData 数据库。打开失败时显示错误代码和重试按钮，保留原文件。成功后才进入四个标签页。

@@ -296,7 +296,7 @@ struct FitnessAgeSheet: View {
                 }
                 .font(.footnote).padding(.top, 8)
             }
-            Text("评估和自评只在本机保存，不发送给 AI，不随系统备份迁移。心理自评与睡眠不参与年龄换算。")
+            Text("心理自评与睡眠不参与年龄换算。记录保存在本机，不发给 AI。已请求系统排除备份，换机或卸载后可能无法恢复。")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .glassCard()

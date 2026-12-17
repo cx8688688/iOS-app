@@ -167,6 +167,35 @@ final class WellbeingTests: XCTestCase {
     }
 
     @MainActor
+    func testWriteFailureKeepsPriorStateAndRetryDoesNotDuplicateRecords() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "journal.json")
+        let store = WellbeingStore(folder: folder)
+        await store.open()
+        let first = CheckIn(day: day, mood: 2, stress: 4, energy: 1)
+        let revised = CheckIn(day: day, mood: 4, stress: 3, energy: 2)
+        try await store.update { $0.put(first) }
+        let savedFile = folder.appending(path: "saved.json")
+        try FileManager.default.moveItem(at: file, to: savedFile)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        try Data([0]).write(to: file.appending(path: "conflict"))
+        do {
+            try await store.update { $0.put(revised) }
+            XCTFail("写入冲突时必须提示失败")
+        } catch {
+            XCTAssertFalse(store.busy)
+            XCTAssertEqual(store.journal.checkIns, [first])
+        }
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: savedFile, to: file)
+        try await store.update { $0.put(revised) }
+        let after = WellbeingStore(folder: folder)
+        await after.open()
+        XCTAssertEqual(after.journal.checkIns, [revised])
+    }
+
+    @MainActor
     func testUnreadableOrNewerJournalIsNotOverwrittenAndCanBeRetried() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

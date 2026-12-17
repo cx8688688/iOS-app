@@ -63,7 +63,7 @@ struct MindSheet: View {
                             }
                             .disabled(!answers.isEmpty || store.busy)
                         }
-                        Text("自评仅记录个人感受，不用于心理诊断。记录只保存在本机，不发送给 AI，不随系统备份迁移。")
+                        Text("自评只记录个人感受，不能用于心理诊断。记录保存在本机，不发给 AI。已请求系统排除备份，换机或卸载后可能无法恢复。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .padding()

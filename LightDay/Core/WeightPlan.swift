@@ -130,15 +130,16 @@ struct PlanProgress {
     let plan: WeightPlan
     let schedule: Schedule
     let state: PlanState
-    let current: Double
+    let latest: WeighIn?
     let dayNumber: Int
+    var current: Double { latest?.kg ?? plan.startingKg }
 
     init?(_ diary: Diary, on day: Day) {
         guard let schedule = diary.schedule(day), let plan = schedule.plan else { return nil }
         self.plan = plan
         self.schedule = schedule
         self.state = diary.planState(day)
-        self.current = diary.latest(through: day).flatMap { $0.day >= schedule.start ? $0.kg : nil } ?? plan.startingKg
+        self.latest = diary.latest(through: day).flatMap { $0.day >= schedule.start ? $0 : nil }
         self.dayNumber = schedule.start.distance(to: day) + 1
     }
 

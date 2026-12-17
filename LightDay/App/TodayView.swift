@@ -147,7 +147,7 @@ struct HomePlan: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 9) {
                 Text("从一个小目标开始").font(.headline)
-                Text("也可以先记录心情、体重和饮食。").font(.footnote)
+                Text("也可先记心情、体重和饮食。").font(.footnote)
                 HStack(spacing: 6) {
                     Image(systemName: "plus").font(.footnote.bold())
                     Text("制定减重计划").font(.subheadline.bold())
@@ -181,7 +181,8 @@ struct HomePlan: View {
                         .lineLimit(1).minimumScaleFactor(0.65)
                     Text("kg").font(.subheadline.bold())
                 }
-                Text("最近 \(progress.current.oneDecimal) kg").font(.subheadline.weight(.medium))
+                Text("\(progress.latest == nil ? "起点" : "最近") \(progress.current.oneDecimal) kg")
+                    .font(.subheadline.weight(.medium))
                 Text(caption).font(.footnote).foregroundStyle(Palette.ink.opacity(0.78))
                 if type.isAccessibilitySize {
                     Text("计划进度 \(progress.percent)%").font(.headline)

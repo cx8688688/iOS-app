@@ -30,7 +30,7 @@ struct PlanView: View {
                 HStack {
                     Text("起点 \(plan.startingKg.oneDecimal) kg")
                     Spacer()
-                    Text("最近 \(current.oneDecimal) kg")
+                    Text(progress.latest == nil ? "本期暂无称重" : "最近 \(current.oneDecimal) kg")
                 }
                 .font(.footnote.weight(.medium))
             }

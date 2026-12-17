@@ -19,15 +19,31 @@ final class CheckInTests: XCTestCase {
         let first = try XCTUnwrap(PlanProgress(diary, on: day))
         XCTAssertEqual(first.dayNumber, 1)
         XCTAssertEqual(first.current, 85)
+        XCTAssertNil(first.latest)
         XCTAssertEqual(first.percent, 0)
         let next = try XCTUnwrap(PlanProgress(diary, on: day.adding(1)))
         XCTAssertEqual(next.percent, 50)
+        XCTAssertEqual(next.latest?.day, day.adding(1))
         XCTAssertEqual(next.dayNumber, 2)
         XCTAssertEqual(next.schedule.reviewDay, day.adding(84))
         XCTAssertEqual(PlanProgress(diary, on: day.adding(84))?.state, .review)
         diary.setPlan(nil, on: day.adding(2))
         XCTAssertNil(PlanProgress(diary, on: day.adding(2)))
         XCTAssertEqual(PlanProgress(diary, on: day.adding(1))?.percent, 50)
+    }
+
+    func testDeletingOnlyCycleWeightShowsStartingPointWithoutPresentingItAsMeasured() throws {
+        var diary = Diary()
+        diary.weigh(92, on: day.adding(-1))
+        diary.setPlan(plan(), on: day)
+        diary.weigh(85, on: day)
+        XCTAssertNotNil(PlanProgress(diary, on: day)?.latest)
+        diary.weigh(nil, on: day)
+        let progress = try XCTUnwrap(PlanProgress(diary, on: day))
+        XCTAssertNil(progress.latest)
+        XCTAssertEqual(progress.current, 85)
+        XCTAssertEqual(progress.percent, 0)
+        XCTAssertEqual(diary.latest(through: day)?.kg, 92)
     }
 
     func testGoalProgressBoundsAndRebound() {

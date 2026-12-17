@@ -55,6 +55,7 @@ struct PlanEditor: View {
                         Text("请选择").tag(Sex?.none)
                         ForEach(Sex.allCases, id: \.self) { item in Text(item.rawValue).tag(Optional(item)) }
                     }
+                    .accessibilityIdentifier("plan.sex")
                     field("年龄", value: $age, unit: "岁", whole: true)
                     field("身高", value: $height, unit: "cm")
                     Picker("日常活动", selection: $activity) {

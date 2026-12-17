@@ -62,8 +62,12 @@ struct CheckInTiles: View {
 
     private func summary(_ check: BodyCheck?) -> String {
         if let cardio = check?.cardio {
-            if case .closest(let group) = cardio.comparison { return "接近 \(group.label)组" }
-            return "查看心肺参考"
+            switch cardio.comparison {
+            case .closest(let group): return "接近 \(group.label)组"
+            case .between: return "介于两组之间"
+            case .unavailable: return "仅记录数值"
+            case .above, .below: return cardio.comparison.label
+            }
         }
         if let energy = check?.energy { return "精力" + energy.rawValue }
         if let recovery = check?.recovery { return recovery.rawValue }
@@ -254,11 +258,14 @@ struct BodyCheckEditor: View {
 
     private var cardioFields: some View {
         Section {
-            HStack {
-                TextField("最大摄氧量 VO₂max", text: $reading)
-                    .keyboardType(.decimalPad).focused($typing)
-                    .accessibilityLabel("最大摄氧量").accessibilityIdentifier("body.vo2")
-                Text("mL/kg/min").font(.footnote).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("最大摄氧量 VO₂max").font(.subheadline.bold())
+                HStack {
+                    TextField("留空可跳过", text: $reading)
+                        .keyboardType(.decimalPad).focused($typing)
+                        .accessibilityLabel("最大摄氧量，毫升每千克每分钟").accessibilityIdentifier("body.vo2")
+                    Text("mL/kg/min").font(.footnote).foregroundStyle(.secondary)
+                }
             }
             if !reading.trimmed.isEmpty {
                 Picker("测量时年龄", selection: $group) {
@@ -302,6 +309,10 @@ private struct CardioSummary: View {
                 if let sex = reading.sex, let mean = reading.group.mean(for: sex) {
                     Text("你所在的 \(reading.group.label)\(sex.rawValue)性组均值为 \(mean.oneDecimal) mL/kg/min。")
                         .font(.subheadline)
+                    if reading.comparison == .above || reading.comparison == .below {
+                        Text("数值超出四组均值的范围，无法据此推算更年轻或更年长的年龄。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 } else {
                     Text("研究仅覆盖 20–59 岁。可保存数值，不作年龄段比较。").font(.subheadline)
                 }

@@ -90,6 +90,59 @@ final class LightDayUITests: XCTestCase {
         XCTAssertEqual(body.value as? String, "精力与体能年龄")
     }
 
+    @MainActor func testManualCardioReferenceAndReopen() {
+        let app = launch()
+        let body = app.buttons["body.open"]
+        tap(body, in: app)
+        let reading = app.textFields["body.vo2"]
+        tap(reading, in: app)
+        reading.typeText("35")
+        if app.buttons["完成"].exists && app.buttons["完成"].isHittable { app.buttons["完成"].tap() }
+        let age = app.descendants(matching: .any).matching(identifier: "body.age").firstMatch
+        tap(age, in: app)
+        tap(app.buttons["30–39 岁"].firstMatch, in: app)
+        let sex = app.descendants(matching: .any).matching(identifier: "body.sex").firstMatch
+        tap(sex, in: app)
+        tap(app.buttons["女"].firstMatch, in: app)
+        let result = app.staticTexts["body.result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(result.label, "接近 30–39 岁组均值")
+        tap(app.buttons["body.save"], in: app)
+        XCTAssertTrue(app.navigationBars["身体评估"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(body.value as? String, "心肺体能，接近 30–39 岁组均值")
+        tap(body, in: app)
+        XCTAssertTrue(reading.waitForExistence(timeout: 5))
+        XCTAssertEqual(reading.value as? String, "35")
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testHomeCreatesAndOpensTheCurrentPlan() {
+        let app = launch()
+        tap(app.buttons["plan.start"], in: app)
+        let sex = app.descendants(matching: .any).matching(identifier: "plan.sex").firstMatch
+        tap(sex, in: app)
+        tap(app.buttons["男"].firstMatch, in: app)
+        for (title, value) in [("年龄", "36"), ("身高", "182"), ("当前体重", "85"), ("目标体重", "80")] {
+            let field = app.textFields[title]
+            tap(field, in: app)
+            field.typeText(value)
+        }
+        tap(app.switches["plan.eligible"], in: app)
+        let save = app.buttons["plan.save"]
+        for _ in 0..<3 {
+            if save.exists && save.isHittable { break }
+            app.swipeUp()
+        }
+        tap(save, in: app)
+        let summary = app.buttons["plan.overview"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.label.contains("80.0"))
+        XCTAssertTrue(summary.label.contains("85.0"))
+        XCTAssertLessThan(summary.frame.midY, app.buttons["date.open"].frame.midY)
+        tap(summary, in: app)
+        XCTAssertTrue(app.staticTexts["阶段目标"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testSaveEditAndConfirmMealDeletion() {
         let app = launch()
         tap(app.buttons["tab.饮食"], in: app)

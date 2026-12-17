@@ -55,29 +55,38 @@ struct AISettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                deviceSection
-                configuration
-                testSection
-                if hasKey {
-                    Section {
-                        Button("删除此地址的密钥", role: .destructive) { confirmRemove = true }
-                            .disabled(active != nil)
-                    } footer: {
-                        Text("仅删除上方服务地址的密钥。其他地址的密钥不会变。")
+            ScrollViewReader { proxy in
+                Form {
+                    deviceSection
+                    configuration
+                    testSection
+                    if hasKey {
+                        Section {
+                            Button("删除此地址的密钥", role: .destructive) { confirmRemove = true }
+                                .disabled(active != nil)
+                        } footer: {
+                            Text("仅删除上方服务地址的密钥。其他地址的密钥不会变。")
+                        }
                     }
                 }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("识别设置").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                SheetHeader(title: "取消")
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }.disabled(!canSave).accessibilityIdentifier("api.save")
-                }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("完成") { field = nil }
+                .scrollDismissesKeyboard(.interactively)
+                .navigationTitle("识别设置").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    SheetHeader(title: "取消")
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") { save() }.disabled(!canSave).accessibilityIdentifier("api.save")
+                    }
+                    ToolbarItemGroup(placement: .keyboard) {
+                        if draft.endpoint != nil {
+                            Button("前往快速测试") {
+                                field = nil
+                                withAnimation { proxy.scrollTo("apiDestination", anchor: .top) }
+                            }
+                            .accessibilityIdentifier("api.keyboard.tests")
+                        }
+                        Spacer()
+                        Button("完成") { field = nil }.accessibilityIdentifier("api.keyboard.done")
+                    }
                 }
             }
             .onAppear {
@@ -140,13 +149,20 @@ struct AISettingsView: View {
 
     private var configuration: some View {
         Section {
-            Menu {
-                Button("千问 · 百炼北京") { choose(.qwen) }
-                Button("DeepSeek") { choose(.deepSeek) }
-            } label: {
-                Label("填入服务示例", systemImage: "wand.and.stars")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("填入服务示例").font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button { choose(.qwen) } label: {
+                        Text("千问 · 北京").frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .accessibilityIdentifier("api.example.qwen")
+                    Button { choose(.deepSeek) } label: {
+                        Text("DeepSeek").frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .accessibilityIdentifier("api.example.deepseek")
+                }
+                .buttonStyle(.bordered).font(.subheadline.weight(.semibold))
             }
-            .accessibilityIdentifier("api.examples")
             TextField("服务地址，如 https://…/v1", text: $draft.address)
                 .keyboardType(.URL).focused($field, equals: "address")
                 .accessibilityLabel("服务地址").accessibilityIdentifier("api.address")
@@ -164,7 +180,7 @@ struct AISettingsView: View {
             }
         } header: { Text("自己的 API · 可选") }
         footer: {
-            Text("使用兼容 Chat Completions 的 HTTPS 地址。模型至少填一项，识别照片需视觉模型。密钥按地址保存在本机钥匙串，改地址会清空未保存的密钥。")
+            Text("千问示例使用阿里云百炼北京地址。也可自行填写兼容 Chat Completions 的 HTTPS 地址。至少填一个模型，照片需视觉模型。密钥按地址保存在本机钥匙串，改地址会清空未保存的密钥。")
         }
         .autocorrectionDisabled().textInputAutocapitalization(.never)
         .disabled(active != nil)
@@ -174,7 +190,7 @@ struct AISettingsView: View {
         Section {
             if let endpoint = draft.endpoint {
                 Text(verbatim: endpoint.url.absoluteString)
-                    .font(.footnote).textSelection(.enabled).accessibilityIdentifier("api.destination")
+                    .font(.footnote).textSelection(.enabled).accessibilityIdentifier("api.destination").id("apiDestination")
             }
             if let hint = inputHint {
                 Label(hint, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)

@@ -285,9 +285,11 @@ final class LightDayUITests: XCTestCase {
         tap(app.buttons["设置"], in: app)
         XCTAssertTrue(app.staticTexts["settings.version"].waitForExistence(timeout: 5))
         tap(app.buttons["settings.ai"], in: app)
-        let preset = app.descendants(matching: .any).matching(identifier: "api.examples").firstMatch
-        tap(preset, in: app)
-        tap(app.buttons["DeepSeek"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons["api.example.qwen"].waitForExistence(timeout: 8))
+        tap(app.buttons["api.example.deepseek"], in: app)
+        let model = app.textFields["api.model.text"]
+        XCTAssertTrue(model.waitForExistence(timeout: 8))
+        XCTAssertEqual(model.value as? String, "deepseek-flash")
         let key = app.secureTextFields["api.key"]
         XCTAssertTrue(key.waitForExistence(timeout: 5))
         XCTAssertTrue(key.isEnabled)
@@ -296,7 +298,8 @@ final class LightDayUITests: XCTestCase {
         tap(key, in: app)
         key.typeText("sample")
         XCTAssertTrue(save.isEnabled)
-        if app.buttons["完成"].exists && app.buttons["完成"].isHittable { app.buttons["完成"].tap() }
+        let quick = app.buttons["api.keyboard.tests"]
+        if quick.exists && quick.isHittable { quick.tap() }
         let text = app.buttons["api.test.text"]
         let photo = app.buttons["api.test.photo"]
         for _ in 0..<3 {

@@ -9,6 +9,7 @@ on:
       - "LightDay/Tests/**"
       - "LightDay/UITests/**"
       - "LightDay/project.yml"
+      - "LightDay/Package.swift"
       - "!LightDay/**/*.md"
       - ".github/workflows/poise-ci.yml"
 
@@ -34,6 +35,12 @@ jobs:
           xcodebuild -version
           brew install xcodegen
           xcodegen generate --spec project.yml
+
+      - name: Run the isolated Swift package tests
+        timeout-minutes: 8
+        run: |
+          swift test --scratch-path "$RUNNER_TEMP/PoiseSwiftPM"
+          swift test --scratch-path "$RUNNER_TEMP/PoiseSwiftPM" -c release
 
       - name: Select an available iPhone
         run: |

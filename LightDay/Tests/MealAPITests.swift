@@ -149,7 +149,7 @@ final class MealAPITests: XCTestCase {
                                        configuration: isolatedSession()) { Data() }
                 XCTFail("Unexpected success for \(scenario)")
             } catch {
-                let message = mealErrorMessage(error)
+                let message = try XCTUnwrap(error as? InputError).message
                 XCTAssertTrue(message.contains(hint), "\(scenario): \(message)")
                 XCTAssertFalse(message.contains("do-not-display"))
                 XCTAssertFalse(message.contains("fixture"))
@@ -178,7 +178,7 @@ final class MealAPITests: XCTestCase {
                              (403, "授权"), (404, "地址"), (408, "超时"), (413, "减小"),
                              (422, "视觉"), (429, "额度"), (502, "暂时"), (504, "超时")] {
             XCTAssertThrowsError(try MealAPI.checkStatus(code, photo: true)) { error in
-                XCTAssertTrue(mealErrorMessage(error).contains(hint))
+                XCTAssertEqual((error as? InputError)?.message.contains(hint), true)
             }
         }
         XCTAssertTrue(MealAPI.networkError(.dnsLookupFailed).message.contains("域名"))

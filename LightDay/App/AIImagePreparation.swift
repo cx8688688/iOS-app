@@ -1,10 +1,19 @@
 import Foundation
 import ImageIO
+import UIKit
 import UniformTypeIdentifiers
 
 enum AIImagePreparation {
     static let maximumSide = 1600
     static let maximumBytes = 2_000_000
+
+    static func sampleBowl() throws -> Data {
+        guard let image = UIImage(named: "Bowl"), let data = image.jpegData(compressionQuality: 0.75),
+              !data.isEmpty, data.count <= maximumBytes else {
+            throw InputError("读取内置示例图失败。")
+        }
+        return data
+    }
 
     enum ImageError: LocalizedError {
         case unreadable

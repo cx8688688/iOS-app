@@ -296,7 +296,7 @@ private struct FoodRowEditor: View {
     }
 }
 
-private struct LibraryPicker: View {
+struct LibraryPicker: View {
     @Environment(\.dismiss) private var dismiss
     let history: [Meal]
     let choose: ([Food]) -> Void

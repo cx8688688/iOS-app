@@ -8,12 +8,13 @@ func mealErrorMessage(_ error: Error) -> String {
 
 struct AISettingsView: View {
     private enum Trial: Hashable {
-        case device
+        case device(MealInput)
         case api(MealInput)
 
         var identifier: String {
             switch self {
-            case .device: return "device"
+            case .device(.text): return "device"
+            case .device(.photo): return "devicePhoto"
             case .api(.text): return "text"
             case .api(.photo): return "photo"
             }
@@ -123,13 +124,16 @@ struct AISettingsView: View {
                 .font(.headline).accessibilityIdentifier("api.device.status")
             Text(support.detail).font(.subheadline).foregroundStyle(.secondary)
             if support.textAvailable {
-                trialButton(.device, title: "测试本机文字", icon: "sparkles", enabled: true)
+                trialButton(.device(.text), title: "测试本机文字", icon: "sparkles", enabled: true)
+                if support.supports(photo: true) {
+                    trialButton(.device(.photo), title: "测试本机图片", icon: "photo", enabled: true)
+                }
             } else {
                 Button("重新检查本机模型") { refreshSupport() }.disabled(active != nil)
             }
         } header: { Text("本机识别") }
         footer: {
-            Text(support.textAvailable ? "本机测试只用「熟米饭 100 克」，不会记入日记。" :
+            Text(support.textAvailable ? "用「熟米饭 100 克」或内置餐碗图在本机测试。不会发送到第三方或记入日记。" :
                     "可直接用食物表换算克数，或按需配置下方的 API。不会自动发送到云端。")
         }
     }
@@ -253,7 +257,10 @@ struct AISettingsView: View {
 
     private func refreshSupport() {
         let current = AppleMealService.check()
-        if current != support { results[.device] = nil }
+        if current != support {
+            results[.device(.text)] = nil
+            results[.device(.photo)] = nil
+        }
         support = current
     }
 
@@ -272,16 +279,14 @@ struct AISettingsView: View {
             do {
                 try Task.checkCancellation()
                 switch trial {
-                case .device:
-                    _ = try await AppleMealService.estimate(text: "熟米饭 100 克", photo: nil)
+                case .device(let input):
+                    let sample = try input.sample(bowl: AIImagePreparation.sampleBowl)
+                    let result = try await AppleMealService.estimate(text: sample.text, photo: sample.photo)
+                    guard result.foods.contains(where: { $0.kcal > 0 }) else { throw MealEstimate.invalid }
                 case .api(let input):
                     let endpoint = try AIEndpoint(draft.address)
                     let key = try MealAPISettings.key(typed: secret, endpoint: endpoint, saved: KeychainService.read)
-                    try await MealAPI.test(input, settings: draft, key: key) {
-                        guard let image = UIImage(named: "Bowl"), let data = image.jpegData(compressionQuality: 0.75)
-                        else { throw InputError("读取内置示例图失败。") }
-                        return data
-                    }
+                    try await MealAPI.test(input, settings: draft, key: key, bowl: AIImagePreparation.sampleBowl)
                 }
                 try Task.checkCancellation()
                 let elapsed = start.duration(to: .now).components

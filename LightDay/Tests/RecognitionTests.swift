@@ -1,4 +1,8 @@
 import XCTest
+#if !SWIFT_PACKAGE
+import ImageIO
+import UniformTypeIdentifiers
+#endif
 @testable import LightDay
 
 final class RecognitionTests: XCTestCase {
@@ -82,7 +86,49 @@ final class RecognitionTests: XCTestCase {
         }
     }
 
-    func testOnDeviceAvailabilityAndGeneratedOutputBounds() throws {
+    func testGeneratedOutputBounds() throws {
+        let item = Food(name: "餐", portion: "", kcal: 8_000)
+        XCTAssertThrowsError(try MealEstimate.checked([], warnings: []))
+        XCTAssertThrowsError(try MealEstimate.checked([item, item, item], warnings: []))
+        XCTAssertThrowsError(try MealEstimate.checked([item], warnings: [String(repeating: "字", count: 301)]))
+        XCTAssertThrowsError(try MealEstimate.checked([Food(name: "餐", portion: "", kcal: .infinity)], warnings: []))
+    }
+
+    #if !SWIFT_PACKAGE
+    func testBuiltInBowlAndPhotosHaveNoCaptureMetadataAfterPreparation() async throws {
+        let sample = try MealInput.photo.sample(bowl: AIImagePreparation.sampleBowl)
+        let jpeg = try XCTUnwrap(sample.photo)
+        XCTAssertLessThanOrEqual(jpeg.count, AIImagePreparation.maximumBytes)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(jpeg as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let tagged = NSMutableData()
+        let target = try XCTUnwrap(CGImageDestinationCreateWithData(tagged, UTType.jpeg.identifier as CFString, 1, nil))
+        let properties = [
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "synthetic"],
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 1.0, kCGImagePropertyGPSLatitudeRef: "N"] as [CFString: Any]
+        ] as [CFString: Any]
+        CGImageDestinationAddImage(target, image, properties as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(target))
+        let before = try XCTUnwrap(CGImageSourceCreateWithData(tagged, nil))
+        let original = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(before, 0, nil) as? [CFString: Any])
+        XCTAssertNotNil(original[kCGImagePropertyGPSDictionary])
+        let clean = try await AIImagePreparation.jpeg(from: tagged as Data)
+        let output = try XCTUnwrap(CGImageSourceCreateWithData(clean as CFData, nil))
+        let actual = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(output, 0, nil) as? [CFString: Any])
+        XCTAssertNil(actual[kCGImagePropertyGPSDictionary])
+        let exif = actual[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        XCTAssertNil(exif?[kCGImagePropertyExifUserComment])
+        XCTAssertLessThanOrEqual(clean.count, AIImagePreparation.maximumBytes)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(actual[kCGImagePropertyPixelWidth] as? Int), AIImagePreparation.maximumSide)
+        do {
+            _ = try await AIImagePreparation.jpeg(from: Data([1, 2]))
+            XCTFail("Corrupt input must be rejected")
+        } catch {
+            XCTAssertTrue(error is AIImagePreparation.ImageError)
+        }
+    }
+
+    func testOnDeviceAvailabilityAndFoodMapping() throws {
         for status: AppleMealSupport in [.olderSystem, .ineligible, .disabled, .preparing, .language, .unavailable] {
             XCTAssertFalse(status.supports(photo: false))
             XCTAssertFalse(status.supports(photo: true))
@@ -91,11 +137,6 @@ final class RecognitionTests: XCTestCase {
         XCTAssertTrue(AppleMealSupport.ready(images: false).textAvailable)
         XCTAssertFalse(AppleMealSupport.ready(images: false).supports(photo: true))
         XCTAssertTrue(AppleMealSupport.ready(images: true).supports(photo: true))
-        let item = Food(name: "餐", portion: "", kcal: 8_000)
-        XCTAssertThrowsError(try MealEstimate.checked([], warnings: []))
-        XCTAssertThrowsError(try MealEstimate.checked([item, item, item], warnings: []))
-        XCTAssertThrowsError(try MealEstimate.checked([item], warnings: [String(repeating: "字", count: 301)]))
-        XCTAssertThrowsError(try MealEstimate.checked([Food(name: "餐", portion: "", kcal: .infinity)], warnings: []))
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let apple = AppleFoodResult(name: " 鸡蛋 ", portion: " 50 克 ", kcal: 70,
@@ -109,6 +150,7 @@ final class RecognitionTests: XCTestCase {
         }
         #endif
     }
+    #endif
 
     func testPreviousMealUsesCalendarOrderAndCreatesAnIndependentDraft() throws {
         let today = Day()

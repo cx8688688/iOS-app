@@ -36,6 +36,13 @@ struct AIEndpoint: Equatable {
 enum MealInput: String, CaseIterable {
     case text = "文字"
     case photo = "图片"
+
+    func sample(bowl: () throws -> Data) throws -> (text: String, photo: Data?) {
+        switch self {
+        case .text: return ("熟米饭 100 克", nil)
+        case .photo: return ("只估算图中一种看得清的食物。", try bowl())
+        }
+    }
 }
 
 struct MealAPISettings: Equatable {
@@ -99,10 +106,8 @@ struct MealAPISettings: Equatable {
     }
 
     func sample(_ input: MealInput, bowl: () throws -> Data) throws -> MealRequest {
-        switch input {
-        case .text: return try request(text: "熟米饭 100 克", photo: nil)
-        case .photo: return try request(text: "只估算图中一种看得清的食物。", photo: bowl())
-        }
+        let item = try input.sample(bowl: bowl)
+        return try request(text: item.text, photo: item.photo)
     }
 }
 

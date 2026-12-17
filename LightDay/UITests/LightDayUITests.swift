@@ -262,6 +262,24 @@ final class LightDayUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已摄入 · 1 条记录"].exists)
     }
 
+    @MainActor func testSmartPickerBackfillsOnlyTheSelectedDay() {
+        let app = launch()
+        tap(app.buttons["date.offset.1"], in: app)
+        tap(app.buttons["home.recognize"], in: app)
+        tap(app.buttons["ai.browse"], in: app)
+        tap(app.buttons["ingredient.米饭（熟）"], in: app)
+        tap(app.buttons["library.add"], in: app)
+        let start = app.buttons["ai.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        XCTAssertTrue(start.isEnabled)
+        tap(start, in: app)
+        tap(app.buttons["meal.save"], in: app)
+        tap(app.buttons["tab.饮食"], in: app)
+        XCTAssertTrue(app.staticTexts["116 千卡"].firstMatch.waitForExistence(timeout: 5))
+        tap(app.buttons["date.offset.0"], in: app)
+        XCTAssertTrue(app.staticTexts["0 千卡"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testAPISetupValidatesDraftAndCancelLeavesNoCredentials() {
         let app = launch()
         tap(app.buttons["设置"], in: app)

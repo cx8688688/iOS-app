@@ -14,6 +14,7 @@ struct RecognitionView: View {
     @State private var photo: Data?
     @State private var preparing = false
     @State private var settings = false
+    @State private var browsing = false
     @State private var review: MealRequest?
     @State private var pending: Task<Void, Never>?
     @State private var errorText: String?
@@ -62,6 +63,14 @@ struct RecognitionView: View {
                         TextField("例如熟米饭 150 克，鸡蛋 50 克", text: $description, axis: .vertical)
                             .lineLimit(2...8).focused($typing)
                             .accessibilityLabel("饮食描述").accessibilityIdentifier("ai.text")
+                        if !cloud && photo == nil {
+                            Button { typing = false; browsing = true } label: {
+                                Label("从食物表选名称和克数", systemImage: "magnifyingglass")
+                                    .font(.subheadline).frame(minHeight: 44)
+                            }
+                            .disabled(preparing)
+                            .accessibilityIdentifier("ai.browse")
+                        }
                         Divider()
                         AIPhotoInput(imageData: $photo, isPreparing: $preparing)
                     }
@@ -88,6 +97,14 @@ struct RecognitionView: View {
                 }
             }
             .sheet(isPresented: $settings, onDismiss: { support = AppleMealService.check() }) { AISettingsView() }
+            .sheet(isPresented: $browsing) {
+                LibraryPicker(history: []) { foods in
+                    let items = foods.map { $0.name + " " + $0.portion }
+                    let updated = ([description.trimmed] + items).filter { !$0.isEmpty }.joined(separator: "，")
+                    guard updated.count <= 2000 else { errorText = "请将描述缩短至 2000 字以内。"; return }
+                    description = updated
+                }
+            }
             .interactiveDismissDisabled(hasInput)
             .alert("放弃这次估算？", isPresented: $discard) {
                 Button("放弃", role: .destructive) {

@@ -547,6 +547,25 @@ body{margin:0;background:light-dark(#e4e5e9,#060607);color-scheme:light dark}
 #sc-city .sc-time-routes img{height:48px;width:48px}
 #sc-city .sc-spin{margin:1px 0 9px}
 #sc-city .sc-buffer{margin-top:0;min-height:50px}
+#sc-city .sc-beijing .sc-type{top:20px;left:20px;transform:none;display:flex;gap:8px;align-items:center;letter-spacing:.18em;font:750 15px/1.2 var(--num);text-shadow:0 1px 4px #10142050}
+#sc-city .sc-beijing .sc-type:before{content:"";height:3px;width:21px;border-radius:4px;background:var(--accent)}
+#sc-city .sc-feature.sc-beijing:after{background:linear-gradient(180deg,#0a102152 0%,transparent 38%,transparent 50%,#100e10bf 100%)}
+#sc-city .sc-feature.sc-beijing.sc-heritage .sc-cover,#sc-city .sc-heritage .sc-photo-0{object-position:50% 25%}
+#sc-city .sc-beijing.sc-photo .sc-stage-image{object-position:50% 50%}
+#sc-city .sc-brief{display:flex;align-items:flex-start;color:var(--soft);gap:8px;font-size:13px;line-height:1.55;margin:12px 6px 0}
+#sc-city .sc-brief .sc-icon{width:15px;height:15px;flex:none;margin-top:2px}
+#sc-city .sc-brief+.sc-section{margin-top:7px}
+#sc-city .sc-content:has(.sc-frames) .sc-stage{max-height:clamp(155px,calc(var(--screen) - 570px),70cqw)}
+#sc-city .sc-frames{margin:12px 0}
+#sc-city .sc-frames button[aria-pressed=true]{color:#121216;background:var(--accent)}
+#sc-city .sc-frames button[aria-pressed=true]:before{content:"✓ ";font-weight:700}
+#sc-city .sc-city-group h3{display:flex;align-items:baseline;justify-content:space-between;font-size:22px;margin:10px 4px}
+#sc-city .sc-city-group h3 small{color:var(--soft);font-weight:500;font-size:14px}
+#sc-city .sc-city-group+.sc-city-group{margin-top:22px}
+#sc-city .sc-city-group .sc-album-row{gap:12px;margin-top:7px;padding:10px 14px 10px 10px;border-radius:20px}
+#sc-city .sc-city-group .sc-album-row[aria-current=true]{box-shadow:inset 0 0 0 2px var(--accent);background:var(--card)}
+#sc-city .sc-city-group .sc-album-row .sc-photo-thumb{height:64px;width:64px}
+#sc-city .sc-city-group .sc-album-row strong{font-size:16px}
 @container (height < 690px){
   #sc-city .sc-screen > .sc-route-actions{margin-top:6px}
   #sc-city .sc-content:has(.sc-stage) .sc-stage{height:clamp(144px,calc(var(--screen) - 445px),62cqw)}

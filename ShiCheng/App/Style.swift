@@ -139,7 +139,17 @@ struct Photo: View {
         Rectangle()
             .fill(.quaternary)
             .overlay(alignment: alignment) {
-                Image(name).resizable().scaledToFill()
+                let image = Image(name).resizable().scaledToFill()
+                if name == "bjCorner" {
+                    // The finial sits a quarter of the way down this 1122 × 1402 cover.
+                    GeometryReader { box in
+                        let excess = max(0, box.size.width * 1402 / 1122 - box.size.height)
+                        image.frame(width: box.size.width, height: box.size.height)
+                            .offset(y: excess * 0.25)
+                    }
+                } else {
+                    image
+                }
             }
             .clipped()
             .accessibilityHidden(true)

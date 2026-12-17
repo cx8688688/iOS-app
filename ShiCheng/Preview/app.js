@@ -37,7 +37,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
   const pages=[['发现','compass'],['漫游','map'],['收藏','bookmark'],['护照','book-user']];
 
   const categories={landmark:'景点',food:'美食',street:'街巷'};
-  const themes={classic:['初见','navigation'],photo:['摄影','camera'],taste:['寻味','utensils']};
+  const themes={classic:['初见','navigation'],heritage:['寻古','navigation'],photo:['摄影','camera'],taste:['寻味','utensils']};
   const titles=['发现','漫游','收藏','城市护照'];
   const paceNames=['轻快','从容','细逛'];
   const notice=find('.sc-notice');
@@ -45,8 +45,8 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     const stops=trail.stops.map((s,index)=>({
       ...s,...s.site, short:s.shortName, line:s.site.caption, kind:categories[s.site.category],
       station:index, question:s.question?.prompt||'这一路，想尝哪一口？',
-      after:s.question?.explanation||'', options:s.question?.options.map(o=>o.label)||s.tastes.map(t=>t.name),
-      optionIDs:s.question?.options.map(o=>o.id)||s.tastes.map(t=>t.id),
+      after:s.question?.explanation||'', options:(s.frames||s.question?.options)?.map(o=>o.label)||s.tastes.map(t=>t.name),
+      optionIDs:(s.frames||s.question?.options)?.map(o=>o.id)||s.tastes.map(t=>t.id),
       answer:s.question?s.question.options.findIndex(o=>o.id===s.question.answer):-1
     }));
     const places=[...stops];
@@ -58,7 +58,11 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     return {...trail,rid,stops,places,topic,glyph};
   });
   const initial=r=>({page:0,stage:0,clue:false,saved:[],marks:[],picks:r.stops.map(()=>-1),pace:1,notes:r.stops.map(()=>''),dates:r.stops.map(()=>0),plan:null});
-  const storage='shicheng.preview.quanzhou.v2';
+  const featured=routes.find(r=>r.id===guide.featuredID)||routes[0];
+  const cities=[...new Set([featured,...routes].map(r=>r.cityID))];
+  const cityRoutes=(id=source.cityID)=>routes.filter(r=>r.cityID===id);
+  const storage='shicheng.preview.v3';
+  const cityStorage='shicheng.preview.quanzhou.v2';
   const previousStorage='shicheng.preview.quanzhou.v1';
   const idx=(n,limit)=>Number.isInteger(n)&&n>=0&&n<limit;
   const distinct=(items,limit)=>Array.isArray(items)&&new Set(items).size===items.length&&items.every(n=>idx(n,limit));
@@ -66,7 +70,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
   const lengthOf=s=>Array.from(segmenter?segmenter.segment(s):s).length;
   const warning=message=>{notice.textContent=message;notice.hidden=!message};
   let logs=routes.map(initial),source,places,stops,state;
-  let original=null,legacy=null,locked=false,editing=-1,undo=-1;
+  let original=null,prior=null,legacy=null,locked=false,editing=-1,undo=-1;
   let dialog='',focusSource=null,previousDialog='',anchor='',filter='全部',lastTap=-Infinity;
   let timeChoice=0,timeBudget=60,timeReserve=0,timeFinish=false,posterRun=0;
   function selectRoute(id,page=0){
@@ -116,7 +120,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
        !['notes','dates','picks'].every(k=>Array.isArray(log[k])&&log[k].length===n)||
        !log.notes.every(t=>typeof t==='string'&&lengthOf(t)<=280)||
        !log.dates.every(t=>Number.isSafeInteger(t)&&t>=0&&t<8640000000000000)||
-       !log.picks.every((v,i)=>Number.isInteger(v)&&v>=(r.stops[i].tastes.length?-1:-3)&&v<r.stops[i].options.length))return false;
+       !log.picks.every((v,i)=>Number.isInteger(v)&&v>=(r.stops[i].tastes.length||r.stops[i].frames?-1:-3)&&v<r.stops[i].options.length))return false;
     const p=log.plan;
     return p==null|| (p.pace===log.pace&&idx(p.available,241)&&p.available>=15&&[0,15].includes(p.reserve)&&
       (p.preferFinish===undefined||typeof p.preferFinish==='boolean')&&
@@ -124,7 +128,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
       p.ids.every((i,j)=>j===0||i>p.ids[j-1])&&legMinutes(r,p.ids,p.pace)<=p.available-p.reserve);
   }
   function snapshot(data=logs,current=source.rid){
-    return {version:2,route:routes[current].id,journeys:Object.fromEntries(routes.map(r=>{
+    return {version:3,route:routes[current].id,journeys:Object.fromEntries(routes.map(r=>{
       const j=data[r.rid],stopID=i=>r.stops[i].id;
       if(!valid(j,r))throw new Error('Invalid session');
       return [r.id,{
@@ -158,21 +162,26 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     if(!valid(j,r))throw new Error('Invalid route state');
     return j;
   }
-  selectRoute(0);
+  selectRoute(featured.rid);
   try{
     original=localStorage.getItem(storage);
-    if(original!==null){
-      const saved=JSON.parse(original);
-      const current=routes.findIndex(r=>r.id===saved.route);
-      if(current<0||saved.version!==2||!saved.journeys||Object.keys(saved.journeys).length!==routes.length)throw new Error('Unknown version');
-      logs=routes.map(r=>restore(r,saved.journeys[r.id]));
-      selectRoute(current);
+    if(original===null)prior=localStorage.getItem(cityStorage);
+    if(original!==null||prior!==null){
+      const saved=JSON.parse(original??prior);
+      const expected=original===null?cityRoutes('quanzhou'):routes;
+      const selected=expected.find(r=>r.id===saved.route);
+      if(!selected||saved.version!==(original===null?2:3)||!saved.journeys||
+         Object.keys(saved.journeys).length!==expected.length)throw new Error('Unknown version');
+      const restored=routes.map(initial);
+      for(const r of expected)restored[r.rid]=restore(r,saved.journeys[r.id]);
+      logs=restored;
+      selectRoute(selected.rid);
     }else{
       legacy=localStorage.getItem(previousStorage);
       if(legacy!==null){
-        const old=JSON.parse(legacy);
-        if(!valid(old,routes[0]))throw new Error('Old records are damaged');
-        logs[0]={...old,plan:null,page:0};selectRoute(0);
+        const old=JSON.parse(legacy),first=routes.find(r=>r.id==='quanzhou.old-town');
+        if(!first||!valid(old,first))throw new Error('Old records are damaged');
+        logs[first.rid]={...old,plan:null,page:0};selectRoute(first.rid);
       }
     }
   }catch{
@@ -183,7 +192,8 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     if(locked)return false;
     try{
       if(localStorage.getItem(storage)!==original||
-         (original===null&&localStorage.getItem(previousStorage)!==legacy))throw new Error('Other tab');
+         (original===null&&localStorage.getItem(cityStorage)!==prior)||
+         (original===null&&prior===null&&localStorage.getItem(previousStorage)!==legacy))throw new Error('Other tab');
       const next=JSON.stringify(snapshot(data,current));
       localStorage.setItem(storage,next);
       original=next;warning('');
@@ -202,6 +212,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     .find(i=>i!==state.stage&&!state.marks.includes(i)&&(!state.plan||state.plan.ids.includes(i)));
   const memory=i=>{
     const choice=state.picks[i],p=stops[i];
+    if(p.frames&&choice>=0)return '我的镜头 · '+p.options[choice];
     if(p.tastes.length&&choice>=0)return '想尝一口'+p.options[choice];
     if(p.after&&(choice===p.answer||choice===-2))return p.after;
     return p.line;
@@ -239,11 +250,12 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     const remaining=state.plan?legMinutes(source,focus(),state.pace):underway?left():total();
     const timeLabel=(state.plan?'本次余':underway?'全线余':'约')+' '+remaining+' 分钟';
     const distance=state.plan?focus().length+' 站':complete()?'已走完':(count()?count()+'/':'')+stops.length+' 站';
-    const highlights=classic?[1,state.marks.includes(1)&&state.picks[1]===1?4:3]:
+    const tasting=stops.find(p=>p.tastes.length);
+    const highlights=tasting?[tasting.station,tasting.foodStart+(state.marks.includes(tasting.station)&&state.picks[tasting.station]===1?1:0)]:
       stops.filter(p=>p.image!==source.cover).map(s=>s.station).slice(0,2);
-    return heading(`<button type="button" class="sc-pill sc-glass" data-action="city">${icon('map-pin')}${source.city}${icon('chevron-down')}</button>`+round('search','search','搜索泉州地点'))+
-      `<div class="sc-themes" role="group" aria-label="漫游主题">${routes.map(r=>`<button type="button" data-action="theme" data-n="${r.rid}" aria-pressed="${source===r}">${icon(r.glyph)}${r.topic}</button>`).join('')}</div>
-      <button class="sc-feature sc-${source.theme}" type="button" data-action="go" aria-label="${source.title}，${timeLabel}，${distance}，打开漫游">
+    return heading(`<button type="button" class="sc-pill sc-glass" data-action="city">${icon('map-pin')}${source.city}${icon('chevron-down')}</button>`+round('search','search','搜索'+source.city+'地点'))+
+      `<div class="sc-themes" role="group" aria-label="漫游主题">${cityRoutes().map(r=>`<button type="button" data-action="theme" data-n="${r.rid}" aria-pressed="${source===r}">${icon(r.glyph)}${r.topic}</button>`).join('')}</div>
+      <button class="sc-feature sc-${source.theme} sc-${source.cityID}" type="button" data-action="go" aria-label="${source.title}，${timeLabel}，${distance}，打开漫游">
         ${photo(source.cover,'sc-cover')}
         <span class="sc-type" aria-hidden="true">${source.wordmark.join('')}</span>${classic?photo(source.cover,'sc-cover sc-spire'):''}
         <span class="sc-hero-info">
@@ -255,6 +267,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
         <button type="button" data-action="route" class="sc-plan-button">${icon('route')}<span><strong>看看怎么走</strong><small>${stops.map(p=>p.short).join(' → ')}</small></span></button>
         <button type="button" data-action="${complete()?'invite':'schedule'}" class="sc-when">${complete()?icon('send')+'约朋友':icon('clock-3')+'按时间排'}</button>
       </div>
+      ${source.brief?`<p class="sc-brief">${icon(source.glyph)}<span>${source.brief}</span></p>`:''}
       ${section('沿途发现','all','全部')}
       <div class="sc-choices">${highlights.map(n=>tile(n)).join('')}</div>
       <button type="button" data-action="invite" class="sc-invite-link sc-glass">${icon('send')}做一张路线邀请卡</button>`;
@@ -264,24 +277,31 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     const label=complete()?'查看城市护照':next===undefined?(count()+1<stops.length?'打卡，结束这一段':'打卡，点亮徽章'):(done?'继续去':'打卡，去')+stops[next].short;
     const taste=!!p.tastes.length;
     const chosen=taste&&pick>=0?p.foodStart+pick:i;
-    const clue=state.clue||taste;
+    const frame=!!p.frames,clue=!frame&&(state.clue||taste);
     const correct=!taste&&(pick===p.answer||pick===-2);
     const answer=taste?(pick>=0?places[chosen].line:'只记下想尝的味道，不用购买。'):correct?(pick===-2?'答案是'+p.options[p.answer]+'。':'猜对了！')+p.after:pick===-3?'已跳过线索，随时可以再看。':pick>=0?'再观察一下，也可以直接看答案。':'';
     const choices=p.options.map((t,n)=>`<button type="button" aria-pressed="${pick===n||(pick===-2&&p.answer===n)}" data-action="pick" data-n="${n}">${taste?photo(places[p.foodStart+n].image):''}${t}</button>`).join('');
-    return heading(toggle())+`<div class="sc-stage sc-${source.theme}">
+    const frameCount=stops.filter(s=>s.frames&&state.picks[s.station]>=0).length;
+    const toolbar=frame?`<span class="sc-pill sc-glass">${icon('camera')}镜头 ${frameCount} / ${stops.length}</span>`:
+      taste?`<span class="sc-pill sc-glass">${icon('utensils')}${p.short}</span>`:toggle();
+    return heading(toolbar)+`<div class="sc-stage sc-${source.theme} sc-${source.cityID}">
       ${photo(picture(i),'sc-stage-image sc-photo-'+i)}
       <button type="button" data-action="route" aria-label="查看三站路线" class="sc-stage-num"><b>0${i+1}</b> / ${String(stops.length).padStart(2,"0")}</button>
       ${bookmark(chosen,'sc-big')}
-      <div class="sc-stage-text"><span>${done?icon('circle-check')+'已打卡':taste&&pick>=0?'西街 · '+places[chosen].name:source.title}</span><strong>${p.name}</strong></div>
+      <div class="sc-stage-text"><span>${done?icon('circle-check')+'已打卡':taste&&pick>=0?p.short+' · '+places[chosen].name:source.title}</span><strong>${p.name}</strong></div>
     </div>
     <section class="sc-quiz">
-      <div class="sc-quiz-top"><span>${icon(taste?'utensils':clue?'sparkles':'book-user')}${taste?'寻味西街':clue?'观察线索':'随行导览'}</span>
-        ${taste?textButton('西街导览 '+icon('chevron-right'),'place',1):textButton((clue?'看导览':'找线索')+icon('chevron-right'),'mode',clue?0:1)}
+      <div class="sc-quiz-top"><span>${icon(frame?'camera':taste?'utensils':clue?'sparkles':'book-user')}${frame?'选一个镜头':taste?'寻味'+p.short:clue?'观察线索':'随行导览'}</span>
+        ${frame?'':taste?textButton(p.short+'导览 '+icon('chevron-right'),'place',i):textButton((clue?'看导览':'找线索')+icon('chevron-right'),'mode',clue?0:1)}
       </div>
       <h2>${clue?p.question:p.line}</h2>
-      ${clue?`<div class="sc-answers ${taste?'sc-food':''}" role="group" aria-label="选择答案">${choices}</div>
+      ${frame?`<p class="sc-guide">${p.photoTip}</p>
+        <div class="sc-answers sc-frames" role="group" aria-label="选择纪念票镜头">${choices}</div>
+        <p class="sc-small-print" aria-live="polite">${pick<0?'选中的文字会印在纪念票上，无需拍照。':'已选「'+p.options[pick]+'」，再点一次取消。'}</p>
+        <div class="sc-small-actions">${textButton('地点故事与走法 '+icon('chevron-right'),'place',i)}</div>`:
+        clue?`<div class="sc-answers ${taste?'sc-food':''}" role="group" aria-label="选择答案">${choices}</div>
         ${answer?`<p class="sc-answer" aria-live="polite">${answer}</p>`:''}
-        ${taste?`<div class="sc-small-actions">${textButton(pick>=0?'了解这道小吃':'认识西街','place',chosen)}${pick>=0?textButton('取消选择','pick',-1):''}</div>`:
+        ${taste?`<div class="sc-small-actions">${textButton(pick>=0?'了解这道小吃':'认识'+p.short,'place',chosen)}${pick>=0?textButton('取消选择','pick',-1):''}</div>`:
         correct?'':`<div class="sc-small-actions">${textButton('揭晓答案','pick',-2)}${textButton(pick===-3?'再看看':'跳过线索','pick',pick===-3?-1:-3)}</div>`}`:
         `<p class="sc-guide">${p.story}</p>${source.theme==='photo'?`<p class="sc-tip">${icon("camera")}${p.photoTip}</p>`:source.theme==='taste'?'<p class="sc-small-print">不用购买。配料以店家说明为准。</p>':''}<div class="sc-small-actions">${textButton('到达方式与备选 '+icon('chevron-right'),'place',i)}</div>`}
     </section>
@@ -290,11 +310,11 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     <div class="sc-small-actions sc-walk-bottom">${textButton(icon('map-pin')+' 地图与位置','map',i)}${done?textButton('查看手记','journal'):next!==undefined?textButton('稍后再来','defer'):''}</div>
     <p class="sc-small-print">到访后手动打卡，线索可跳过。图片为示意。</p>`;
   }
-  const names={city:'城市与路线',search:'搜索泉州',all:'沿途发现',route:'路线',place:'地点详情',info:'关于拾城',badge:'城市徽章',journal:'漫游手记',edit:'写手记',map:'地图与位置',card:'城市纪念票',invite:'路线邀请卡',album:'徽章册',schedule:'按时间排',pause:'这段行程走完了'};
+  const names={city:'城市与路线',search:'搜索',all:'沿途发现',route:'路线',place:'地点详情',info:'关于拾城',badge:'城市徽章',journal:'漫游手记',edit:'写手记',map:'地图与位置',card:'城市纪念票',invite:'路线邀请卡',album:'徽章册',schedule:'按时间排',pause:'这段行程走完了'};
   const normalize=text=>text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const searchResults=(q='',scope=dialog)=>{
     const words=normalize(q.trim()).split(/\s+/);
-    const sections=(scope==='all'?[source]:routes).map(r=>{
+    const sections=(scope==='all'?[source]:cityRoutes()).map(r=>{
       const matches=r.places.map((p,i)=>({p,i})).filter(({p})=>{
         const text=normalize([p.name,p.kind,p.short,p.line,p.story,...p.keywords].join(' '));
         return (filter==='全部'||filter===p.kind)&&words.every(word=>text.includes(word));
@@ -304,15 +324,15 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     });
     return sections.join('')||'<p class="sc-hint">没有找到地点，试试其他关键词。</p>'+textButton('清除筛选','reset-search');
   };
-  const mapLink=(i,r=source)=>`<a target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/?q=${encodeURIComponent(r.city+'市'+r.district+' '+r.stops[i].short)}">打开 Apple 地图搜索${icon('arrow-up-right')}</a>`;
+  const mapLink=(i,r=source)=>`<a target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/?q=${encodeURIComponent(r.city+'市'+(r.stops[i].district||r.district)+' '+r.stops[i].mapNames[0])}">打开 Apple 地图搜索${icon('arrow-up-right')}</a>`;
   function albumRow(r,isAlbum){
     const earned=complete(r);
-    return `<button class="sc-album-row" type="button" data-action="${isAlbum?'album-route':'theme'}" data-n="${r.rid}">
+    return `<button class="sc-album-row" type="button" data-action="${isAlbum?'album-route':'theme'}" data-n="${r.rid}" ${!isAlbum&&source===r?'aria-current="true"':''}>
       ${photo(isAlbum?r.badge:r.cover,isAlbum?(earned?'sc-pin':'sc-pin sc-locked'):'sc-photo-thumb')}
       <span><strong>${isAlbum?r.badgeTitle:r.title}</strong><small>${isAlbum?r.title:r.topic+' · 约 '+total(1,r)+' 分钟'}</small>
       <small>${earned?(isAlbum?'已点亮 · 查看护照':'已走完'):count(r)+' / '+r.stops.length+' 站'}</small></span>${icon('chevron-right')}</button>`;
   }
-  const badges=()=>routes.filter(r=>complete(r)).length;
+  const badges=(id=source.cityID)=>cityRoutes(id).filter(r=>complete(r)).length;
   function planContent(){
     const r=routes[timeChoice],j=logs[r.rid],plan=suggest(r,timeBudget,timeReserve,timeFinish);
     const minutes=plan?legMinutes(r,plan.ids,plan.pace):0;
@@ -326,7 +346,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
         <button type="button" data-action="priority" data-n="1" aria-pressed="${timeFinish}">保留终点</button>
       </div></div>
       <h3 class="sc-group-label">挑一段顺路的</h3>
-      <div class="sc-time-routes">${routes.map(t=>{
+      <div class="sc-time-routes">${cityRoutes().map(t=>{
         const p=suggest(t,timeBudget,timeReserve,timeFinish);
         const segment=p?t.stops[p.ids[0]].short+(p.ids.length===1?'':' → '+t.stops[p.ids.at(-1)].short):'';
         return `<button type="button" data-action="choose" data-n="${t.rid}" aria-pressed="${timeChoice===t.rid}">
@@ -339,15 +359,18 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
   }
 
   function panel(key,n,r=source){
-    if(key==='city')return `<div class="sc-city-intro">${photo(source.cover)}<strong>福建 · 泉州古城</strong><p>${source.summary}</p></div>
-      ${routes.map(t=>albumRow(t,false)).join('')}${textButton('关于本次体验','info')}`;
-    if(key==='album')return `<div class="sc-album"><h3>${badges()===routes.length?'集齐了，泉州':'泉州 · '+badges()+' / '+routes.length}</h3>
+    if(key==='city')return cities.map(id=>{
+      const items=cityRoutes(id);
+      return `<div class="sc-city-group"><h3>${items[0].city}<small>徽章 ${badges(id)} / ${items.length}</small></h3>
+        ${items.map(t=>albumRow(t,false)).join('')}</div>`;
+    }).join('')+`<p class="sc-small-print">选择一条路线开始，切换城市会保留每条路线的进度。</p>${textButton('关于本次体验','info')}`;
+    if(key==='album')return `<div class="sc-album"><h3>${badges()===cityRoutes().length?'集齐了，'+source.city:source.city+' · '+badges()+' / '+cityRoutes().length}</h3>
       <p>每走完一条路线，点亮一枚徽章。点卡片翻到对应的护照页。</p>
-      ${routes.map(t=>albumRow(t,true)).join('')}</div>`;
+      ${cityRoutes().map(t=>albumRow(t,true)).join('')}</div>`;
     if(key==='pause')return `<div class="sc-pause">${photo(source.cover)}
       <p>打卡已保留，再到 ${stops.length-count()} 站就能点亮「${source.badgeTitle}」。</p>${primary('先收进护照','put-away','book-user')}${textButton('继续走完整条线','go')}</div>`;
     if(key==='schedule')return planContent();
-    if(key==='route')return `<p class="sc-hint">${source.summary}</p><strong class="sc-progress">已到 ${count()} / ${stops.length} 站　${complete()?'已走完':'全线余约 '+left()+' 分钟'}</strong>
+    if(key==='route')return `<p class="sc-hint">${source.summary}${source.brief?' '+source.brief:''}</p><strong class="sc-progress">已到 ${count()} / ${stops.length} 站　${complete()?'已走完':'全线余约 '+left()+' 分钟'}</strong>
       ${state.plan?`<div class="sc-suggest"><strong>本次 · 约 ${legMinutes(source,focus(),state.pace)} 分钟</strong><p>${focus().map(i=>stops[i].short).join(' → ')}</p>${textButton('恢复完整路线','full')}</div>`:''}
       <div class="sc-pair">${!complete()?textButton(icon('clock-3')+'按时间排','schedule'):''}${textButton(icon('send')+'约朋友','invite')}</div>
       <div class="sc-pace">${paceNames.map((label,i)=>`<button type="button" data-action="pace" data-n="${i}" aria-pressed="${state.pace===i}"><span>${label}</span>${total(i)} 分钟</button>`).join('')}</div>
@@ -363,9 +386,9 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     if(key==='place'){
       const p=r.places[n],i=p.station,stop=r.stops[i];
       return `<div class="sc-detail">${photo(p.image)}<span class="sc-detail-h"><strong>${p.name}</strong>${bookmark(n,'sc-inline',r)}</span>
-        <small>${r.topic} · ${r.title}</small><p>${p.story}</p>${p.category==='food'?'<p>各店做法可能不同，配料请先向店家确认。</p>':''}
+        <small>${r.city} · ${r.topic} · ${r.title}</small><p>${p.story}</p>${p.category==='food'?'<p>各店做法可能不同，配料请先向店家确认。</p>':''}
         <h3>怎么走</h3><p>${stop.arrival} ${stop.backup}</p>${r.theme==='photo'?`<p>${stop.photoTip}</p>`:''}
-        <button type="button" class="sc-primary" data-action="from-place" data-r="${r.rid}" data-n="${n}">${r!==source?'切换到'+r.topic+'线，从这里出发':p.category==='food'?'去'+stop.short+'找找':'从这里漫游'}${icon('arrow-right')}</button>
+        <button type="button" class="sc-primary" data-action="from-place" data-r="${r.rid}" data-n="${n}">${r!==source?'切换到'+r.city+r.topic+'线，从这里出发':p.category==='food'?'去'+stop.short+'找找':'从这里漫游'}${icon('arrow-right')}</button>
         <div class="sc-links">${mapLink(i,r)}<a target="_blank" rel="noopener noreferrer" href="${p.source}">资料出处${icon('arrow-up-right')}</a></div></div>`;
     }
     if(key==='map'){
@@ -373,7 +396,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
       return `<div class="sc-detail">${photo(p.image)}<h3>${p.name}</h3><p>${p.arrival}</p><p>${p.backup}</p>${mapLink(n)}
       <p class="sc-small-print">浏览器体验版不读取定位。点击上方链接后，由 Apple 地图搜索公开地点，请自行核对。图钉和步行预览在 iPhone 原生工程中实现，需联网验证。</p></div>`;
     }
-    if(key==='info')return `<div class="sc-explain"><h3>拾城 · 泉州</h3><p>这是浏览器体验版。场景及徽章为生成的概念素材，出发前请复核开放、通行和拍摄要求。</p><p>收藏、进度和手记保存在支持本地存储的当前浏览器中，与 iPhone 应用分开。没有账号或云同步。建议使用示例文字。</p><p>纪念票选图仅用于当次制作。导出的图片不附带手记、位置和打卡时间。只有你点开资料和地图链接时，才会离开当前页面。</p>${textButton('清空本版体验记录','clear')}</div>`;
+    if(key==='info')return `<div class="sc-explain"><h3>拾城 · ${source.city}</h3><p>这是浏览器体验版。场景及徽章为生成的概念素材，出发前请复核开放、通行和拍摄要求。</p><p>收藏、进度和手记保存在支持本地存储的当前浏览器中，与 iPhone 应用分开。没有账号或云同步。建议使用示例文字。</p><p>纪念票会印上选过的镜头文字或小吃，选图仅用于当次制作。导出的图片不附带手记、位置和打卡时间。只有你点开资料和地图链接时，才会离开当前页面。</p>${textButton('清空本版体验记录','clear')}</div>`;
     if(key==='journal')return count()?state.marks.map(i=>`<div class="sc-entry">
       <div class="sc-entry-title">${photo(picture(i))}<span><strong>${stops[i].name}</strong><small>${new Date(state.dates[i]).toLocaleString('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small></span></div>
       <p>${memory(i)}</p>${state.notes[i]?`<p class="sc-personal">${esc(state.notes[i])}</p>`:''}
@@ -382,7 +405,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     </div>`).join(''):`<p class="sc-hint">手记还是空的，打卡后就可以写下自己的见闻。</p>${primary('去漫游','go')}`;
     if(key==='edit')return `<div class="sc-editor"><h3>今天，${stops[n].short}有什么让你停下脚步？</h3><textarea spellcheck="false" aria-label="手记正文">${esc(state.notes[n])}</textarea><div><span>${locked?'临时浏览，关闭后将丢失':'只留在本机，不放进纪念票'}</span><span class="sc-counter">${lengthOf(state.notes[n])} / 280</span></div>${primary(locked?'仅本次保留':'保存手记','save-note','check')}</div>`;
     if(key==='invite'||(key==='card'&&complete()))return `<div class="sc-ticket">
-      <canvas width="1080" height="1440" aria-label="泉州${names[key]}"></canvas>
+      <canvas width="1080" height="1440" aria-label="${source.city}${names[key]}"></canvas>
       ${key==='card'?`<div class="sc-picker">${textButton(icon("camera")+'换成我的照片','photo')}
         <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic" aria-label="选择纪念票封面" hidden>
         <button data-action="restore" type="button" hidden>还原封面</button>
@@ -404,15 +427,17 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
   }
   function favorites(){
     const groups=routes.filter(r=>logs[r.rid].saved.length);
-    return heading(round('search','search','搜索泉州地点'))+(groups.length?
-      groups.map(r=>`<h3 class="sc-group-label">${r.title} · ${logs[r.rid].saved.length} 个收藏</h3><div class="sc-list">${logs[r.rid].saved.map(i=>placeLine(i,r)).join('')}</div>`).join(''):
+    return heading(round('search','search','搜索'+source.city+'地点'))+(groups.length?
+      groups.map(r=>`<h3 class="sc-group-label">${r.city} · ${r.title} · ${logs[r.rid].saved.length} 个收藏</h3><div class="sc-list">${logs[r.rid].saved.map(i=>placeLine(i,r)).join('')}</div>`).join(''):
       `<div class="sc-empty">
-        <div class="sc-empty-art">${photo('arcade')+photo('clock','sc-front')+photo('meatzong')}</div>
-        <h2>留住想去的地方</h2><p>点一下照片上的书签，三条路线的收藏都能在这里找到。</p>
-        ${primary('发现泉州','search','arrow-up-right')}</div>`);
+        <div class="sc-empty-art">${cityRoutes().map((r,i)=>photo(r.cover,i===1?'sc-front':'')).join('')}</div>
+        <h2>留住想去的地方</h2><p>点一下照片上的书签，不同城市的收藏都能在这里找到。</p>
+        ${primary('发现'+source.city,'search','arrow-up-right')}</div>`);
   }
   const fan=()=>{
-    const pics=source.theme==='classic'?[picture(1)==='cake'?'runbing':'cake','clock','alley',picture(1)==='cake'?'cake':'runbing','quanzhou']:stops.map(s=>s.image);
+    const pics=stops.map(s=>s.image);
+    const foods=stops.flatMap(s=>s.tastes.map(t=>t.image));
+    if(foods.length){pics.unshift(foods[0]);pics.splice(pics.length-1,0,...foods.slice(1))}
     return `<div class="sc-fan ${pics.length===3?'sc-trio':''}" aria-hidden="true">${pics.map(key=>photo(key)).join('')}</div>`;
   };
   function passport(){
@@ -421,11 +446,11 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
         ${fan()}
         <span class="sc-roll sc-glass"><span class="sc-roll-icon">${icon('images')}</span><strong>${source.title}</strong><span>${count()} / ${stops.length} 站</span>${icon('chevron-right')}</span>
       </button>
-      ${section('城市徽章','album',`<span class="sc-treasure">${routes.map(r=>photo(r.badge,complete(r)?'':'sc-locked')).join('')}</span> ${badges()} / ${routes.length}`)}
+      ${section('城市徽章','album',`<span class="sc-treasure">${cityRoutes().map(r=>photo(r.badge,complete(r)?'':'sc-locked')).join('')}</span> ${badges()} / ${cityRoutes().length}`)}
       <button class="sc-pass ${complete()?'is-lit':''}" type="button" data-action="badge" aria-label="${source.badgeTitle}，${complete()?'已点亮，查看纪念卡':'查看点亮条件'}">
         <span class="sc-matte"><span class="sc-metal" aria-hidden="true">${source.wordmark.join('<br>')}</span>
         ${photo(source.badge,'sc-enamel')}</span>
-        <span class="sc-pass-caption"><strong>${source.badgeTitle}</strong><small>${complete()?'泉州 · 已点亮':'再打卡 '+(stops.length-count())+' 站点亮'}</small>${icon('chevron-right')}</span>
+        <span class="sc-pass-caption"><strong>${source.badgeTitle}</strong><small>${complete()?source.city+' · 已点亮':'再打卡 '+(stops.length-count())+' 站点亮'}</small>${icon('chevron-right')}</span>
       </button>
       <button type="button" class="sc-log" data-action="journal">
         <span><strong>漫游手记</strong><small>${count()?count()+' 条沿途记录':'打卡后，在这里回看'}</small></span>
@@ -490,7 +515,8 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
       }
       ctx.scale(3,3);ctx.fillStyle='#fff';ctx.fillRect(0,0,360,480);
       const h=isInvite?208:316;
-      cover(hero,0,0,360,h,!bitmap&&source.theme==='classic' ? .10 : .5);
+      const focus=source.cover==='bjCorner' ? .25 : source.theme==='classic' ? .10 : .5;
+      cover(hero,0,0,360,h,bitmap ? .5 : focus);
       const shade=ctx.createLinearGradient(0,0,0,h);
       shade.addColorStop(0,isInvite?'#00000009':'#00000040');
       shade.addColorStop(.45,isInvite?'#00000048':'#00000015');shade.addColorStop(1,'#000000c9');
@@ -514,7 +540,8 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
         text(source.city,21,266,32,800,'#fff',285);
         text(source.title,23,293,16,600,'#fff',300);
         text(stops.map(p=>p.short).join('  →  '),20,366,16,680,'#131313',220);
-        const line={classic:'一座钟，两座塔，一段慢下来的下午',photo:'沿着光走，把一尾金鱼装进镜头',taste:'循着粽叶香，走到一碗热汤前'}[source.theme];
+        const frames=stops.flatMap((s,i)=>s.frames&&state.picks[i]>=0?[s.options[state.picks[i]]]:[]);
+        const line=frames.length?frames.join(' · '):source.tagline;
         const choices=stops.flatMap((s,i)=>s.tastes[state.picks[i]]?[s.tastes[state.picks[i]].name]:[]);
         text(choices.length?'想尝的味道 · '+choices.join('、'):line,20,394,13,500,'#61636b',226);
         ctx.save();ctx.translate(297,371);ctx.rotate(0.115);ctx.shadowColor='#16181e38';ctx.shadowBlur=14;ctx.shadowOffsetY=10;
@@ -552,7 +579,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
     if(key==='place')previousDialog=['all','search'].includes(dialog)?dialog:'';
     if(key==='edit')editing=n;
     const back=(key==='place'&&previousDialog)||key==='edit';
-    sheet.innerHTML=`<div class="sc-sheet-head">${back?round('chevron-left','back','返回'):''}<h2 id="sc-heading">${key==="route"?source.title:names[key]}</h2>${round('x','close','关闭')}</div><div class="sc-sheet-body">${panel(key,n,r)}</div>`;
+    sheet.innerHTML=`<div class="sc-sheet-head">${back?round('chevron-left','back','返回'):''}<h2 id="sc-heading">${key==="route"?source.title:key==="search"?"搜索"+source.city:names[key]}</h2>${round('x','close','关闭')}</div><div class="sc-sheet-body">${panel(key,n,r)}</div>`;
     overlay.hidden=false;dialog=key;screen.inert=true;
     renderIcons();
     const target=sheet.querySelector('textarea')||(key==='search'&&sheet.querySelector('input'))||sheet.querySelector('[data-action="close"]');
@@ -630,10 +657,10 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
       persist();draw();open('route');return;
     }
     if(act==='clear'){
-      if(!confirm('清空本版的三条路线记录？旧版记录和 iPhone 护照不受影响。'))return;
+      if(!confirm('清空本版所有城市的路线记录？旧版记录和 iPhone 护照不受影响。'))return;
       const cleared=routes.map(initial);
-      if(!persist(cleared,0)){close();return}
-      logs=cleared;selectRoute(0);close();draw();content.scrollTop=0;return;
+      if(!persist(cleared,featured.rid)){close();return}
+      logs=cleared;selectRoute(featured.rid);close();draw();content.scrollTop=0;return;
     }
     if(act==='save-note'){
       const note=sheet.querySelector('textarea').value;
@@ -689,7 +716,7 @@ window.cityIcons.minus='<path d="M5 12h14"/>';
         break;
       case 'mode':state.clue=!!n;break;
       case 'defer':state.stage=following()??state.stage;break;
-      case 'pick':state.picks[state.stage]=n;break;
+      case 'pick':state.picks[state.stage]=stops[state.stage].frames&&state.picks[state.stage]===n?-1:n;break;
       case 'record':{
         if(performance.now()-lastTap<500)return;
         const fresh=!state.marks.includes(state.stage);

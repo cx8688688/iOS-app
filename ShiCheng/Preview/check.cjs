@@ -5,9 +5,10 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createHash } = require('node:crypto');
 
-const key = 'shicheng.preview.quanzhou.v2';
+const key = 'shicheng.preview.v3';
+const priorKey = 'shicheng.preview.quanzhou.v2';
 const oldKey = 'shicheng.preview.quanzhou.v1';
-const [classic, photo, taste] = require('../Core/Guidebook.json').trails.map(route=>route.id);
+const [classic, photo, taste, roof, lake, food] = require('../Core/Guidebook.json').trails.map(route=>route.id);
 const target = pathToFileURL(path.resolve(process.argv[2] || 'output/ShiCheng-Preview.html')).href;
 const failures = [];
 let checks = 0;
@@ -46,10 +47,97 @@ async function testApp(context, page) {
   };
   await page.goto(target);
   equal(await snapshot(),null,'launch leaves storage alone');
-  equal(await page.locator('.sc-themes button').allInnerTexts(),['初见','摄影','寻味'],'themes');
+  equal(await page.locator('.sc-themes button').allInnerTexts(),['寻古','摄影','寻味'],'new passport features Beijing');
+  equal((await text('.sc-brief')).includes('入园登高另查票务'),true,'outdoor route boundary');
   await click('city');
-  equal(await page.locator('.sc-album-row').count(),3,'city routes');
+  equal(await page.locator('.sc-city-group').count(),2,'two cities');
+  equal(await page.locator('.sc-album-row').count(),6,'all city routes');
   await page.keyboard.press('Escape');
+  await click('search');
+  equal(await page.locator('.sc-listrow').count(),11,'Beijing index');
+  const beijingSearch=page.locator('input[type=search]');
+  await beijingSearch.fill('金鱼巷');
+  equal(await page.locator('.sc-listrow').count(),0,'other city stays hidden');
+  await beijingSearch.fill('LǗDAGUN');
+  equal(await page.locator('.sc-listrow').count(),1,'Beijing romanized food');
+  await click('place',4,5);
+  equal(new URL(await page.locator('.sc-detail a').first().getAttribute('href')).searchParams.get('q'),'北京市东城区 鲜鱼口','snack maps to street');
+  await close();
+  await click('schedule');
+  equal(await page.locator('.sc-time-routes button').count(),3,'city only time suggestions');
+  await close();
+  await click('go');
+  await click('mode',1);
+  await click('pick',1);
+  equal((await journey(roof)).responses.corner,'finial','roof observation');
+  await record();
+  equal((await journey(roof)).stage,'shenwu','walk to north gate');
+  await click('tab',0);
+  await click('city');
+  await click('theme',0);
+  equal((await snapshot()).route,classic,'change cities');
+  await click('city');
+  await click('theme',3);
+  await click('go');
+  equal((await text('.sc-stage-text')).includes('神武门外'),true,'return to stop');
+  await record();
+  await click('map');
+  equal(new URL(await page.locator('.sc-detail a').getAttribute('href')).searchParams.get('q'),'北京市西城区 景山公园南门','cross district meeting point');
+  await close();
+  await record();
+  await click('album');
+  equal(await page.locator('.sc-album-row').count(),3,'city only badges');
+  equal(await page.locator('.sc-album .sc-locked').count(),2,'others still locked');
+  await close();
+  await click('card');
+  const palaceTicket = await exportCard();
+  await close();
+  await click('tab',0);
+  await click('theme',4);
+  await click('go');
+  await click('pick',0);
+  await click('pick',0);
+  equal((await journey(lake)).responses.gulou,-1,'deselect frame');
+  await click('pick',1);
+  await page.reload();
+  await click('go');
+  equal(await button('pick',1).getAttribute('aria-pressed'),'true','frame survives reload');
+  await record();
+  await click('pick',1);
+  await record();
+  await click('pick',0);
+  await record();
+  equal((await journey(lake)).responses,{gulou:'shadow',yandai:'window',yinding:'lake'},'three independent frames');
+  await click('journal');
+  equal((await text('.sc-sheet-body')).includes('我的镜头 · 窗格花影'),true,'frame in journal');
+  await close();
+  await click('card');
+  const firstFrames=await exportCard();
+  equal(firstFrames!==palaceTicket,true,'photo ticket unique');
+  await close();
+  await click('tab',1);
+  await click('pick',1);
+  await click('tab',3);
+  await click('card');
+  equal(await exportCard()!==firstFrames,true,'frame changes ticket');
+  await close();
+  await click('tab',0);
+  await click('theme',5);
+  await click('go');
+  await record();
+  await click('pick',0);
+  await click('pick',1);
+  equal((await journey(food)).responses.xianyukou,'ludagun','savory to sweet');
+  equal((await text('.sc-stage-text')).includes('鲜鱼口 · 驴打滚'),true,'matching Beijing area');
+  await record();
+  await record();
+  await click('album');
+  equal((await text('.sc-album')).includes('集齐了，北京'),true,'all Beijing badges');
+  await close();
+  await click('tab',0);
+  await click('city');
+  await click('theme',0);
+  equal(await page.locator('.sc-themes button').allInnerTexts(),['初见','摄影','寻味'],'Quanzhou themes');
   await click('search');
   equal(await page.locator('.sc-results .sc-listrow').count(),11,'city index');
   const search = page.locator('input[type=search]');
@@ -251,6 +339,10 @@ async function testApp(context, page) {
   await click('clear');
   equal((await journey(taste)).visits,[],'clear all routes');
   equal((await journey(photo)).saved,[],'clear favorites');
+  equal((await journey(lake)).visits,[],'clear other city too');
+  equal((await snapshot()).route,roof,'reset to featured route');
+  await click('city');
+  await click('theme',0);
   await click('schedule');
   await click('buffer');
   await click('priority',1);
@@ -279,6 +371,25 @@ async function testApp(context, page) {
   equal((await journey(taste)).plan,null,'back to full trail');
   await close();
 
+  const oldBook={version:2,route:photo,journeys:Object.fromEntries([classic,photo,taste].map(id=>[id,populated.journeys[id]]))};
+  await page.evaluate(([k,old,value])=>{
+    localStorage.removeItem(k);
+    localStorage.setItem(old,JSON.stringify(value));
+  },[key,priorKey,oldBook]);
+  await page.reload();
+  equal(await snapshot(),null,'v2 no write on load');
+  equal((await text('.sc-feature')).includes('骑楼里的光'),true,'v2 keeps selected route');
+  await click('city');
+  await click('theme',3);
+  equal((await journey(classic)),oldBook.journeys[classic],'v2 visit and note unchanged');
+  equal((await journey(roof)).visits,[],'v2 new Beijing is blank');
+  equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),priorKey),oldBook,'v2 unchanged after edit');
+  await page.evaluate(([k,old])=>{localStorage.removeItem(k);localStorage.setItem(old,'broken v2')},[key,priorKey]);
+  await page.reload();
+  await click('theme',4);
+  equal(await snapshot(),null,'v2 damage does not create replacement');
+  equal(await page.locator('.sc-notice').isVisible(),true,'v2 visible warning');
+  await page.evaluate(k=>localStorage.removeItem(k),priorKey);
   const legacy = {stage:1,page:0,clue:true,saved:[4],marks:[0],picks:[2,-1,-1],pace:1,
     notes:['旧版示例','',''],dates:[1733318400000,0,0]};
   await page.evaluate(([k,old,value])=>{
@@ -302,7 +413,7 @@ async function testApp(context, page) {
     await page.evaluate(([k,data])=>localStorage.setItem(k,data),[key,raw]);
     await page.reload();
     equal(await page.locator('.sc-notice').isVisible(),true,'invalid data alert');
-    await click('theme',2);
+    await click('theme',5);
     equal(await page.evaluate(k=>localStorage.getItem(k),key),raw,'leave unreadable snapshot untouched');
   }
   await page.evaluate(([k,old])=>{
@@ -310,7 +421,7 @@ async function testApp(context, page) {
     localStorage.setItem(old,'broken v1');
   },[key,oldKey]);
   await page.reload();
-  await click('theme',1);
+  await click('theme',4);
   equal(await snapshot(),null,'invalid legacy data remains protected');
   equal(await page.evaluate(k=>localStorage.getItem(k),oldKey),'broken v1','legacy bytes untouched');
   await page.evaluate(([k,old,data])=>{
@@ -321,13 +432,15 @@ async function testApp(context, page) {
 }
 
 async function testLayouts(page) {
-  await page.evaluate(([key,classic])=>{
+  await page.evaluate(([key,classic,roof])=>{
     const data = JSON.parse(localStorage.getItem(key));
     const first = data.journeys[classic];
     first.visits=[];
     first.stage='clock';
+    data.journeys[roof].visits=[];
+    data.journeys[roof].stage='corner';
     localStorage.setItem(key,JSON.stringify(data));
-  },[key,classic]);
+  },[key,classic,roof]);
   await page.reload();
   const sizes = [[320,568],[360,740],[375,667],[375,812],[390,844],[402,874],[430,932],[768,1024],[1366,768],[568,320],[844,390]];
   let screens = 0;
@@ -368,12 +481,34 @@ async function testLayouts(page) {
           }
         };
         await document.fonts.ready;
-        for(const theme of [0,1,2]) {
+        for(const theme of [3,4,5,0,1,2]) {
           click('tab',0);
-          click('theme',theme);
+          if(theme===3||theme===0) {
+            click('city');
+            await measure('city '+theme,true);
+            find('.sc-overlay [data-action=theme][data-n="'+theme+'"]').click();
+          } else click('theme',theme);
           for(const tab of [0,1,2,3]) {
             click('tab',tab);
             await measure(theme+' / '+tab);
+          }
+          if(theme===5) {
+            for(const action of ['album','journal','badge','card']) {
+              click(action);
+              await measure('beijing '+action,true);
+              click('close');
+            }
+            click('tab',0);
+            click('theme',3);
+            for(const action of ['search','route','invite','schedule']) {
+              click(action);
+              await measure('beijing '+action,true);
+              if(action==='schedule') {
+                const apply=rect(find('[data-action=apply]'));
+                if(apply.bottom>innerHeight||apply.top<rect(find('.sc-sheet-head')).bottom)result.errors.push(['beijing schedule','apply']);
+              }
+              click('close');
+            }
           }
         }
         for(const action of ['album','journal','badge','card']) {
@@ -409,7 +544,8 @@ async function testLayouts(page) {
 async function main() {
   const useWebKit = process.argv.includes('--webkit');
   const browser = useWebKit ? await webkit.launch({headless:true}) :
-    await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || undefined});
+    // Keep PNG byte comparisons stable if Chrome switches rendering backends between draws.
+    await chromium.launch({headless:true,args:['--disable-gpu'],executablePath:process.env.CHROME_PATH || undefined});
   try {
     const context = await browser.newContext({
       offline:!useWebKit,locale:'zh-CN',viewport:{width:402,height:874},acceptDownloads:true,reducedMotion:'reduce'

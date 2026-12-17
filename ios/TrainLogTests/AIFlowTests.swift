@@ -3,6 +3,7 @@ import Foundation
 import FoundationModels
 #endif
 import ImageIO
+import Security
 import SwiftData
 import UIKit
 import XCTest
@@ -26,6 +27,14 @@ final class AIFlowTests: XCTestCase {
         settings.applyPreset(.custom)
         XCTAssertNil(settings.endpoint)
         XCTAssertTrue(settings.textModel.isEmpty)
+    }
+
+    func testKeychainErrorsDistinguishSigningFromLockedDevice() {
+        let unsigned = KeychainService.AccessError(status: errSecMissingEntitlement).localizedDescription
+        let locked = KeychainService.AccessError(status: errSecInteractionNotAllowed).localizedDescription
+        XCTAssertTrue(unsigned.contains("签名"))
+        XCTAssertFalse(unsigned.contains("解锁"))
+        XCTAssertTrue(locked.contains("解锁"))
     }
 
     func testProbeUsesDraftKeyOrOnlyTheMatchingSavedKey() throws {
@@ -168,6 +177,29 @@ final class AIFlowTests: XCTestCase {
             guard case .invalidResponse = error else { return XCTFail("Expected validation failure") }
         }
     }
+
+    #if targetEnvironment(simulator)
+    func testAppleProbesForAvailableSimulatorCapabilities() async throws {
+        let capabilities = await DeviceAIStatus.check()
+        guard capabilities.status == .ready else {
+            XCTAssertFalse(capabilities.images)
+            XCTAssertFalse(capabilities.status.message.isEmpty)
+            print("Apple probe: simulator model unavailable, verified disabled mode")
+            return
+        }
+        let local = LocalAIProvider()
+        let text = try await local.probe(.text)
+        XCTAssertTrue(text, "系统模型未按测试要求返回 OK")
+        if text { print("Apple probe: system text matched") }
+        if capabilities.images {
+            let image = try await local.probe(.vision)
+            XCTAssertTrue(image, "系统模型未能识别测试色块")
+            if image { print("Apple probe: system image matched") }
+        } else {
+            print("Apple probe: system vision unavailable")
+        }
+    }
+    #endif
 
     func testFoundationModelsPromptRejectsUnsupportedOrDamagedPhotos() throws {
         XCTAssertFalse(DeviceAIStatus.disabled.supportsImages)

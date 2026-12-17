@@ -197,8 +197,8 @@ struct MealDraftEditor: View {
             .accessibilityIdentifier("meal.save")
             .disabled(edited == nil)
 
-            if healthKit.canWriteDietaryEnergy {
-                Text("保存成功后，会将本餐总热量写入苹果健康。")
+            if healthKit.isAvailable && healthKit.hasRequestedAccess {
+                Text("先保存到本机。如果已允许写入苹果健康，再同步本餐总热量。")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

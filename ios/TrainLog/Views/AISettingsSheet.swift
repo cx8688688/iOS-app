@@ -11,6 +11,7 @@ struct AISettingsSheet: View {
     @State private var confirmDelete = false
     @State private var confirmDeleteLegacy = false
     @State private var errorMessage: String?
+    @State private var keyNotice: String?
     @State private var device: DeviceAIStatus.Capabilities?
     @State private var refresh = 0
     @State private var checking: AIProbe?
@@ -121,6 +122,10 @@ struct AISettingsSheet: View {
                         Text("系统钥匙串")
                     } footer: {
                         Text("每个接口单独保存密钥。更换地址将清空尚未保存的密钥。")
+                        if let keyNotice {
+                            Text(keyNotice).foregroundStyle(AppTheme.failureRed)
+                                .accessibilityIdentifier("ai.key.notice")
+                        }
                     }
 
                     Section {
@@ -141,10 +146,6 @@ struct AISettingsSheet: View {
                         Text("请按服务商实际开放的模型填写。图片需使用视觉模型。苹果健康数据只在本机分析。")
                     }
                     tests
-                }
-
-                if let message = errorMessage ?? aiConfig.keyAccessError {
-                    Text(message).foregroundStyle(AppTheme.failureRed)
                 }
             }
             .scrollDismissesKeyboard(.immediately)
@@ -177,6 +178,7 @@ struct AISettingsSheet: View {
                 aiConfig.refreshKeyStatus()
                 draft = aiConfig.settings
                 hasSavedKey = aiConfig.hasKey
+                keyNotice = aiConfig.keyAccessError
             }
             .onDisappear { resetTest() }
             .task(id: isLocal && phase == .active ? refresh : nil) {
@@ -192,12 +194,19 @@ struct AISettingsSheet: View {
                 newKey = ""
                 deleteKey = false
                 hasSavedKey = false
-                errorMessage = nil
+                keyNotice = nil
                 do {
                     hasSavedKey = try aiConfig.hasSavedKey(for: draft)
                 } catch {
-                    errorMessage = error.localizedDescription
+                    keyNotice = error.localizedDescription
                 }
+            }
+            .alert("未能更新 AI 设置", isPresented: Binding(
+                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("继续编辑", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
             }
             .alert("移除此接口的密钥？", isPresented: $confirmDelete) {
                 Button("保存时移除", role: .destructive) {

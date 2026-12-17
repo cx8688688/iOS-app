@@ -100,7 +100,7 @@ struct LifestyleFactors: View {
         VStack(alignment: .leading, spacing: 13) {
             Text("影响因素").font(.headline)
             Text("档案年龄 + 下列各项 = 生活方式参考年龄。点开查看来源和换算。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(AppTheme.textSecondary)
             ForEach(entry.effects) { item in
                 Divider()
                 DisclosureGroup {
@@ -112,7 +112,7 @@ struct LifestyleFactors: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textSecondary)
                     .padding(.top, 5)
                 } label: {
                     row(item)
@@ -123,11 +123,11 @@ struct LifestyleFactors: View {
             if !missing.isEmpty {
                 Divider()
                 Text("未计入 · " + missing.map(\.title).joined(separator: "、"))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(AppTheme.textSecondary)
             }
             if !entry.usesHabit && entry.habit != nil {
                 Text("已有训练时长，运动问卷只用于心肺体能对照。")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(AppTheme.textSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,10 +149,10 @@ struct LifestyleFactors: View {
                     Text(metric.title).font(.subheadline.bold()).foregroundStyle(AppTheme.textPrimary)
                     if let reading = entry.readings[metric] {
                         Text("\(metric.format(reading.value)) \(metric.unit)")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(AppTheme.textSecondary)
                     } else if let habit = entry.habit {
                         Text("\(habit.label) · \(metric.format(habit.index))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(AppTheme.textSecondary)
                     }
                 }
             }
@@ -201,7 +201,7 @@ struct LifestyleTrend: View {
                                 }
                             }
                             Text(week.start.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits).locale(Locale(identifier: "en_US"))))
-                                .font(.system(size: 10, weight: active ? .bold : .regular))
+                                .font(.caption2.weight(active ? .bold : .regular))
                                 .lineLimit(1).minimumScaleFactor(0.76)
                         }
                         .foregroundStyle(WellbeingStyle.teal)
@@ -216,7 +216,7 @@ struct LifestyleTrend: View {
                 }
             }
             Text("按周一分组，点柱子看当周均值。高度按近 8 周的范围缩放，空周保留空白。计入的指标变化也会影响均值。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(AppTheme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard()

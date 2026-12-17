@@ -8,7 +8,14 @@ enum KeychainService {
         let status: OSStatus
 
         var errorDescription: String? {
-            "无法访问系统钥匙串（\(status)），请解锁设备后重试。"
+            switch status {
+            case errSecMissingEntitlement:
+                return "当前构建缺少钥匙串权限。仍可测试手填密钥，保存需使用正确签名的版本。"
+            case errSecInteractionNotAllowed:
+                return "系统钥匙串暂不可用，请解锁设备后重试。"
+            default:
+                return "无法访问系统钥匙串（\(status)）。请稍后重试。"
+            }
         }
     }
 

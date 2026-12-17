@@ -24,13 +24,6 @@ final class HealthKitService: ObservableObject {
 
     var todayActiveBurnKcal: Double? { snapshot.todayActiveBurnKcal }
 
-    var canWriteDietaryEnergy: Bool {
-        guard isAvailable, let type = HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed) else {
-            return false
-        }
-        return healthStore.authorizationStatus(for: type) == .sharingAuthorized
-    }
-
     func connectOrRefresh() async {
         guard isAvailable else {
             statusMessage = "当前设备不支持苹果健康。"
@@ -179,8 +172,12 @@ final class HealthKitService: ObservableObject {
     }
 
     func saveDietaryEnergy(mealID: UUID, kcal: Double, date: Date) async throws {
-        guard canWriteDietaryEnergy, kcal.isFinite, kcal > 0,
+        guard isAvailable, hasRequestedAccess, kcal.isFinite, kcal > 0,
               let type = HKQuantityType.quantityType(forIdentifier: .dietaryEnergyConsumed) else { return }
+        let authorized = await Task.detached(priority: .userInitiated) { [healthStore] in
+            healthStore.authorizationStatus(for: type) == .sharingAuthorized
+        }.value
+        guard authorized else { return }
         let quantity = HKQuantity(unit: .kilocalorie(), doubleValue: kcal)
         let sample = HKQuantitySample(
             type: type, quantity: quantity, start: date, end: date,

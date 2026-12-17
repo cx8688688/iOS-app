@@ -24,9 +24,9 @@
 | Windows 签名准备 | 已在 Windows 本机核验申请与证书配对，导出带密码的分发证书包，并核对描述文件的签名、开发团队、应用标识、证书和 HealthKit。签名材料保存在仓库外。 |
 | 分发签名 | [签名与导出 · 9cea8b4](https://github.com/cx8688688/iOS-app/actions/runs/49503945756) 在 GitHub 标准 macOS 运行器上验证了 Poise 1.0.0（构建 7）的分发签名、签名中的 HealthKit 权限和临时 IPA 导出。构建 7 仅用于核验，没有保留安装包。 |
 | 发布保护 | 17 项 macOS 测试通过，覆盖应用与构建号匹配、仅供单项查询的短期令牌、签名权限、用途说明、IPA 预验证和日志脱敏。只有新的单文件发布请求可以触发签名或内部上传。[构建 19](https://github.com/cx8688688/iOS-app/actions/runs/49987829664) 已确认恢复到 `verify`，无签名归档通过，未再次上传。 |
-| TestFlight 内部测试 | [Poise 1.0.0（构建 18）· 341b27c](https://github.com/cx8688688/iOS-app/actions/runs/49986861263) 已通过 iPhone 归档、分发签名与 HealthKit 检查，Xcode 已上传内部测试构建。苹果已处理完成（VALID），仅供内部测试（INTERNAL_ONLY）。需要开发者确认出口合规信息。未发起外部测试或提交上架。 |
-| 真机验收 | 系统玻璃效果、动态字体、真机权限、钥匙串、联网识别及安装待验证。 |
+| TestFlight 内部测试 | [Poise 1.0.0（构建 18）· 341b27c](https://github.com/cx8688688/iOS-app/actions/runs/49986861263) 已通过 iPhone 归档、分发签名与 HealthKit 检查，Xcode 已上传内部测试构建。苹果已处理完成（VALID），仅供内部测试（INTERNAL_ONLY）。已保存出口合规问答。未发起外部测试或提交上架。 |
+| 真机验收 | 已确认通过 TestFlight 在 iPhone 上安装构建 18。首次启动、重启应用后保留记录、系统玻璃效果、动态字体、权限、钥匙串及联网识别待验证。 |
 
 ## 下一步
 
-在 [App Store Connect](https://appstoreconnect.apple.com/apps) 点构建 18 旁的「管理」并完成出口合规问答。按[内部测试安装步骤](TestFlight.md#install)检查内部测试资格，将自己的账号和该构建加入同一个内部群组，再在 iPhone 上安装并完成[设备验收](UITests/README.md)。
+在真机打开 Poise，无需创建计划或授权苹果健康。进入「今天 → 饮水」，保留默认的 250 毫升，点「记下这杯」。回到「今天」后完全退出应用，重新打开，在「饮水 → 当日记录」核对这条记录。确认后可删除这条测试记录，再按[设备验收清单](UITests/README.md)检查其他场景。

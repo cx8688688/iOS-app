@@ -109,7 +109,7 @@ struct CityTrip: Codable, Equatable, Sendable {
                     let info = [advice.mode, advice.channel, advice.bookingWindow, advice.closureNote]
                     lines.append(info.compactMap { $0 }.joined(separator: " · "))
                 } else {
-                    lines.append("请先核对开放和入场要求")
+                    lines.append(item.mode + " · 请先核对开放和入场要求")
                 }
             }
         }
@@ -126,23 +126,65 @@ struct CityTrip: Codable, Equatable, Sendable {
         return nil
     }
 
+    struct BookingCheck: Identifiable {
+        let item: Destination
+        let day: Int
+        let release: Date?
+        let conflict: Bool
+        let message: String
+        var id: String { item.id }
+    }
+
+    func bookingChecks(in book: CityGuide, now: Date = Date()) -> [BookingCheck] {
+        guard start != nil else { return [] }
+        var checks: [BookingCheck] = []
+        let today = Self.calendar.startOfDay(for: now)
+        for day in Self.range {
+            guard let visit = date(day), visit >= today else { continue }
+            for item in book.items(days[day] ?? []) where !reviewed.contains(item.id) {
+                if let check = bookingCheck(item, on: day, now: now) { checks.append(check) }
+            }
+        }
+        return checks.sorted { lhs, rhs in
+            if lhs.conflict != rhs.conflict { return lhs.conflict }
+            if lhs.conflict && lhs.day != rhs.day { return lhs.day < rhs.day }
+            let first = lhs.release ?? .distantFuture
+            let second = rhs.release ?? .distantFuture
+            if first != second { return first < second }
+            return (lhs.item.ticket?.time ?? "") < (rhs.item.ticket?.time ?? "")
+        }
+    }
+
     func reminder(_ item: Destination, on day: Int, now: Date = Date()) -> String? {
-        guard let advice = item.ticket, let date = date(day) else { return nil }
+        bookingCheck(item, on: day, now: now)?.message
+    }
+
+    private func bookingCheck(_ item: Destination, on day: Int, now: Date) -> BookingCheck? {
+        guard let date = date(day) else { return nil }
         let calendar = Self.calendar
+        let today = calendar.startOfDay(for: now)
         let weekday = calendar.component(.weekday, from: date)
+        let advice = item.ticket
         var notes: [String] = []
-        if let closed = advice.closed, abs(closed) + 1 == weekday, let warning = advice.closureNote {
+        let conflict = advice?.closed.map { abs($0) + 1 == weekday } ?? false
+        if conflict, let warning = advice?.closureNote {
             notes.append(warning + "，节假日及调休另查")
         }
-        if let lead = advice.lead, let release = calendar.date(byAdding: .day, value: -lead, to: date),
-           date >= calendar.startOfDay(for: now) {
-            let clock = advice.time.map { " " + $0 } ?? ""
-            if release < calendar.startOfDay(for: now) {
+        var release: Date?
+        if let lead = advice?.lead, date >= today {
+            release = calendar.date(byAdding: .day, value: -lead, to: date)
+        }
+        if let release {
+            let clock = advice?.time.map { " " + $0 } ?? ""
+            if release < today {
                 notes.append("已到参考预约期，请查余票")
             } else {
                 notes.append(Self.label(release) + clock + " 起查票")
             }
+        } else if item.has("需预约"), date >= today {
+            notes.append("放票时间请向场馆核实")
         }
-        return notes.isEmpty ? nil : notes.joined(separator: "。")
+        guard !notes.isEmpty else { return nil }
+        return BookingCheck(item: item, day: day, release: release, conflict: conflict, message: notes.joined(separator: "。"))
     }
 }

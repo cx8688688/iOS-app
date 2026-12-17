@@ -274,7 +274,7 @@ struct DestinationRow: View {
                 Text("\(place.district) · 约 \(place.duration)")
                     .font(.caption).foregroundStyle(.secondary)
                 Text(place.ticket.map { [$0.mode, $0.bookingWindow].compactMap { $0 }.joined(separator: " · ") }
-                     ?? "\(place.kind) · 名录")
+                     ?? "\(place.kind) · \(place.mode)")
                     .font(.caption.weight(.medium)).foregroundStyle(place.ticket == nil ? Color.secondary : Color.primary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

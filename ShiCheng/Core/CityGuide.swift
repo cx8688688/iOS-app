@@ -31,6 +31,24 @@ struct VisitAdvice: Decodable, Sendable {
     }
 }
 
+struct EntryNote: Decodable, Sendable {
+    let mode: String
+    let note: String
+    let url: URL?
+}
+
+struct FreeVenue: Decodable, Sendable {
+    let name: String
+    let url: URL
+}
+
+struct ArrivalAdvice: Decodable, Sendable {
+    let gate: String?
+    let way: String
+    let hours: String
+    let url: URL
+}
+
 struct Destination: Decodable, Identifiable, Sendable {
     let id: String
     let name: String
@@ -45,10 +63,27 @@ struct Destination: Decodable, Identifiable, Sendable {
     let source: URL
     let museum: URL?
     let ticket: VisitAdvice?
+    let address: String?
+    let entry: EntryNote?
+    let freeUnit: FreeVenue?
+    let arrival: ArrivalAdvice?
 
-    var mapURL: URL? {
+    var mode: String {
+        if let ticket { return ticket.mode }
+        if let unit = freeUnit { return unit.name == name ? "免费参观" : "展馆免费" }
+        return entry?.mode ?? "先核实"
+    }
+
+    var mapURL: URL? { Self.map("北京市\(district) \(name)") }
+
+    var entranceURL: URL? {
+        guard let gate = arrival?.gate else { return nil }
+        return Self.map("北京市 " + gate)
+    }
+
+    private static func map(_ query: String) -> URL? {
         var link = URLComponents(string: "https://maps.apple.com/")
-        link?.queryItems = [URLQueryItem(name: "q", value: "北京市\(district) \(name)")]
+        link?.queryItems = [URLQueryItem(name: "q", value: query)]
         return link?.url
     }
 
@@ -63,8 +98,8 @@ struct Destination: Decodable, Identifiable, Sendable {
     func has(_ filter: String) -> Bool {
         switch filter {
         case "有攻略": ticket != nil
-        case "免费": ticket?.free == true
-        case "需预约": ticket?.reserved == true
+        case "免费": mode.contains("免费")
+        case "需预约": mode.contains("预约")
         case "两小时内": minutes <= 120
         case "博物馆": id.hasPrefix("m") || museum != nil || kind == filter
         default: tags.contains(filter) || kind == filter
@@ -134,7 +169,14 @@ struct CityGuide: Decodable, Sendable {
 
     func search(_ query: String = "", kind: String? = nil, district: String? = nil,
                 filters: Set<String> = []) -> [Destination] {
-        let terms = Self.normal(query).split(whereSeparator: \.isWhitespace).map(String.init)
+        let terms = Self.normal(query).split(whereSeparator: \.isWhitespace).map { token -> String in
+            var term = String(token)
+            if let end = ["怎么预约", "怎么去", "怎么走", "怎么买票", "买票", "门票", "预约", "攻略"].first(where: { term.count > $0.count && term.hasSuffix($0) }) {
+                term.removeLast(end.count)
+            }
+            if term.hasPrefix("北京市"), term.count > 3 { term.removeFirst(3) }
+            return term
+        }
         var matches: [Destination] = []
         var preferred: [Destination] = []
         for (index, item) in places.enumerated() {
@@ -195,6 +237,19 @@ struct CityGuide: Decodable, Sendable {
                   item.walk.map({ trails.trail($0)?.cityID == "beijing" }) ?? true else {
                 throw Issue.invalidPlace(item.id)
             }
+            guard item.ticket != nil || item.entry != nil || item.freeUnit != nil,
+                  item.address?.isEmpty != true else { throw Issue.invalidPlace(item.id) }
+            if let entry = item.entry {
+                guard !entry.mode.isEmpty, !entry.note.isEmpty, entry.url.map(Self.safe) ?? true,
+                      item.ticket == nil, item.freeUnit == nil else { throw Issue.invalidPlace(item.id) }
+            }
+            if let unit = item.freeUnit {
+                guard !unit.name.isEmpty, Self.safe(unit.url) else { throw Issue.invalidPlace(item.id) }
+            }
+            if let arrival = item.arrival {
+                guard !arrival.way.isEmpty, !arrival.hours.isEmpty, arrival.gate?.isEmpty != true,
+                      Self.safe(arrival.url) else { throw Issue.invalidPlace(item.id) }
+            }
             if let advice = item.ticket {
                 guard !advice.mode.isEmpty, !advice.price.isEmpty, !advice.how.isEmpty, !advice.tip.isEmpty,
                       advice.url.map(Self.safe) ?? true, advice.lead.map({ (1...60).contains($0) }) ?? true,
@@ -206,9 +261,12 @@ struct CityGuide: Decodable, Sendable {
             }
             lookup[item.id] = index
             var words = [item.name, item.aliases ?? "", item.district, item.kind, item.idea] + item.tags
+            words += [item.address ?? "", item.arrival?.gate ?? "", item.freeUnit?.name ?? "", item.mode]
+            if !item.name.hasPrefix("北京") { words.append("北京" + item.name) }
             if let advice = item.ticket {
-                words += [advice.mode, advice.channel ?? "", "攻略 门票"]
+                words += [advice.channel ?? "", "攻略 门票 买票"]
             }
+            if item.has("博物馆") { words.append("博物馆") }
             keywords.append(Self.normal(words.joined(separator: " ")))
         }
     }

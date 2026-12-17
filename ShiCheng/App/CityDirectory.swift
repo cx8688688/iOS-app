@@ -66,7 +66,7 @@ struct CityDirectory: View {
                                     .accessibilityIdentifier("guide.reset")
                             }
                         }
-                        Text("攻略可查入场办法。名录提供看点和资料，出发前请另查开放情况。")
+                        Text("「有攻略」含具体步骤和备选去处。免票地点也可能需预约，特展与体验另查。")
                             .font(.caption).foregroundStyle(.secondary)
                         if results.isEmpty {
                             ContentUnavailableView {

@@ -102,6 +102,7 @@ struct SelectionDetail: View {
 struct CityTripView: View {
     @Environment(TravelStore.self) private var store
     @State private var editingDates = false
+    @State private var showBookings = false
     @State private var pending: Destination?
 
     private var trip: CityTrip { store.trip }
@@ -136,6 +137,7 @@ struct CityTripView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("trip.date")
+            bookingAgenda
             dayStrip
             if let date = trip.date(trip.current) {
                 Text(CityTrip.label(date)).font(.headline)
@@ -167,6 +169,57 @@ struct CityTripView: View {
             Button("取消", role: .cancel) {}
         } message: { place in
             Text("移除「\(place.name)」及这次核对标记。收藏和足迹会保留。")
+        }
+    }
+
+    @ViewBuilder
+    private var bookingAgenda: some View {
+        let checks = trip.bookingChecks(in: store.city)
+        if !checks.isEmpty {
+            let conflicts = checks.filter(\.conflict).count
+            VStack(alignment: .leading, spacing: 8) {
+                Button { showBookings.toggle() } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Label("全程订票提醒 · \(checks.count)", systemImage: "ticket")
+                                .font(.headline)
+                            Text(conflicts > 0 ? "\(conflicts) 处可能闭馆，先核对出行日期" : "按参考放票日期查看待办")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44)
+                        Spacer()
+                        Image(systemName: showBookings ? "chevron.up" : "chevron.down")
+                            .font(.subheadline)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("trip.bookings")
+                .accessibilityValue(showBookings ? "已展开" : "已收起")
+                if showBookings {
+                    ForEach(checks) { check in
+                        Divider().padding(.top, 8)
+                        NavigationLink(value: Panel.destination(check.id)) {
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text("第 \(check.day) 天 · \(check.item.name)")
+                                    .font(.subheadline.bold())
+                                Text(check.message)
+                                    .font(.subheadline)
+                                    .foregroundStyle(check.conflict ? Color.primary : Color.secondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                            .multilineTextAlignment(.leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("trip.booking." + check.id)
+                    }
+                    Text("按北京日期列出未核对的预约和闭馆提醒。请自行查票，标记已核对后从清单移除。")
+                        .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+                }
+            }
+            .padding(.horizontal, 17).padding(.vertical, 12).paperCard(21)
         }
     }
 
@@ -257,7 +310,7 @@ struct CityTripView: View {
                 Text([ticket.mode, ticket.bookingWindow, ticket.channel].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {
-                Text("名录地点 · 请核实开放和入场方式").font(.subheadline).foregroundStyle(.secondary)
+                Text(place.mode + " · 请核实开放和入场方式").font(.subheadline).foregroundStyle(.secondary)
             }
             if let note = trip.reminder(place, on: trip.current) {
                 Label(note, systemImage: "bell").font(.footnote.bold())

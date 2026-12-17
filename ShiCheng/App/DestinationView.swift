@@ -37,10 +37,11 @@ struct DestinationView: View {
             utility
             if let advice = place.ticket {
                 guidance(advice)
-                suggestions(advice)
             } else {
                 basic
             }
+            if place.arrival != nil || place.address != nil { arrivalCard }
+            if let advice = place.ticket { suggestions(advice) }
             if let walk = place.walk, let route = store.guide.trail(walk) {
                 Button {
                     store.selectTrail(walk)
@@ -83,7 +84,7 @@ struct DestinationView: View {
         } message: {
             Text("可以复制地名，联网后在地图里查找实际入口。")
         }
-        .navigationTitle(place.ticket == nil ? "北京名录" : "游玩攻略")
+        .navigationTitle(place.ticket == nil ? "地点指南" : "游玩攻略")
     }
 
     private var utility: some View {
@@ -184,10 +185,18 @@ struct DestinationView: View {
 
     private var basic: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Label("名录收录 · 入场待核实", systemImage: "book.pages").font(.headline)
-            Text("先看下方资料，再向场馆或景区核对当天是否开放、是否接待个人、预约要求和实际入口。这里的停留时间是游玩建议。")
-                .lineSpacing(5)
-            Link("查看地点资料 ↗", destination: place.source).font(.headline)
+            Label(place.mode, systemImage: "ticket").font(.headline)
+            if let unit = place.freeUnit {
+                Text("列入免费开放名录的是「\(unit.name)」。预约、园区门票、特展与体验项目请分别向场馆核实。")
+                    .lineSpacing(5)
+                Link("市文物局免费名录 ↗", destination: unit.url).font(.headline)
+                    .accessibilityIdentifier("destination.freeUnit")
+            } else if let entry = place.entry {
+                Text(entry.note).lineSpacing(5)
+            }
+            Text("核对 \(store.city.checked) · 出发前请确认当天开放和实际票价。")
+                .font(.footnote).foregroundStyle(.secondary)
+            Link("查看地点资料 ↗", destination: place.entry?.url ?? place.source).font(.headline)
                 .accessibilityIdentifier("destination.source")
             NavigationLink("找有详细攻略的地方", value: Panel.directory(nil, detailed: true))
                 .font(.subheadline.weight(.medium)).padding(.vertical, 5)
@@ -195,15 +204,47 @@ struct DestinationView: View {
         .padding(19).paperCard()
     }
 
+    private var arrivalCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label(place.arrival == nil ? "地址参考" : "怎么去", systemImage: "mappin.and.ellipse")
+                .font(.headline)
+            if let address = place.address {
+                Text(address).textSelection(.enabled)
+                    .accessibilityIdentifier("destination.address")
+            }
+            if let info = place.arrival {
+                Text(info.way).lineSpacing(5)
+                if let gate = info.gate, let url = place.entranceURL {
+                    Link(destination: url) {
+                        Label("地图查找 · \(gate)", systemImage: "map")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 46)
+                            .background(Color.canvas, in: Capsule())
+                    }
+                    .accessibilityIdentifier("destination.gate")
+                }
+                Divider()
+                adviceBlock("到访时间", text: info.hours)
+                Link("查看出行资料 ↗", destination: info.url)
+                    .font(.subheadline.bold())
+                    .accessibilityIdentifier("destination.arrival")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(19).paperCard()
+    }
+
     private var references: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if place.ticket?.url != nil {
+            if place.ticket?.url != nil || place.entry?.url != nil {
                 Link("查看地点出处 ↗", destination: place.source)
+            }
+            if place.ticket != nil, let unit = place.freeUnit {
+                Link("市文物局免费名录 ↗", destination: unit.url)
             }
             if let source = place.museum {
                 Link("市文物局场馆资料 ↗", destination: source)
             }
-            Text("地图按区和地名搜索，请核实入口。打开地图和外部网页需联网。")
+            Text("地图按名称搜索，先核对门区再出发。打开地图和外部网页需联网。")
                 .foregroundStyle(.secondary)
         }
         .font(.footnote)

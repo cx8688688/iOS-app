@@ -161,13 +161,14 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(app.segmentedControls.buttons["云端 API"])
         let key = app.secureTextFields["ai.key"]
         tap(key)
-        XCTAssertTrue(app.buttons["收起键盘"].waitForExistence(timeout: 8))
-        capture(name: "19-api-entry")
+        XCTAssertTrue(app.buttons["input.dismiss"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["input.dismiss"].label, "收起键盘")
         key.typeText("simulator-sample")
-        tap(app.buttons["下一项"])
+        capture(name: "19-api-entry")
+        tap(app.buttons["input.next"])
         XCTAssertTrue(app.staticTexts["文本模型"].waitForExistence(timeout: 5))
-        tap(app.buttons["上一项"])
-        tap(app.buttons["收起键盘"])
+        tap(app.buttons["input.previous"])
+        tap(app.buttons["input.dismiss"])
         let text = app.buttons["ai.test.text"]
         let photo = app.buttons["ai.test.vision"]
         reveal(photo, in: app)
@@ -246,13 +247,15 @@ final class PreviewScreenshotUITests: XCTestCase {
         reveal(waist, in: app)
         tap(waist)
         waist.typeText("90")
-        XCTAssertTrue(app.buttons["上一项"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["上一项"].isEnabled)
+        XCTAssertTrue(app.buttons["input.previous"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["input.previous"].label, "上一项")
+        XCTAssertEqual(app.buttons["input.next"].label, "下一项")
+        XCTAssertFalse(app.buttons["input.previous"].isEnabled)
         capture(name: "18-number-pad")
         let pulse = app.textFields["fitness.pulse"]
-        tap(app.buttons["下一项"])
+        tap(app.buttons["input.next"])
         pulse.typeText("70")
-        tap(app.buttons["收起键盘"])
+        tap(app.buttons["input.dismiss"])
         XCTAssertEqual(waist.value as? String, "90")
         XCTAssertEqual(pulse.value as? String, "70")
         let weekly = app.buttons["2–3 次"]
@@ -281,13 +284,13 @@ final class PreviewScreenshotUITests: XCTestCase {
         sleep.typeText("8")
         for (key, value) in [("regularity", "28"), ("steps", "9200"), ("lowZone", "120"),
                              ("highZone", "20"), ("strength", "75"), ("oxygen", "48"), ("fat", "18")] {
-            tap(app.buttons["下一项"])
+            tap(app.buttons["input.next"])
             let field = app.textFields["fitness.\(key)"]
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value)
         }
-        XCTAssertFalse(app.buttons["下一项"].isEnabled)
-        tap(app.buttons["收起键盘"])
+        XCTAssertFalse(app.buttons["input.next"].isEnabled)
+        tap(app.buttons["input.dismiss"])
         let save = app.buttons["fitness.save"]
         reveal(save, in: app)
         capture(name: "11-fitness-input")
@@ -346,10 +349,19 @@ final class PreviewScreenshotUITests: XCTestCase {
 
     @MainActor
     private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        let ready = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, file: file, line: line)
+        let ready: Bool
+        if #available(iOS 18.0, *) {
+            ready = element.wait(for: \.isHittable, toEqual: true, timeout: 25)
+        } else {
+            let check = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element
+            )
+            ready = XCTWaiter.wait(for: [check], timeout: 25) == .completed
+        }
+        guard ready else {
+            capture(name: "00-tap")
+            return XCTFail("控件未进入可点击状态", file: file, line: line)
+        }
         element.tap()
     }
 

@@ -178,15 +178,61 @@ final class AIFlowTests: XCTestCase {
         }
     }
 
-    #if targetEnvironment(simulator)
-    func testAppleProbesForAvailableSimulatorCapabilities() async throws {
+    func testAppleAvailabilityGatesTextAndImageProbesIndependently() async {
+        for status in [DeviceAIStatus.disabled, .unsupportedDevice, .preparing, .requiresUpdate, .unsupportedLanguage, .unavailable] {
+            let disabled = DeviceAIStatus.Capabilities(status: status, images: true)
+            XCTAssertFalse(disabled.canTest(.text))
+            XCTAssertFalse(disabled.canTest(.vision))
+            XCTAssertFalse(status.message.isEmpty)
+        }
+        let textOnly = DeviceAIStatus.Capabilities(status: .ready, images: false)
+        XCTAssertTrue(textOnly.canTest(.text))
+        XCTAssertFalse(textOnly.canTest(.vision))
+        XCTAssertTrue(DeviceAIStatus.Capabilities(status: .ready, images: true).canTest(.vision))
+        let capabilities = await DeviceAIStatus.check()
+        if capabilities.status != .ready { XCTAssertFalse(capabilities.images) }
+        XCTAssertEqual(capabilities.canTest(.text), capabilities.status == .ready)
+        XCTAssertEqual(capabilities.canTest(.vision), capabilities.images)
+    }
+
+    func testAppleProbeFailureDoesNotReportSuccessOrRetry() async {
+        let failure = AIError.localGeneration("本机生成未完成")
+        var calls = [AIProbe]()
+        let local = LocalAIProvider { request, text, image in
+            let kind: AIProbe = image == nil ? .text : .vision
+            XCTAssertEqual(request, .probe)
+            XCTAssertEqual(text, kind.prompt)
+            calls.append(kind)
+            throw failure
+        }
+        for kind in [AIProbe.text, .vision] {
+            do {
+                _ = try await local.probe(kind)
+                XCTFail("模型执行失败时不能报告成功")
+            } catch {
+                XCTAssertEqual(error as? AIError, failure)
+            }
+        }
+        XCTAssertEqual(calls, [.text, .vision])
+    }
+
+    #if canImport(FoundationModels)
+    func testAppleProbesWithWorkingSystemModel() async throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("本系统没有 Foundation Models") }
         let capabilities = await DeviceAIStatus.check()
         guard capabilities.status == .ready else {
-            XCTAssertFalse(capabilities.images)
-            XCTAssertFalse(capabilities.status.message.isEmpty)
-            print("Apple probe: simulator model unavailable, verified disabled mode")
-            return
+            throw XCTSkip("Apple probe: system model unavailable. " + capabilities.status.message)
         }
+        #if targetEnvironment(simulator)
+        do {
+            let control = LanguageModelSession(model: .default)
+            _ = try await control.respond(to: AIProbe.text.prompt)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw XCTSkip("Apple probe: simulator cannot run a direct system prompt. 本机真实生成待在支持的设备上验证。")
+        }
+        #endif
         let local = LocalAIProvider()
         let text = try await local.probe(.text)
         XCTAssertTrue(text, "系统模型未按测试要求返回 OK")

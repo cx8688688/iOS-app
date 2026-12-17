@@ -10,6 +10,10 @@ enum DeviceAIStatus: Equatable, Sendable {
     struct Capabilities: Sendable {
         let status: DeviceAIStatus
         let images: Bool
+
+        func canTest(_ kind: AIProbe) -> Bool {
+            status == .ready && (kind == .text || images)
+        }
     }
 
     static func check() async -> Capabilities {
@@ -47,9 +51,9 @@ enum DeviceAIStatus: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .ready: return "本机模型已就绪，可处理简体中文。"
+        case .ready: return "检测到简体中文模型，请在下方测试实际生成效果。"
         case .requiresUpdate: return "此系统尚不支持本机模型。请检查 iOS 更新和机型要求。"
-        case .unsupportedDevice: return "当前设备不支持 Apple 智能。可使用云端 API 或手动记录。"
+        case .unsupportedDevice: return "此设备暂时无法使用 Apple 智能，请检查机型、地区和可用存储空间。也可选择云端 API 或手动记录。"
         case .disabled: return "请在系统「设置 → Apple 智能与 Siri」中打开 Apple 智能。"
         case .preparing: return "本机模型正在准备。请连接无线局域网和电源，下载完成后重新检查。"
         case .unsupportedLanguage: return "当前模型不支持简体中文，请检查系统和 Siri 语言。"

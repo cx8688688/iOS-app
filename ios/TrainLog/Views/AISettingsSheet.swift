@@ -47,12 +47,12 @@ struct AISettingsSheet: View {
                         if let device {
                             Label(
                                 device.status.message,
-                                systemImage: device.status == .ready ? "checkmark.circle.fill" : "info.circle"
+                                systemImage: device.status == .ready ? "cpu" : "info.circle"
                             )
-                            .foregroundStyle(device.status == .ready ? WellbeingStyle.teal : .secondary)
+                            .foregroundStyle(.secondary)
                             if device.status == .ready {
                                 Label(
-                                    device.images ? "可在本机识别餐食与训练图片" : "当前仅支持本机文字，图片需 iOS 27 及可用视觉模型",
+                                    device.images ? "系统报告支持图片输入，可单独测试识图。" : "当前仅支持本机文字，图片需 iOS 27 及可用视觉模型",
                                     systemImage: device.images ? "photo" : "photo.badge.exclamationmark"
                                 )
                                 .font(.subheadline)
@@ -185,7 +185,9 @@ struct AISettingsSheet: View {
                 device = nil
                 guard isLocal && phase == .active else { return }
                 let current = await DeviceAIStatus.check()
-                if !Task.isCancelled { device = current }
+                guard !Task.isCancelled else { return }
+                device = current
+                feedback = feedback.filter { !$0.value.success || current.canTest($0.key) }
             }
             .onChange(of: draft) { _, _ in resetTest() }
             .onChange(of: newKey) { _, _ in resetTest() }
@@ -283,7 +285,7 @@ struct AISettingsSheet: View {
     }
 
     private func canTest(_ kind: AIProbe) -> Bool {
-        if isLocal { return kind == .text ? device?.status == .ready : device?.images == true }
+        if isLocal { return device?.canTest(kind) == true }
         let model = kind == .text ? draft.textModel : draft.visionModel
         return !deleteKey && draft.endpoint != nil && (!newKey.isEmpty || hasSavedKey) &&
             !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

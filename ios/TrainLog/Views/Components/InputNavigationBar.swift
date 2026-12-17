@@ -19,6 +19,7 @@ struct InputNavigationBar<Field: Hashable>: View {
                 .font(.subheadline.bold())
                 .frame(minHeight: 44)
                 .layoutPriority(1)
+                .accessibilityIdentifier("input.dismiss")
         }
         .padding(.horizontal, 12)
         .background(.regularMaterial)
@@ -36,6 +37,7 @@ struct InputNavigationBar<Field: Hashable>: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(label)
+        .accessibilityIdentifier(offset > 0 ? "input.next" : "input.previous")
         .disabled(next == nil)
     }
 }

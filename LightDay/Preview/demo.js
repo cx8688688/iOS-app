@@ -2,6 +2,9 @@
 const $ = id => document.getElementById(id)
 const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))
 const paths = {
+    history:'<path d="M3 5v5h5"/><path d="M3.5 10a9 9 0 1 1 .5 6"/><path d="M12 7v5l3 2"/>',
+    spark:'<path d="M11 3c1.4 6.2 2.8 7.5 9 9-6.2 1.5-7.6 2.8-9 9-1.5-6.2-2.8-7.5-9-9 6.2-1.5 7.5-2.8 9-9Z"/><path d="M19 2v5m-2.5-2.5h5"/>',
+    cloud:'<path d="M6.8 18H18a4.5 4.5 0 0 0 0-9 6.1 6.1 0 0 0-11.9 1A4 4 0 1 0 6.8 18Z"/>',
     mood:'<circle cx="12" cy="12" r="9.8"/><path d="M8.5 10h.1m6.8 0h.1M7.7 14a5 5 0 0 0 8.6 0"/>',
     body:'<path d="M1 12h5l3-8 4 16 3-12 2 4h5" stroke-width="2.4"/>',
     calendar:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7.5 3v4m9-4v4M3 10h18M8 15h2m4 0h2"/>',
@@ -112,9 +115,9 @@ const scheduled = d => {
 function header() {
     const current=dayAt(day)
     const label=pages[tab]
-    if(tab===0)return `<header class="between header plan-title"><h1>我的计划</h1><div class="flex">${day?"":button("ai",icon("camera",21),"glass icon-btn","拍照记餐")}${button("settings",icon("settings",21),"glass icon-btn","设置")}</div></header>`
+    if(tab===0)return `<header class="between header plan-title"><h1>我的计划</h1><div class="flex">${button("ai",icon("spark",18)+"<span>智能记餐</span>","glass ai-pill","智能记餐，拍照或输入文字")}${button("settings",icon("settings",21),"glass icon-btn","设置")}</div></header>`
     const text=tab<2?button("calendar",`<div class="title"><h1>${label}</h1>${icon("down",17)}</div><p class="sub">${dayKey(day).replaceAll("-",".")} &nbsp;·&nbsp; 星期${weekdays[current.getDay()]}</p>`,"","选择日期"):`<h1>${label}</h1>`
-    const lens=day?button("today","今天","pill glass"):button("ai",icon("camera",21),"glass icon-btn","拍照记餐")
+    const lens=day?button("today","今天","pill glass"):button("ai",icon("spark",21),"glass icon-btn","智能记餐")
     return `<header class="between header">${text}<div class="flex">${tab<2?lens:""}${button("settings",icon("settings",21),"glass icon-btn","设置")}</div></header>`
 }
 function homePlan(){
@@ -218,7 +221,9 @@ function mealList(compact) {
         const rows=compact?"":group.map(m=>button("edit:"+m.id,`<span class="ellipsis">${esc(m.foods.map(f=>f.name).join("、"))}<br><small>${m.time} &nbsp;${esc(m.note)}</small></span><strong style="margin-left:auto;white-space:nowrap">${energy(m.foods)} 千卡</strong>${icon("right",12)}`,"subrow")).join("")
         const plan=menu[menuKey(weekdayNow(),t)]
         const use=plan&&day===0&&!group.length?button("useMenu:"+t,icon("diary",16)+'<span class="ellipsis">'+esc(plan.foods.map(x=>x.name).join("、"))+'</span><b>按餐单记</b>',"use-menu"):""
-        return `<div class="row">${main}${add}</div>`+use+rows
+        const last=!use&&!group.length&&previousMeal(t)
+        const again=last?button("repeatMeal:"+t,icon("history",16)+'<span class="ellipsis">'+esc(last.foods.map(x=>x.name).join("、"))+'</span><b>同上次</b>'+icon("right",12),"use-menu repeat","同上次"+type+"，"+last.foods.map(x=>x.name).join("、")):""
+        return `<div class="row">${main}${add}</div>`+use+again+rows
     }).join("")}</div>`
 }
 function habitCard(d) {
@@ -233,7 +238,7 @@ function home() {
 }
 function journal() {
     const foods=foodsAt(day)
-    const summary=`<div class="between"><div><div class="sub">已摄入 · ${entries(day).length} 条记录</div><div class="total">${energy(foods)} <span style="font-size:18px">千卡</span></div></div>${button("ai",icon("camera",18)+"拍照估算","pill")}</div>`
+    const summary=`<div class="between"><div><div class="sub">已摄入 · ${entries(day).length} 条记录</div><div class="total">${energy(foods)} <span style="font-size:18px">千卡</span></div></div>${button("ai",icon("spark",18)+"智能记餐","pill")}</div>`
     return card(summary+`<div style="margin-top:14px;border-top:1px solid var(--line)">${macros(foods)}</div>`+(foods.some(f=>f.p==null||f.c==null||f.f==null)?`<small>≥ 表示已知合计，— 表示没有数据。</small>`:""))+title("三餐与加餐",button("menu",icon("calendar",16)+"每周餐单","link"))+mealList(false)+button("meal:auto",icon("plus")+"记一餐","primary")
 }
 function plot(series) {
@@ -426,7 +431,7 @@ function ask(label,desc,handler,cancel="close"){
     show(label,`<p class="hint">${esc(desc)}</p>`+submit("确认")+button(cancel,"取消","secondary"),handler,cancel)
 }
 function quick(){
-    show("记录 "+dayLabel(tab>1?0:day),[["meal:auto","记一餐","diary"],["ai","拍照或文字估算","camera"],["weight","记体重","scale"],["water","记饮水","water"]].map(([action,label,id])=>button(action,icon(id)+`<b>${label}</b><span style="margin-left:auto">${icon("right",16)}</span>`,"row panel")).join(""))
+    show("记录 "+dayLabel(tab>1?0:day),[["meal:auto","记一餐","diary"],["ai","智能记餐 · 照片或文字","spark"],["weight","记体重","scale"],["water","记饮水","water"]].map(([action,label,id])=>button(action,icon(id)+`<b>${label}</b><span style="margin-left:auto">${icon("right",16)}</span>`,"row panel")).join(""))
 }
 function weightForm(d) {
     editDay=d
@@ -482,18 +487,159 @@ function openMeal(t,id=null,ai=false,mode="record") {
     }else if(mode==="planned"){
         const plan=menu[menuKey(weekdayNow(),kind)]
         draft={...structuredClone(plan),day:d,id:draft.id,time:draft.time,menuID:plan.id}
+    }else if(mode==="repeat"){
+        const prior=previousMeal(kind)
+        if(!prior||entries(d).some(m=>m.t===kind))return
+        draft.foods=structuredClone(prior.foods)
+        draft.repeated=true
     }
     for(const item of draft.foods)if(item.name)item.original={...item}
     if(ai)recognition()
     else mealForm()
 }
-function recognition(){
-    show("拍照或文字估算",`<div class="panel empty"><img src="${bowlPath}" alt="示例食物" width="132"><b>用示例照片体验核对流程</b><p class="hint">预览不会打开相机或上传数据。原生版支持拍照、相册和文字输入，需自行设置识别服务。</p></div>`+
-        button("reviewAI","预览示例发送内容","primary")+button("backMeal","改为手动填写","secondary"),null,"backMeal")
+const aiGramExample="熟米饭 150 克，鸡蛋 50 克"
+const demoProviders=[
+    {title:"千问 · 北京",host:"dashscope.aliyuncs.com/compatible-mode/v1",text:"qwen-plus",photo:"qwen3-vl-plus"},
+    {title:"DeepSeek",host:"api.deepseek.com",text:"deepseek-flash",photo:"deepseek-flash"}
+]
+let smart, demoSaved=null, demoTrial, trialTimer
+function previousMeal(t){
+    return meals.filter(m=>m.day<day&&m.t===t).sort((a,b)=>b.day-a.day||b.time.localeCompare(a.time))[0]
+}
+function foodByWeight(ingredient,grams){
+    const [name,kcal,p,f,c]=ingredient
+    const scale=x=>x==null?null:Math.round(x*grams/10)/10
+    return mealItem(name,grams+" 克",scale(kcal),scale(p),scale(c),scale(f))
+}
+function foodMatches(raw){
+    if(!raw.trim()||raw.length>2000)return null
+    const list=raw.trim().toLowerCase().replaceAll("牛肉（烤、瘦）","烤瘦牛肉").split(/[，,、;；+\n＋]/)
+    const names={"米饭":"米饭（熟）","熟米饭":"米饭（熟）","白米饭":"米饭（熟）","米饭(熟)":"米饭（熟）","番茄":"西红柿","烤瘦牛肉":"牛肉（烤、瘦）"}
+    if(list.length>40)return null
+    const foods=[]
+    for(const part of list){
+        const text=part.trim(), grams=text.match(/([0-9]+(?:\.[0-9]{1,2})?)\s*(?:克|g)/)
+        if(!grams||grams.index!==0&&grams.index+grams[0].length!==text.length||grams[1].length>12||+grams[1]<1||+grams[1]>3000)return null
+        const key=text.replace(grams[0],"").trim(), match=pantry.find(x=>x[0]===(names[key]||key))
+        if(!match)return null
+        const item=foodByWeight(match,Number(grams[1]))
+        if(item.kcal>10000||[item.p,item.f,item.c].some(x=>x>2000))return null
+        foods.push(item)
+    }
+    return val(foods,f=>f.kcal)<=20000?foods:null
+}
+function recognition(resume=false){
+    if(!resume)smart={text:"",photo:false,cloud:false}
+    const context=templateDay==null?(draft.day===0?"今天":dayKey(draft.day)):"每周"+"一二三四五六日"[templateDay]
+    const method=button("method:0","本机",smart.cloud?"":"on")+button("method:1","自己的 API",smart.cloud?"on":"")
+    show("智能记餐",`<div class="between"><div class="flex caption">${icon("calendar",16)}${context} · ${types[draft.t]}</div>
+        ${button("configure:meal",icon("settings",16)+"识别设置","link")}</div>
+        <div class="tabs">${method}</div><section class="panel ai-input">
+        <div class="between"><h3><label for="mealText">吃了什么？</label></h3>${button("aiExample","填入示例","link")}</div>
+        <textarea id="mealText" rows="2" maxlength="2000" placeholder="例如熟米饭 150 克，鸡蛋 50 克">${esc(smart.text)}</textarea>
+        <div class="between ai-photo">${smart.photo?`<img src="${bowlPath}" alt="示例餐碗">${button("aiPhoto","移除示例图","link danger-text")}`:
+            (smart.cloud?"":button("aiLibrary",icon("search",16)+"查食物表","secondary"))+button("aiPhoto",icon("camera",18)+"示例照片","secondary")}</div>
+        </section><div id="aiDetails" aria-live="polite"></div><div id="aiNext"></div>
+        <p class="hint">先生成草稿，核对后再保存。预览只在此页换算克数或展示示例，不访问相机和网络。</p>`+
+        button("leaveAI","返回手动填写","secondary"),null,"leaveAI")
+    $("mealText").oninput=e=>{smart.text=e.target.value;updateRecognition()}
+    updateRecognition()
+}
+function updateRecognition(){
+    const {text,photo,cloud}=smart, matched=photo?null:foodMatches(text)
+    const canPreview=matched||photo&&(!text.trim()||text.trim()==="三文鱼杂粮饭一碗")
+    const provider=demoProviders[demoSaved]
+    let detail, action
+    if(cloud){
+        detail=`<h3 class="flex">${icon("cloud",19)}自己的 API</h3><p class="hint">${provider?provider.title+" · "+(photo?provider.photo:provider.text):"请先在识别设置中选择服务示例。"}</p>${button("configure:meal","配置或测试 API","link")}`
+        action=provider?button("reviewAI","预览要发送的内容","primary"):button("configure:meal","打开识别设置","primary")
+    }else if(matched){
+        detail=`<h3 class="flex">${icon("scale",18)}食物表换算 · 不联网</h3>${matched.map(f=>row(esc(f.name)+" "+f.portion,f.kcal+" 千卡")).join("")}
+            <div class="line"><strong>合计</strong><strong>${energy(matched)} 千卡</strong></div>
+            <p class="hint">按可食重量换算，另加的油和调味料需单独记录。</p>`
+        action=button("useAI",icon("plus",18)+"加入用餐草稿","primary")
+    }else{
+        detail=`<h3 class="flex">${icon("spark",19)}Apple 智能 · 本机估算</h3>
+            <p class="hint">支持的 iPhone 可直接处理文字和照片。网页预览仅展示示例结果。</p>`
+        action=button("useAI","在本机估算 · 演示","primary")
+    }
+    if(!canPreview&&(text.trim()||photo))detail+='<p class="hint ai-warning">预览未匹配整餐。请给每项食物标明克数，或单独试用示例照片。</p>'
+    $("aiDetails").innerHTML='<section class="panel ai-details">'+detail+'</section>'
+    $("aiNext").innerHTML=action
+    $("aiNext").querySelector("button").disabled=!canPreview&&(!cloud||!!provider)
+    $("editor").querySelector('[data-do="aiExample"]').hidden=!!(text||photo)
 }
 function reviewExample(){
-    show("发送前确认",card(row("演示服务","本地样例，无网络请求")+`<p class="hint">原生版会显示实际服务地址和模型，只发送你选择的内容与食物估算指令。</p><img src="${bowlPath}" alt="示例餐碗" style="width:140px;display:block;margin:14px auto"><p>三文鱼杂粮饭一碗</p>`)+button("useAI","查看示例估算","primary"),null,"backMeal")
+    const provider=demoProviders[demoSaved]
+    if(!provider||!smart.cloud)return
+    show("发送前确认",`<section class="panel ai-details"><h3>发送到 · 预览</h3>
+        <p class="endpoint">https://${provider.host}/chat/completions</p>${row("模型",smart.photo?provider.photo:provider.text)}</section>
+        <section class="panel ai-details"><h3>本次发送内容</h3>
+        ${smart.photo?`<img src="${bowlPath}" alt="示例餐碗" width="120">`:""}
+        ${smart.text?`<p class="ai-desc">${esc(smart.text)}</p>`:""}</section>
+        <p class="hint">此处只演示。真机确认后还将发送估算指令并使用密钥认证，服务商可能收费。不附加身体档案、心情、活动能量或日记。</p>`+
+        button("useAI","查看示例估算 · 不联网","primary")+button("resumeAI","返回修改","secondary"),null,"resumeAI")
 }
+function useRecognition(){
+    const items=smart.photo?[mealItem("三文鱼杂粮饭","1 碗",668,42.5,83.8,18.3)]:foodMatches(smart.text)
+    if(!items)return
+    const label=smart.cloud?"接口演示":smart.photo?"本机演示":"按克数换算"
+    appendFood(items,label)
+}
+function showConfig(from){
+    demoTrial={from,index:demoSaved??0,invalid:false,results:{},active:""}
+    configForm()
+}
+function configForm(preserve=false){
+    const {index,from,active,results,invalid}=demoTrial
+    const pos=preserve?$("sheet").scrollTop:0
+    const provider=demoProviders[index]
+    const trial=(id,label,info)=>{
+        const running=id===active
+        const feedback=running?"测试中…":results[id]||info
+        return `<div class="trial"><div><b>${label}</b><small class="${results[id]?.startsWith("测试通过")?"green":results[id]?.startsWith("HTTP")?"danger-text":""}">${feedback}</small></div>${button(running?"demoStop":"demoTrial:"+id,running?"取消":"测试"+(id==="device"?"本机":id==="text"?"文字":"图片"),"chip")}</div>`
+    }
+    const local=id=>`<div class="trial">${button(active===id?"demoStop":"demoTrial:"+id,active===id?"取消":id==="device"?"本机文字":"本机图片","chip")}
+        ${results[id]?`<small class="${results[id].startsWith("测试通过")?"green":""}">${results[id]}</small>`:""}</div>`
+    const example=demoProviders.map((p,i)=>button("service:"+i,p.title,i===index?"on":"")).join("")
+    show("识别设置",`<p class="hint demo-note">离线演示 · 无需密钥，不会发出请求</p>
+        <section class="panel ai-details demo-device"><b>Apple 智能</b>${local("device")}${local("devicePhoto")}</section>
+        <section class="panel ai-details"><h3>自己的 API</h3><div class="tabs">${example}</div>
+        <p class="endpoint">https://${provider.host}/chat/completions</p>
+        <div class="demo-models"><div><small>文本模型</small><b>${provider.text}</b></div>
+        <div><small>视觉模型</small><b>${provider.photo}</b></div></div>
+        <div class="between ai-key"><span class="caption">API Key · ${invalid?"失效示例":"有效示例"}</span>${button("demoFail",invalid?"恢复有效":"模拟失效","link")}</div></section>
+        <section class="panel ai-details"><h3>快速测试 API</h3>
+        ${trial("text","文字","熟米饭 100 克")}${trial("photo","图片","内置餐碗示例图")}
+        <p class="hint">真机每次只发送固定样例和估算指令，可能产生费用。通过后仍需自行核对份量。</p>
+        </section>${button("saveDemo","使用此示例","primary")}`,null,"leaveConfig")
+    if(active)for(const ctrl of $("editor").querySelectorAll("button"))ctrl.disabled=ctrl.dataset.do!=="demoStop"
+    if(invalid)$("editor").querySelector('[data-do="saveDemo"]').disabled=true
+    $("sheet").scrollTop=pos
+}
+function configExit(save){
+    clearTimeout(trialTimer)
+    const {index,from}=demoTrial
+    if(save)demoSaved=index
+    demoTrial=null
+    if(from==="meal"){
+        if(save)smart.cloud=true
+        recognition(true)
+    }else settings()
+}
+function startTrial(id){
+    if(demoTrial.active)return
+    demoTrial.active=id
+    delete demoTrial.results[id]
+    configForm(true)
+    trialTimer=setTimeout(()=>{
+        if(!demoTrial||demoTrial.active!==id)return
+        demoTrial.active=""
+        demoTrial.results[id]=demoTrial.invalid&&!id.startsWith("device")?"HTTP 401 · 请核对密钥":"测试通过 · 演示"
+        configForm(true)
+    },600)
+}
+
 function readDraft(){
     const f=controls()
     if(f.date)draft.day=dateIndex(f.date)
@@ -507,9 +653,10 @@ function readDraft(){
         }
     })
 }
-function appendFood(...items){
+function appendFood(items,label=""){
     const rows=draft.foods.filter(x=>x.name||x.kcal!==""||x.portion||x.p!=null||x.c!=null||x.f!=null)
     if(rows.length+items.length>40){toast("每餐最多记录 40 项");return}
+    if(label)draft.example=label
     draft.foods=rows.concat(items.map(item=>({...item,original:{...item}})))
     mealForm()
 }
@@ -521,15 +668,15 @@ function mealForm(){
     ${number("热量 · 千卡",`kcal${i}`,x.kcal,0,10000,"any")}
     ${x.original?`<div style="margin:8px 0"><small>按原份量换算热量和营养素</small><div class="wrap" style="margin-top:6px">${[.5,1,1.5,2].map(n=>button("scaleFood:"+i+":"+n,n+"×","chip")).join("")}</div></div>`:""}
     <details><summary>营养素（克，可选）</summary><div class="triple">${["p","c","f"].map((n,k)=>`<label>${["蛋白质","碳水","脂肪"][k]}<input type="number" min="0" max="2000" step="any" inputmode="decimal" value="${x[n]??""}" name="${n+i}"></label>`).join("")}</div></details></div>`).join("")
-    const ai=sourceID||draft.example?"":button("aiFromDraft",icon("camera",17)+"拍照估算","primary")
+    const ai=sourceID||draft.example?"":button("aiFromDraft",icon("spark",17)+"智能记餐","primary")
     const extras=draft.foods.length>=40?"":`<div class="${ai?"tiles":""}">${button("library",icon("search",16)+"常用食物","secondary")}${ai}</div>`
     const planning=templateDay!==null
-    const heading=planning?"每周"+"一二三四五六日"[templateDay]+" · "+types[draft.t]:sourceID?"编辑用餐":draft.menuID?"核对今天这餐":"记一餐"
+    const heading=planning?"每周"+"一二三四五六日"[templateDay]+" · "+types[draft.t]:sourceID?"编辑用餐":draft.repeated?"核对上次餐食":draft.menuID?"核对今天这餐":"记一餐"
     const fields=planning?`<p class="hint">仅保存到餐单，不计入日记。</p>`:`<div class="tabs">${type}</div><input type="hidden" name="kind" value="${draft.t}">
     ${field("用餐日期","date",dayKey(draft.day),`type="date" min="1970-01-02" max="${dayKey(0)}" required`)}
     ${field("用餐时间","time",draft.time,'type="time" required')}`
     show(heading,`<div class="panel">${fields}${extras}</div>`+
-    (draft.example?`<div class="panel"><b>核对估算 · 演示</b><p class="hint">示例份量和用油量有偏差，请在保存前修改。</p></div>`:"")+foodRows+
+    (draft.example?`<div class="panel"><b>核对估算 · ${esc(draft.example)}</b><p class="hint">核对份量和用油。调整倍数会同步换算热量和已有营养素。</p></div>`:"")+foodRows+
     (draft.foods.length>=40?"":button("plusFood",icon("plus",17)+"再加一种食物","secondary"))+
     `<input class="full" placeholder="备注（可选）" name="note" maxlength="500" value="${esc(draft.note)}">`+
     submit(planning?"保存到每周餐单":sourceID?"保存修改":"确认保存这餐")+(sourceID?button("deleteMeal",planning?"移出每周餐单":"删除这餐","danger"):""),
@@ -538,6 +685,7 @@ function mealForm(){
         if(!draft.foods.every(x=>x.name&&x.kcal!=="")||energy(draft.foods)>20000){toast("请检查各项名称、热量和总量");return}
         if(draft.day>0||!Number.isFinite(draft.day)){toast("请检查日期");return}
         if(!planning&&draft.day===0 && draft.time>new Date().toTimeString().slice(0,5)){toast("请检查用餐时间，暂不能记录未来的餐食");return}
+        delete draft.repeated
         for(const item of draft.foods)delete item.original
         if(planning){
             menu[menuKey(templateDay,draft.t)]=structuredClone(draft)
@@ -555,29 +703,35 @@ function mealForm(){
         commit("已保存"+types[draft.t]+" · "+energy(draft.foods)+" 千卡",true)
     },"cancelMeal")
 }
-function library(){
+function library(choosing=false){
     const seen=new Set(), combos=new Set()
-    const full=meals.slice().reverse().filter(m=>{const name=m.foods.map(x=>x.name).join("、");return m.foods.length>1&&!combos.has(name)&&combos.add(name)}).slice(0,4)
-    const recent=meals.slice().reverse().flatMap(meal=>meal.foods).filter(item=>!seen.has(item.name)&&seen.add(item.name)).slice(0,6)
+    const source=choosing?[]:meals.slice().reverse()
+    const full=source.filter(m=>{const name=m.foods.map(x=>x.name).join("、");return m.foods.length>1&&!combos.has(name)&&combos.add(name)}).slice(0,4)
+    const recent=source.flatMap(meal=>meal.foods).filter(item=>!seen.has(item.name)&&seen.add(item.name)).slice(0,6)
     const items=(arr,fn)=>`<div class="panel">${arr.map(fn).join("")}</div>`
     show("常用食物",`<input type="search" name="search" class="full" placeholder="搜索食物" aria-label="搜索食物">`+
         (full.length?`<h3>最近整餐 · 仅复制食物与份量</h3>`+items(full,(m,i)=>button("combo:"+i,`<span class="ellipsis">${esc(m.foods.map(x=>x.name).join("、"))}</span><small style="white-space:nowrap">${energy(m.foods)} 千卡</small>`,"subrow")):"")+
         (recent.length?`<h3>最近添加 · 沿用上次份量</h3>`+items(recent,(f,i)=>button("reuse:"+i,`<span class="ellipsis">${esc(f.name)}</span><small style="white-space:nowrap">${f.kcal} 千卡</small>`,"subrow")):"")+
-        `<h3>每 100 克可食部</h3>`+items(pantry,([name,kcal],i)=>button("pick:"+i,`<span>${name}</span><small>${kcal} 千卡</small>`,"subrow"))+
-        `<p class="hint">单一食材估算，调料和用油另计。未找到时可返回手动填写。</p>`,null,"backMeal")
+        `<h3>每 100 克可食部</h3>`+items(pantry,([name,kcal],i)=>button((choosing?"aiIngredient:":"ingredient:")+i,`<span>${name}</span><small>${kcal} 千卡</small>`,"subrow"))+
+        `<p class="hint">单一食材估算，调料和用油另计。未找到时可返回手动填写。</p>`,null,choosing?"resumeAI":"backMeal")
     $("editor").elements.search.oninput=e=>{
         for(const el of $("editor").querySelectorAll(".subrow"))el.hidden=!el.textContent.includes(e.target.value.trim())
     }
-    $("editor").querySelectorAll('[data-do^="combo:"]').forEach((el,i)=>{el.onclick=e=>{e.stopPropagation();appendFood(...full[i].foods)}})
-    $("editor").querySelectorAll('[data-do^="reuse:"]').forEach((el,i)=>{el.onclick=e=>{e.stopPropagation();appendFood({...recent[i]})}})
+    $("editor").querySelectorAll('[data-do^="combo:"]').forEach((el,i)=>{el.onclick=e=>{e.stopPropagation();appendFood(full[i].foods)}})
+    $("editor").querySelectorAll('[data-do^="reuse:"]').forEach((el,i)=>{el.onclick=e=>{e.stopPropagation();appendFood([recent[i]])}})
 }
-function gramsForm(index) {
-    const [name,kcal,p,f,c]=pantry[index]
+function gramsForm(index,choosing=false) {
+    const [name,kcal]=pantry[index]
     show(name,card(number("可食重量 · 克","grams",100,1,3000,"any")+row("本次估算",`<span id="scaled">${kcal}</span> 千卡`))+submit("加入这餐"),f1=>{
-        const scale=x=>x==null?null:round1(x*Number(f1.grams)/100)
-        if(scale(kcal)>10000){toast("请核对克数");return}
-        appendFood(mealItem(name,f1.grams+" 克",scale(kcal),scale(p),scale(c),scale(f)))
-    },"libraryBack")
+        const item=foodByWeight(pantry[index],Number(f1.grams))
+        if(item.kcal>10000||[item.p,item.c,item.f].some(x=>x>2000)){toast("请核对克数");return}
+        if(choosing){
+            const updated=[smart.text.trim(),item.name+" "+item.portion].filter(Boolean).join("，")
+            if(updated.length>2000){toast("请将描述缩短至 2000 字以内");return}
+            smart.text=updated
+            recognition(true)
+        }else appendFood([item])
+    },choosing?"aiLibrary":"libraryBack")
     $("editor").elements.grams.oninput=e=>$("scaled").textContent=round1(kcal*Number(e.target.value)/100)
 }
 let pendingPlan
@@ -641,13 +795,14 @@ function details(){
 }
 function settings(){
     show("设置",`<section class="panel stack"><h2>Poise · 交互预览</h2><p class="hint">在这个页面可以试着记餐、称重、调整目标。所有输入只留在当前页面，刷新恢复示例。请勿填写真实健康隐私或密钥。</p></section>`+
-        card(`<h3>苹果健康与饮食识别</h3><p class="hint">在原生 iPhone 应用中，可选择读取活动能量，或配置自己的饮食识别服务。此预览不申请设备权限或访问网络。</p>`)+
+        button("configure:settings",icon("spark",19)+"饮食识别与 API 测试","secondary")+
+        card(`<h3>本机与第三方识别</h3><p class="hint">可按克数直接换算。支持的设备可用 Apple 智能，也可手动配置自己的 API。预览不读取苹果健康，不接受真实密钥。</p>`)+
         button("empty","体验空白日记","primary")+button("reset","恢复演示记录","secondary"))
 }
 function reset(empty){
     if(empty){meals=[];records={};water={};schedule=[];checks={};menu={};waterGoal=0;moods={};bodies={}}
     else sample()
-    bodyDraft=null
+    bodyDraft=demoSaved=smart=null
     tab=day=metric=0;selected=null;range=30;allRows=false
     commit(empty?"已切换到空白日记":"演示记录已恢复",true)
 }
@@ -693,6 +848,7 @@ function dispatch(action){
         case "menuDay":openMenu(n);break
         case "editMenu":openMeal(value,null,false,"template");break
         case "useMenu":openMeal(value,null,false,"planned");break
+        case "repeatMeal":openMeal(value,null,false,"repeat");break
         case "meal":openMeal(value);break
         case "edit":openMeal("auto",n);break
         case "type":$("editor").elements.kind.value=n;$("editor").querySelectorAll(".tabs button").forEach(el=>{el.classList.toggle("on",el.dataset.do===action);el.setAttribute("aria-pressed",String(el.dataset.do===action))});break
@@ -732,12 +888,41 @@ function dispatch(action){
             break
         }
         case "library":readDraft();library();break
+        case "aiLibrary":library(true);break
+        case "aiIngredient":gramsForm(n,true);break
         case "libraryBack":library();break
-        case "pick":gramsForm(n);break
+        case "ingredient":gramsForm(n);break
         case "ai":openMeal("auto",null,true);break
         case "aiFromDraft":readDraft();recognition();break
+        case "aiExample":smart.text=aiGramExample;recognition(true);break
+        case "aiPhoto":smart.photo=!smart.photo;recognition(true);break
+        case "method":smart.cloud=!!n;recognition(true);break
         case "reviewAI":reviewExample();break
-        case "useAI":draft.example=true;appendFood(mealItem("三文鱼杂粮饭","1 碗",668,42.5,83.8,18.3));break
+        case "resumeAI":recognition(true);break
+        case "leaveAI":
+            if(smart.photo||smart.text)ask("放弃这次估算？","清除这次输入，返回用餐草稿。",()=>mealForm(),"resumeAI")
+            else mealForm()
+            break
+        case "configure":showConfig(value);break
+        case "service":
+            if(demoTrial.index!==n){
+                demoTrial.index=n
+                demoTrial.invalid=false
+                demoTrial.results={device:demoTrial.results.device,devicePhoto:demoTrial.results.devicePhoto}
+                configForm(true)
+            }
+            break
+        case "demoFail":demoTrial.invalid=!demoTrial.invalid;demoTrial.results={device:demoTrial.results.device,devicePhoto:demoTrial.results.devicePhoto};configForm(true);break
+        case "demoTrial":startTrial(value);break
+        case "demoStop":
+            clearTimeout(trialTimer)
+            demoTrial.results[demoTrial.active]="已取消测试"
+            demoTrial.active=""
+            configForm(true)
+            break
+        case "saveDemo":configExit(true);break
+        case "leaveConfig":configExit(false);break
+        case "useAI":useRecognition();break
         case "range":range=n;selected=null;allRows=false;render();break
         case "metric":metric=n;selected=null;render();break
         case "all":allRows=!allRows;render();break
@@ -784,3 +969,5 @@ fit()
 sample()
 tab=Math.max(0,["#today","#journal","#trends","#plan"].indexOf(location.hash))
 render()
+if(location.hash==="#smart")openMeal("auto",null,true)
+if(location.hash==="#api")showConfig("settings")

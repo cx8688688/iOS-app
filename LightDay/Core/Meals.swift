@@ -69,6 +69,16 @@ struct Meal: Identifiable, Codable, Equatable {
             : [MealType.breakfast: 480, .lunch: 720, .dinner: 1080, .snack: 930][kind] ?? 720
         return Meal(day: day, minute: minute, type: kind, foods: [])
     }
+
+    func repeated(on day: Day, now: Date = Date()) -> Meal {
+        var result = Meal.new(day: day, type: type, now: now)
+        result.foods = foods.map { food in
+            var copy = food
+            copy.id = UUID()
+            return copy
+        }
+        return result
+    }
 }
 
 struct MenuEntry: Codable, Identifiable, Equatable {
@@ -79,16 +89,11 @@ struct MenuEntry: Codable, Identifiable, Equatable {
     var valid: Bool { (0...6).contains(weekday) && recipe.menuID == nil && recipe.valid }
 
     func draft(on day: Day, now: Date = Date()) -> Meal {
-        var result = Meal.new(day: day, type: recipe.type, now: now)
+        var result = recipe.repeated(on: day, now: now)
         result.menuID = id
         result.note = recipe.note
         result.sourceText = recipe.sourceText
         result.uncertainties = recipe.uncertainties
-        result.foods = recipe.foods.map { item in
-            var copy = item
-            copy.id = UUID()
-            return copy
-        }
         return result
     }
 }

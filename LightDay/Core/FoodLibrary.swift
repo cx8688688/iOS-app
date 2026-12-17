@@ -52,6 +52,39 @@ struct Ingredient: Identifiable {
     ]
 }
 
+extension MealEstimate {
+    static let gramExample = "熟米饭 150 克，鸡蛋 50 克"
+
+    static func fromLibrary(_ description: String) -> MealEstimate? {
+        guard description.count <= 2000 else { return nil }
+        let lines = description.trimmed.lowercased()
+            .replacingOccurrences(of: "牛肉（烤、瘦）", with: "烤瘦牛肉")
+            .components(separatedBy: CharacterSet(charactersIn: "，,、;；+\n＋"))
+        guard (1...40).contains(lines.count) else { return nil }
+        var foods: [Food] = []
+        for line in lines {
+            let part = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !part.isEmpty,
+                  let range = part.range(of: #"[0-9]+(?:\.[0-9]{1,2})?\s*(?:克|g)"#, options: .regularExpression),
+                  range.lowerBound == part.startIndex || range.upperBound == part.endIndex,
+                  let grams = String(part[range].dropLast()).decimal else { return nil }
+            let raw = part.replacingCharacters(in: range, with: "").trimmed
+            let name: String
+            switch raw {
+            case "米饭", "熟米饭", "白米饭", "米饭(熟)": name = "米饭（熟）"
+            case "番茄": name = "西红柿"
+            case "烤瘦牛肉": name = "牛肉（烤、瘦）"
+            default: name = raw
+            }
+            guard let item = Ingredient.library.first(where: { $0.name == name })?.food(grams: grams) else {
+                return nil
+            }
+            foods.append(item)
+        }
+        return try? checked(foods, warnings: ["按本机食物表和可食重量换算，未计入额外用油或调味料。"])
+    }
+}
+
 struct FoodRow: Identifiable, Equatable {
     var id = UUID()
     private(set) var original: Food?

@@ -41,6 +41,13 @@ enum KeychainService {
         guard status == errSecSuccess else { throw AccessError(status: status) }
     }
 
+    static func contains(_ account: String) throws -> Bool {
+        let status = SecItemCopyMatching(query(for: account) as CFDictionary, nil)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw AccessError(status: status) }
+        return true
+    }
+
     static func read(for account: String) throws -> String {
         var filter = query(for: account)
         filter[kSecReturnData as String] = true

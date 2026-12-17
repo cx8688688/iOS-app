@@ -57,4 +57,90 @@ final class RecognitionTests: XCTestCase {
             XCTAssertThrowsError(try MealEstimate.parse(reply(content)))
         }
     }
+
+    func testGramExampleAndLibraryRoundTrip() throws {
+        let result = try XCTUnwrap(MealEstimate.fromLibrary(MealEstimate.gramExample))
+        XCTAssertEqual(result.foods.map(\.name), ["米饭（熟）", "鸡蛋"])
+        XCTAssertEqual(result.foods.map(\.kcal), [174, 69.5])
+        XCTAssertNil(result.foods[0].protein)
+        XCTAssertFalse(result.warnings.isEmpty)
+        XCTAssertEqual(result.foods.compactMap { FoodRow($0).food }, result.foods)
+        let reverse = try XCTUnwrap(MealEstimate.fromLibrary(" 150G 熟米饭 + 50 克鸡蛋\n番茄 115.5g "))
+        XCTAssertEqual(reverse.foods.map(\.kcal), [174, 69.5, 26.6])
+        for ingredient in Ingredient.library {
+            let match = try XCTUnwrap(MealEstimate.fromLibrary(ingredient.name + "100克"), ingredient.name)
+            XCTAssertEqual(match.foods.first?.kcal, ingredient.kcal)
+        }
+    }
+
+    func testLibraryNeverDropsAnUnmatchedFoodOrGuessesAPortion() {
+        for invalid in ["", "米饭", "米饭2碗", "米饭 0 克", "生米 100 克", "-20g 苹果", "苹果 3001 克",
+                        "米饭 125 克，炒菜", "米饭100g 和鸡蛋50g", "米饭100g + 鸡蛋", "100克米饭50克",
+                        "鸡蛋 1.002 g", "米饭100克，", "米饭 100g，未知 100g",
+                        Array(repeating: "鸡蛋1克", count: 41).joined(separator: "、")] {
+            XCTAssertNil(MealEstimate.fromLibrary(invalid), invalid)
+        }
+    }
+
+    func testOnDeviceAvailabilityAndGeneratedOutputBounds() throws {
+        for status: AppleMealSupport in [.olderSystem, .ineligible, .disabled, .preparing, .language, .unavailable] {
+            XCTAssertFalse(status.supports(photo: false))
+            XCTAssertFalse(status.supports(photo: true))
+            XCTAssertFalse(status.detail.isEmpty)
+        }
+        XCTAssertTrue(AppleMealSupport.ready(images: false).textAvailable)
+        XCTAssertFalse(AppleMealSupport.ready(images: false).supports(photo: true))
+        XCTAssertTrue(AppleMealSupport.ready(images: true).supports(photo: true))
+        let item = Food(name: "餐", portion: "", kcal: 8_000)
+        XCTAssertThrowsError(try MealEstimate.checked([], warnings: []))
+        XCTAssertThrowsError(try MealEstimate.checked([item, item, item], warnings: []))
+        XCTAssertThrowsError(try MealEstimate.checked([item], warnings: [String(repeating: "字", count: 301)]))
+        XCTAssertThrowsError(try MealEstimate.checked([Food(name: "餐", portion: "", kcal: .infinity)], warnings: []))
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let apple = AppleFoodResult(name: " 鸡蛋 ", portion: " 50 克 ", kcal: 70,
+                                        proteinGrams: nil, carbsGrams: nil, fatGrams: nil)
+            let result = try AppleMealResult(items: [apple], uncertainties: ["需确认份量"]).estimate()
+            XCTAssertEqual(result.foods.first?.name, "鸡蛋")
+            XCTAssertEqual(result.foods.first?.portion, "50 克")
+            XCTAssertNil(result.foods.first?.fat)
+            XCTAssertEqual(result.warnings, ["需确认份量"])
+            XCTAssertThrowsError(try AppleMealResult(items: [], uncertainties: []).estimate())
+        }
+        #endif
+    }
+
+    func testPreviousMealUsesCalendarOrderAndCreatesAnIndependentDraft() throws {
+        let today = Day()
+        let food = Food(name: "鸡蛋", portion: "50 克", kcal: 69.5, protein: 6.6)
+        let previous = Meal(day: today.adding(-2), minute: 510, type: .breakfast, foods: [food],
+                            note: "私人备注", sourceText: "原始识别文字", uncertainties: ["仅本次"], menuID: UUID())
+        var diary = Diary()
+        diary.set(previous)
+        diary.set(Meal(day: today.adding(-2), minute: 460, type: .breakfast, foods: [food]))
+        diary.set(Meal(day: today.adding(-4), minute: 530, type: .breakfast, foods: [food]))
+        diary.set(Meal(day: today.adding(-1), minute: 690, type: .lunch, foods: [food]))
+        diary.set(Meal(day: today.adding(1), minute: 480, type: .breakfast, foods: [food]))
+        XCTAssertNil(diary.previousMeal(.dinner, before: today))
+        XCTAssertNil(diary.previousMeal(.breakfast, before: today.adding(-4)))
+        let found = try XCTUnwrap(diary.previousMeal(.breakfast, before: today))
+        XCTAssertEqual(found, previous)
+        let copy = found.repeated(on: today, now: today.date)
+        XCTAssertTrue(diary.entries(today).isEmpty)
+        XCTAssertNotEqual(copy.id, previous.id)
+        XCTAssertNotEqual(copy.foods[0].id, previous.foods[0].id)
+        XCTAssertEqual(copy.foods[0].protein, food.protein)
+        XCTAssertEqual(copy.kcal, previous.kcal)
+        XCTAssertEqual(copy.type, .breakfast)
+        XCTAssertEqual(copy.minute, 720)
+        XCTAssertEqual(copy.note, "")
+        XCTAssertEqual(copy.sourceText, "")
+        XCTAssertTrue(copy.uncertainties.isEmpty)
+        XCTAssertNil(copy.menuID)
+        diary.set(copy)
+        diary.set(copy)
+        XCTAssertEqual(diary.entries(today), [copy])
+        XCTAssertEqual(diary.previousMeal(.breakfast, before: today), previous)
+        try diary.validated()
+    }
 }

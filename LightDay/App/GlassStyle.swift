@@ -157,7 +157,7 @@ struct Meter: View {
             Capsule().fill(track)
                 .overlay(alignment: .leading) {
                     Capsule().fill(color)
-                        .frame(width: bounds.size.width * CGFloat(min(1, max(0, ratio))))
+                        .frame(width: max(0, bounds.size.width) * CGFloat(min(1, max(0, ratio))))
                         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: ratio)
                 }
         }

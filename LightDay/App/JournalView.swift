@@ -32,7 +32,7 @@ struct JournalView: View {
                 }
                 Spacer()
                 Button { model.openMeal(ai: true) } label: {
-                    Label("拍照估算", systemImage: "camera.fill")
+                    Label("智能记餐", systemImage: "sparkles")
                         .font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44)
                         .foregroundStyle(Palette.ink).background(Palette.sun, in: Capsule())
                 }
@@ -122,6 +122,25 @@ struct MealList: View {
                     }
                     .buttonStyle(.plain).padding(.bottom, 10)
                     .accessibilityIdentifier("menu.use.\(type.rawValue)")
+                } else if entries.isEmpty, let previous = model.diary.previousMeal(type, before: model.day) {
+                    Button {
+                        model.editor = .meal(previous.repeated(on: model.day), ai: false)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                            Text(verbatim: previous.summary).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text("同上次").fontWeight(.semibold)
+                            Image(systemName: "chevron.right").font(.caption2)
+                        }
+                        .font(.footnote)
+                        .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Palette.input, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain).padding(.bottom, 10)
+                    .accessibilityLabel("沿用上次\(type.title)，\(previous.summary)")
+                    .accessibilityHint("只复制食物与份量，核对后保存")
+                    .accessibilityIdentifier("meal.repeat.\(type.rawValue)")
                 }
                 if !compact {
                     ForEach(entries) { meal in

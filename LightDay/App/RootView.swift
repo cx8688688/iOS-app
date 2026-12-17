@@ -55,7 +55,7 @@ struct RootView: View {
         }
         .confirmationDialog("记录 \(contextDay.label)", isPresented: $showingActions, titleVisibility: .visible) {
             Button("记一餐") { model.openMeal() }
-            Button("拍照或文字估算") { model.openMeal(ai: true) }
+            Button("智能记餐 · 照片或文字") { model.openMeal(ai: true) }
             Button("记体重") { model.editor = .weight(contextDay) }
             Button("记饮水") { model.editor = .water(contextDay) }
             Button("取消", role: .cancel) {}
@@ -70,9 +70,20 @@ struct RootView: View {
             if model.tab == .today {
                 Text("我的计划").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                if model.day == model.today {
-                    IconButton(icon: "camera.viewfinder", title: "拍照记餐") { model.openMeal(ai: true) }
+                Button { model.openMeal(ai: true) } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label("智能记餐", systemImage: "sparkles")
+                            .font(.subheadline.bold()).fixedSize().padding(.horizontal, 14)
+                        Label("记餐", systemImage: "sparkles")
+                            .font(.subheadline.bold()).fixedSize().padding(.horizontal, 10)
+                        Image(systemName: "sparkles").font(.headline)
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .liquid(interactive: true)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("智能记餐，拍照或输入文字")
+                .accessibilityIdentifier("home.recognize")
             } else if model.tab == .journal {
                 Button { model.editor = .day } label: {
                     VStack(alignment: .leading, spacing: 3) {
@@ -94,7 +105,7 @@ struct RootView: View {
                         .frame(minHeight: 44).liquid(interactive: true)
                         .buttonStyle(.plain)
                 } else {
-                    IconButton(icon: "camera.viewfinder", title: "拍照记餐") { model.openMeal(ai: true) }
+                    IconButton(icon: "sparkles", title: "智能记餐") { model.openMeal(ai: true) }
                 }
             } else {
                 Text(model.tab.rawValue).font(.largeTitle.bold())

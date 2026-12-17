@@ -1,50 +1,15 @@
 import SwiftUI
 
-private final class RefuseRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
-    ) { completionHandler(nil) }
-}
-
-private extension MealRequest {
-    func estimate() async throws -> MealEstimate {
-        let secret = try KeychainService.read(for: endpoint.account)
-        guard !secret.isEmpty else { throw InputError("请先在识别设置中保存此地址的密钥。") }
-        var request = URLRequest(url: endpoint.url, timeoutInterval: 45)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try body()
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.httpShouldSetCookies = false
-        config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = 75
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
-        let (data, response) = try await session.data(for: request, delegate: RefuseRedirect())
-        try Task.checkCancellation()
-        guard let status = (response as? HTTPURLResponse)?.statusCode else {
-            throw InputError("未收到有效回复，输入已保留。")
-        }
-        switch status {
-        case 200..<300: return try MealEstimate.parse(data)
-        case 300..<400: throw InputError("已阻止跳转，请填写最终接口地址。")
-        case 401, 403: throw InputError("服务商拒绝请求。请在识别设置检查密钥与模型权限。")
-        case 429: throw InputError("服务商暂时限流或额度不足。请稍后再试。")
-        default: throw InputError("服务商返回 HTTP \(status)，请核对模型名称与接口。")
-        }
-    }
-}
-
 struct RecognitionView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     let available: Int
+    let destination: String
     let add: (MealEstimate, String) -> Void
     @AppStorage("lightday.ai.url") private var address = ""
     @AppStorage("lightday.ai.text") private var textModel = ""
     @AppStorage("lightday.ai.vision") private var visionModel = ""
+    @AppStorage("lightday.ai.method") private var lastMethod = ""
     @State private var description = ""
     @State private var photo: Data?
     @State private var preparing = false
@@ -53,46 +18,76 @@ struct RecognitionView: View {
     @State private var pending: Task<Void, Never>?
     @State private var errorText: String?
     @State private var discard = false
+    @State private var support = AppleMealService.check()
+    @State private var cloud = false
+    @State private var opened = false
+    @FocusState private var typing: Bool
+
+    private var api: MealAPISettings {
+        MealAPISettings(address: address, textModel: textModel, visionModel: visionModel)
+    }
+
     private var hasInput: Bool { photo != nil || !description.isEmpty || preparing || pending != nil }
+    private var input: MealInput { photo == nil ? .text : .photo }
+    private var library: MealEstimate? {
+        guard !cloud, photo == nil else { return nil }
+        return MealEstimate.fromLibrary(description)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    AIPhotoInput(imageData: $photo, isPreparing: $preparing).card()
-                    TextField("吃了什么？例如一碗牛肉面，汤剩一半", text: $description, axis: .vertical)
-                        .lineLimit(3...8).card().accessibilityLabel("饮食描述")
-                    if address.isEmpty {
-                        Button("配置自己的识别服务") { settings = true }
+                    Label(destination, systemImage: "calendar")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("ai.destination")
+                    Picker("处理方式", selection: $cloud) {
+                        Text("本机").tag(false)
+                        Text("自己的 API").tag(true)
                     }
-                    Button { prepare() } label: {
-                        Label("预览要发送的内容", systemImage: "sparkles")
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("ai.method")
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("吃了什么？").font(.headline)
+                            Spacer()
+                            if description.isEmpty && photo == nil && !cloud {
+                                Button("填入示例") {
+                                    description = MealEstimate.gramExample
+                                }
+                                .font(.subheadline).frame(minHeight: 44)
+                                .accessibilityIdentifier("ai.example")
+                            }
+                        }
+                        TextField("例如熟米饭 150 克，鸡蛋 50 克", text: $description, axis: .vertical)
+                            .lineLimit(2...8).focused($typing)
+                            .accessibilityLabel("饮食描述").accessibilityIdentifier("ai.text")
+                        Divider()
+                        AIPhotoInput(imageData: $photo, isPreparing: $preparing)
                     }
-                    .buttonStyle(SunnyButton())
-                    .disabled(preparing || (photo == nil && description.trimmed.isEmpty))
-                    Text("可只写文字。识别使用你配置的服务，可能产生费用。也可以关闭此页，直接从常用食物表添加。")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if let errorText { Text(verbatim: errorText).font(.footnote).foregroundStyle(.red) }
+                    .card()
+                    if cloud { apiDetails } else { localDetails }
                 }
                 .pageSpacing().disabled(pending != nil)
-                if pending != nil {
-                    ProgressView("正在估算食物与份量…")
-                    Button("取消请求") { pending?.cancel() }.padding()
-                }
             }
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) { actions }
             .background { Daylight() }
-            .navigationTitle("拍照或文字估算").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("智能记餐").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("返回") { if hasInput { discard = true } else { dismiss() } }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { settings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("识别设置").disabled(pending != nil)
+                    Button { typing = false; settings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("识别设置").accessibilityIdentifier("ai.settings").disabled(pending != nil)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { typing = false }
                 }
             }
-            .sheet(isPresented: $settings) { AISettingsView() }
+            .sheet(isPresented: $settings, onDismiss: { support = AppleMealService.check() }) { AISettingsView() }
             .interactiveDismissDisabled(hasInput)
             .alert("放弃这次估算？", isPresented: $discard) {
                 Button("放弃", role: .destructive) {
@@ -104,159 +99,178 @@ struct RecognitionView: View {
                 Text("将清除本次照片和描述。已经发给服务商的内容无法撤回。")
             }
             .sheet(isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } })) {
-                if let review {
-                    NavigationStack {
-                        Form {
-                            Section("发送到") {
-                                Text(verbatim: review.endpoint.url.absoluteString).textSelection(.enabled)
-                                Text(verbatim: review.model)
-                            }
-                            Section("本次发送内容") {
-                                if let data = review.photo, let image = UIImage(data: data) {
-                                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260)
-                                        .accessibilityLabel("将要发送的照片")
-                                }
-                                if !review.text.isEmpty { Text(verbatim: review.text) }
-                            }
-                            Section {
-                                Button("确认发送") { send(review) }.buttonStyle(SunnyButton())
-                            } footer: {
-                                Text("仅附加食物估算指令，不附加身体档案、活动能量和历史记录。照片和描述将由上述第三方处理。请先检查隐私信息。")
-                            }
-                        }
-                        .navigationTitle("发送前确认").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { SheetHeader(title: "取消") }
-                    }
-                }
+                if let review { confirmation(review) }
             }
         }
+        .onAppear {
+            guard !opened else { return }
+            opened = true
+            cloud = api.endpoint != nil && (lastMethod == "api" || (lastMethod.isEmpty && !support.textAvailable))
+        }
+        .onChange(of: phase) { _, next in if next == .active { support = AppleMealService.check() } }
+        .onChange(of: api) { _, _ in cloud = true; errorText = nil }
+        .onChange(of: cloud) { _, _ in errorText = nil }
+        .onChange(of: description) { _, _ in errorText = nil }
+        .onChange(of: photo) { _, _ in errorText = nil }
         .onDisappear { pending?.cancel() }
     }
 
-    private func prepare() {
-        errorText = nil
-        let model = photo == nil ? textModel : visionModel
-        guard !model.isEmpty, let endpoint = try? AIEndpoint(address) else {
-            errorText = photo == nil ? "请在识别设置中填写文本模型和接口。" : "请在识别设置中填写视觉模型和接口。"
-            settings = true
-            return
+    @ViewBuilder private var localDetails: some View {
+        if let library {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("食物表换算 · 不联网", systemImage: "scalemass").font(.headline)
+                ForEach(library.foods) { item in
+                    LabeledContent(item.name + " " + item.portion, value: item.kcal.compact + " 千卡")
+                        .font(.subheadline)
+                }
+                Divider()
+                LabeledContent("合计", value: "\(Int(library.foods.reduce(0) { $0 + $1.kcal }.rounded())) 千卡")
+                    .font(.subheadline.bold().monospacedDigit())
+                Text("按可食重量换算，另加的油和调味料需单独记录。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .card()
+            .accessibilityIdentifier("ai.library")
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(support.supports(photo: photo != nil) ? "Apple 智能 · 本机估算" : "本机记餐",
+                      systemImage: "iphone").font(.headline)
+                Text(support.detail)
+                if !support.supports(photo: photo != nil) {
+                    if photo == nil && !description.trimmed.isEmpty {
+                        Text("食物或克数未完全匹配，暂未计入任何一项。").fontWeight(.medium)
+                    }
+                    Text(photo == nil ? "用食物名和克数也能直接换算。每项用逗号隔开，所有食物都匹配后才会显示结果。" :
+                            "照片仍留在本机。你可以移除照片、改填克数，或自行选择 API。")
+                    Button("重新检查模型") { support = AppleMealService.check() }
+                } else {
+                    Text("常用食物和明确克数优先用食物表换算。其他内容由设备端模型估算。")
+                }
+            }
+            .font(.subheadline).foregroundStyle(.secondary).card()
         }
-        guard description.count <= 2000 else { errorText = "请将描述缩短至 2000 字以内。"; return }
-        review = MealRequest(text: description, photo: photo, model: model, endpoint: endpoint)
     }
 
-    private func send(_ request: MealRequest) {
-        guard pending == nil, request == review else { return }
-        review = nil
+    private var apiDetails: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("自己的 API", systemImage: "network").font(.headline)
+            if let host = api.endpoint?.url.host, !api.model(for: input).isEmpty {
+                Text(verbatim: host + " · " + api.model(for: input)).font(.subheadline).textSelection(.enabled)
+                Text("仅在确认后发送本次输入和估算指令，服务商可能收费。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Text(photo == nil ? "请配置文本模型。也可以切换到本机，直接换算食物克数。" : "照片需要支持图片输入的视觉模型。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Button("配置或测试 API") { typing = false; settings = true }
+                .accessibilityIdentifier("ai.configure")
+        }
+        .card()
+    }
+
+    private var actions: some View {
+        VStack(spacing: 8) {
+            if let errorText {
+                Text(verbatim: errorText).font(.footnote).foregroundStyle(.red)
+                    .accessibilityIdentifier("ai.error")
+            }
+            if pending != nil {
+                HStack {
+                    ProgressView(cloud ? "正在请求服务…" : "正在本机估算…")
+                    Spacer()
+                    Button("取消请求") { pending?.cancel() }
+                }
+                .frame(minHeight: 50)
+            } else {
+                Button { prepare() } label: {
+                    Label(cloud ? "预览要发送的内容" : library != nil ? "加入用餐草稿" : "在本机估算",
+                          systemImage: cloud ? "paperplane" : library != nil ? "plus" : "sparkles")
+                }
+                .buttonStyle(SunnyButton()).accessibilityIdentifier("ai.start")
+                .disabled(preparing || (photo == nil && description.trimmed.isEmpty) ||
+                          (!cloud && library == nil && !support.supports(photo: photo != nil)))
+                Text("先生成草稿，核对后再保存。也可以返回手动填写。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10).background(.regularMaterial)
+    }
+
+    private func confirmation(_ request: MealRequest) -> some View {
+        NavigationStack {
+            Form {
+                Section("发送到") {
+                    Text(verbatim: request.endpoint.url.absoluteString).textSelection(.enabled)
+                    Text(verbatim: request.model)
+                }
+                Section("本次发送内容") {
+                    if let data = request.photo, let image = UIImage(data: data) {
+                        Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260)
+                            .accessibilityLabel("将要发送的照片")
+                    }
+                    if !request.text.isEmpty { Text(verbatim: request.text) }
+                }
+                Section {
+                    Button("确认发送") {
+                        guard request == review else { return }
+                        review = nil
+                        run(request)
+                    }
+                    .buttonStyle(SunnyButton())
+                } footer: {
+                    Text("仅附加估算指令，密钥用于认证。第三方将处理上方内容，可能收费。不会附加身体档案、心情、活动能量或日记。")
+                }
+            }
+            .navigationTitle("发送前确认").navigationBarTitleDisplayMode(.inline)
+            .toolbar { SheetHeader(title: "取消") }
+        }
+    }
+
+    private func prepare() {
+        guard pending == nil else { return }
+        typing = false
+        errorText = nil
+        guard description.count <= 2000 else { errorText = "请将描述缩短至 2000 字以内。"; return }
+        if cloud {
+            do { review = try api.request(text: description, photo: photo) }
+            catch { errorText = mealErrorMessage(error); settings = true }
+        } else if let library {
+            accept(library, original: description)
+        } else {
+            run(nil)
+        }
+    }
+
+    private func run(_ request: MealRequest?) {
+        guard pending == nil else { return }
+        let original = request?.text ?? description
+        let image = request?.photo ?? photo
         pending = Task { @MainActor in
             defer { pending = nil }
             do {
                 try Task.checkCancellation()
-                let result = try await request.estimate()
+                let result: MealEstimate
+                if let request {
+                    let key = try MealAPISettings.key(typed: "", endpoint: request.endpoint, saved: KeychainService.read)
+                    result = try await MealAPI.estimate(request, key: key)
+                } else {
+                    result = try await AppleMealService.estimate(text: original, photo: image)
+                }
                 try Task.checkCancellation()
-                guard result.foods.count <= available else {
-                    errorText = "本次识别出 \(result.foods.count) 项，这餐还可以添加 \(available) 项。请减少食物后重试。"
-                    return
-                }
-                add(result, request.text.isEmpty ? "照片估算（原图未保留）" : request.text)
-                dismiss()
+                accept(result, original: original)
             } catch {
-                if !Task.isCancelled {
-                    if let failure = error as? InputError { errorText = failure.message }
-                    else if let failure = error as? KeychainService.AccessError { errorText = failure.localizedDescription }
-                    else { errorText = "请求未完成，输入已保留。请检查网络或稍后重试。" }
-                }
+                if !Task.isCancelled { errorText = mealErrorMessage(error) }
             }
         }
     }
-}
 
-struct AISettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("lightday.ai.url") private var url = ""
-    @AppStorage("lightday.ai.text") private var textModel = ""
-    @AppStorage("lightday.ai.vision") private var visionModel = ""
-    @State private var address = ""
-    @State private var text = ""
-    @State private var vision = ""
-    @State private var secret = ""
-    @State private var hasKey = false
-    @State private var confirmRemove = false
-    @State private var problem: String?
-    private var endpoint: AIEndpoint? { try? AIEndpoint(address) }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("https://…/v1", text: $address).keyboardType(.URL).accessibilityLabel("服务地址")
-                    if let endpoint {
-                        Text(endpoint.url.absoluteString).font(.footnote).textSelection(.enabled)
-                    } else if !address.isEmpty {
-                        Text("请输入 HTTPS 地址，不要附带密钥、查询参数或账号。").foregroundStyle(.red)
-                    }
-                } header: { Text("兼容 Chat Completions 的接口") }
-                footer: { Text("请使用可信服务。每次发送前都会显示服务地址、模型和内容。") }
-                Section {
-                    TextField("文本模型 ID", text: $text)
-                    TextField("视觉模型 ID", text: $vision)
-                } footer: { Text("按需填写。用照片估算需要支持图片输入的模型。") }
-                Section {
-                    SecureField(hasKey ? "已保存，留空保留" : "API Key", text: $secret)
-                        .accessibilityLabel("API Key")
-                        .disabled(endpoint == nil)
-                    if hasKey {
-                        Button("删除该地址的密钥", role: .destructive) { confirmRemove = true }
-                    }
-                } header: { Text("系统钥匙串") }
-                footer: { Text("密钥按实际地址分别保存，仅在本机解锁时读取。改地址会清空未保存的密钥。可随时返回原地址删除。") }
-            }
-            .autocorrectionDisabled().textInputAutocapitalization(.never)
-            .navigationTitle("识别设置").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                SheetHeader(title: "取消")
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
-                        .disabled(endpoint == nil || (text.trimmed.isEmpty && vision.trimmed.isEmpty))
-                }
-            }
-            .onAppear { address = url; text = textModel; vision = visionModel; refresh() }
-            .onChange(of: address) { _, _ in secret = ""; refresh() }
-            .alert("立即删除该地址的密钥？", isPresented: $confirmRemove) {
-                Button("删除", role: .destructive) {
-                    guard let endpoint else { return }
-                    do {
-                        try KeychainService.save("", for: endpoint.account)
-                        secret = ""
-                        refresh()
-                    } catch { problem = error.localizedDescription }
-                }
-                Button("取消", role: .cancel) {}
-            }
-            .savingError($problem)
+    private func accept(_ result: MealEstimate, original: String) {
+        guard result.foods.count <= available else {
+            errorText = "识别出 \(result.foods.count) 项，这餐还可以添加 \(available) 项。请减少食物后重试。"
+            return
         }
-    }
-
-    private func refresh() {
-        hasKey = false
-        guard let endpoint else { return }
-        do { hasKey = try !KeychainService.read(for: endpoint.account).isEmpty }
-        catch { problem = error.localizedDescription }
-    }
-
-    private func save() {
-        guard let endpoint else { return }
-        do {
-            guard !secret.trimmed.contains(where: \.isWhitespace), text.trimmed.count <= 160,
-                  vision.trimmed.count <= 160 else { throw InputError("请检查模型名称和密钥格式。") }
-            if !secret.trimmed.isEmpty { try KeychainService.save(secret.trimmed, for: endpoint.account) }
-            guard try !KeychainService.read(for: endpoint.account).isEmpty else {
-                throw InputError("请为这个地址填写密钥。")
-            }
-            url = address.trimmed
-            textModel = text.trimmed
-            visionModel = vision.trimmed
-            dismiss()
-        } catch { problem = error.localizedDescription }
+        lastMethod = cloud ? "api" : "device"
+        add(result, original.trimmed.isEmpty ? "照片估算（原图未保留）" : original)
+        dismiss()
     }
 }

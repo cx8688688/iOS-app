@@ -242,4 +242,84 @@ final class LightDayUITests: XCTestCase {
         wait(for: [empty], timeout: 5)
         XCTAssertFalse(app.buttons["water.delete"].exists)
     }
+
+    @MainActor func testOfflineMealFromHomeGoesThroughAnEditableDraft() {
+        let app = launch()
+        tap(app.buttons["home.recognize"], in: app)
+        let start = app.buttons["ai.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 6))
+        XCTAssertFalse(start.isEnabled)
+        tap(app.buttons["ai.example"], in: app)
+        XCTAssertTrue(start.isEnabled)
+        tap(start, in: app)
+        let save = app.buttons["meal.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 6))
+        XCTAssertTrue(save.label.contains("244"))
+        XCTAssertTrue(app.staticTexts["核对估算"].waitForExistence(timeout: 5))
+        tap(save, in: app)
+        tap(app.buttons["tab.饮食"], in: app)
+        XCTAssertTrue(app.staticTexts["244 千卡"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["已摄入 · 1 条记录"].exists)
+    }
+
+    @MainActor func testAPISetupValidatesDraftAndCancelLeavesNoCredentials() {
+        let app = launch()
+        tap(app.buttons["设置"], in: app)
+        XCTAssertTrue(app.staticTexts["settings.version"].waitForExistence(timeout: 5))
+        tap(app.buttons["settings.ai"], in: app)
+        let preset = app.descendants(matching: .any).matching(identifier: "api.examples").firstMatch
+        tap(preset, in: app)
+        tap(app.buttons["DeepSeek"].firstMatch, in: app)
+        let key = app.secureTextFields["api.key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        XCTAssertTrue(key.isEnabled)
+        let save = app.buttons["api.save"]
+        XCTAssertFalse(save.isEnabled)
+        tap(key, in: app)
+        key.typeText("sample")
+        XCTAssertTrue(save.isEnabled)
+        if app.buttons["完成"].exists && app.buttons["完成"].isHittable { app.buttons["完成"].tap() }
+        let text = app.buttons["api.test.text"]
+        let photo = app.buttons["api.test.photo"]
+        for _ in 0..<3 {
+            if photo.exists && photo.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertTrue(text.isEnabled)
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        XCTAssertTrue(photo.isEnabled)
+        // Never press either service button or the save button in a UI test.
+        tap(app.navigationBars["识别设置"].buttons["取消"], in: app)
+        tap(app.buttons["settings.ai"], in: app)
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        XCTAssertFalse(key.isEnabled)
+        XCTAssertFalse(save.isEnabled)
+    }
+
+    @MainActor func testRepeatPreviousBreakfastIsOptionalAndSavedOnlyOnce() {
+        let app = launch()
+        tap(app.buttons["date.offset.1"], in: app)
+        tap(app.buttons["tab.饮食"], in: app)
+        tap(app.buttons["meal.add.breakfast"], in: app)
+        tap(app.buttons["library.open"], in: app)
+        tap(app.buttons["ingredient.米饭（熟）"], in: app)
+        tap(app.buttons["library.add"], in: app)
+        tap(app.buttons["meal.save"], in: app)
+        XCTAssertTrue(app.staticTexts["116 千卡"].firstMatch.waitForExistence(timeout: 5))
+        tap(app.buttons["date.offset.0"], in: app)
+        let repeatMeal = app.buttons["meal.repeat.breakfast"]
+        tap(repeatMeal, in: app)
+        let sheet = app.navigationBars["核对上次餐食"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        tap(sheet.buttons["取消"], in: app)
+        XCTAssertTrue(app.staticTexts["0 千卡"].waitForExistence(timeout: 5))
+        tap(repeatMeal, in: app)
+        tap(app.buttons["meal.save"], in: app)
+        XCTAssertTrue(app.staticTexts["已摄入 · 1 条记录"].waitForExistence(timeout: 5))
+        XCTAssertFalse(repeatMeal.exists)
+        tap(app.buttons["date.offset.1"], in: app)
+        XCTAssertTrue(app.staticTexts["116 千卡"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(repeatMeal.exists)
+    }
 }

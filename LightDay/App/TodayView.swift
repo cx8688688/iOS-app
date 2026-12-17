@@ -88,7 +88,7 @@ struct CalorieCard: View {
                     Color.clear.frame(maxWidth: .infinity).frame(height: 132)
                         .overlay {
                             GeometryReader { geo in
-                                let size = min(220, geo.size.width * 1.17)
+                                let size = min(220, max(0, geo.size.width * 1.17))
                                 Image("Bowl").resizable().scaledToFit()
                                     .frame(width: size, height: size)
                                     .rotationEffect(.degrees(-12))

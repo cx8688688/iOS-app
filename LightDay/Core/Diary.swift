@@ -46,6 +46,12 @@ struct Diary: Equatable, Codable {
         meals.filter { $0.day == day }.sorted { $0.minute < $1.minute }
     }
 
+    func previousMeal(_ type: MealType, before day: Day) -> Meal? {
+        meals.lazy.filter { $0.type == type && $0.day < day }.max {
+            ($0.day, $0.minute) < ($1.day, $1.minute)
+        }
+    }
+
     func weight(_ day: Day) -> Double? {
         weights.first { $0.day == day }?.kg
     }

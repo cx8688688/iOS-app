@@ -28,6 +28,7 @@ struct MealEditor: View {
     private var title: String {
         if let templateDay { return "每周\(Day.weekdayNames[templateDay]) · \(original.type.title)" }
         if existing { return "编辑用餐" }
+        if original.menuID == nil && !original.foods.isEmpty { return "核对上次餐食" }
         return original.menuID == nil ? "记一餐" : "核对今天这餐"
     }
 
@@ -118,7 +119,8 @@ struct MealEditor: View {
                 LibraryPicker(history: model.diary.meals) { _ = append($0) }
             }
             .sheet(isPresented: $showingAI) {
-                RecognitionView(available: 40 - rows.filter { !$0.empty }.count) { estimate, text in
+                RecognitionView(available: 40 - rows.filter { !$0.empty }.count,
+                                destination: editingMenu ? title : "\(draft.day == model.today ? "今天" : draft.day.fullLabel) · \(draft.type.title)") { estimate, text in
                     guard append(estimate.foods) else { return }
                     draft.sourceText = text
                     draft.uncertainties = estimate.warnings
@@ -165,11 +167,12 @@ struct MealEditor: View {
                 .disabled(rows.count >= 40)
                 if !existing && draft.sourceText.isEmpty && draft.uncertainties.isEmpty {
                     Button { showingAI = true } label: {
-                        Label("拍照估算", systemImage: "camera.fill")
+                        Label("智能记餐", systemImage: "sparkles")
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Palette.sun, in: Capsule()).foregroundStyle(Palette.ink)
                     }
                     .accessibilityLabel("照片或文字估算")
+                    .accessibilityIdentifier("meal.recognize")
                     .disabled(rows.count >= 40)
                 }
             }

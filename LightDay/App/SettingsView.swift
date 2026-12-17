@@ -34,13 +34,24 @@ struct SettingsView: View {
                         Image("Bowl").resizable().scaledToFit().frame(width: 56, height: 56).accessibilityHidden(true)
                         VStack(alignment: .leading) {
                             Text("Poise").font(.title2.bold())
-                            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                                Text("版本 \(version)").font(.subheadline).foregroundStyle(.secondary)
+                            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                               let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                                Text("版本 \(version) · 构建 \(build)").font(.subheadline).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("settings.version")
                             }
                         }
                     }
                     Text("计划、心情和身体评估随日记保存在这台 iPhone 上。Poise 不会把这些记录发送给饮食识别服务，也不访问 Vigor 的记录或密钥。卸载应用会移除本机日记。")
                         .font(.footnote)
+                }
+                Section {
+                    Button { showAI = true } label: {
+                        Label("饮食识别与 API 测试", systemImage: "sparkles")
+                    }
+                    .accessibilityIdentifier("settings.ai")
+                } header: { Text("智能记餐") }
+                footer: {
+                    Text("本机可按克数换算食物，支持的设备还可使用 Apple 智能。也可以单独测试自己的文字和图片接口。每次使用第三方识别前都会让你核对发送内容，Poise 不保存照片。")
                 }
                 Section {
                     if let message = health.message { Text(message).font(.footnote) }
@@ -61,11 +72,6 @@ struct SettingsView: View {
                 } header: { Text("苹果健康 · 可选") }
                 footer: {
                     Text("仅读取所选日期的活动能量以调整参考热量。没有可读数据时沿用计划值。不会写入健康，也不会把活动能量发送给识别服务。")
-                }
-                Section {
-                    Button { showAI = true } label: { Label("饮食识别设置", systemImage: "sparkles") }
-                } footer: {
-                    Text("手动记录不需要账号或联网。拍照和文字估算可选用自己的服务，每次需确认发送。只保留确认过的文字和食物记录，不保存照片。")
                 }
                 Section("计算与食物参考") {
                     NavigationLink("参考热量怎么算") { CalculationGuide() }

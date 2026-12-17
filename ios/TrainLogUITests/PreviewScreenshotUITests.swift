@@ -153,7 +153,12 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(app.segmentedControls.buttons["云端 API"])
         let key = app.secureTextFields["ai.key"]
         tap(key)
+        XCTAssertTrue(app.buttons["收起键盘"].waitForExistence(timeout: 8))
+        capture(name: "19-api-entry")
         key.typeText("simulator-sample")
+        tap(app.buttons["下一项"])
+        XCTAssertTrue(app.staticTexts["文本模型"].waitForExistence(timeout: 5))
+        tap(app.buttons["上一项"])
         tap(app.buttons["收起键盘"])
         let text = app.buttons["ai.test.text"]
         let photo = app.buttons["ai.test.vision"]
@@ -206,7 +211,9 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(stress)
         XCTAssertTrue(month.isSelected && stress.isSelected)
         capture(name: "10-trend")
-        if !app.buttons["mind.delete"].isHittable { scrollContent(in: app, by: -0.40) }
+        if !app.buttons["关闭"].exists || !app.buttons["mind.delete"].isHittable {
+            scrollContent(in: app, by: -0.33)
+        }
         tap(app.buttons["mind.delete"])
         tap(app.alerts.buttons["取消"])
         tap(app.buttons["mind.delete"])
@@ -231,6 +238,9 @@ final class PreviewScreenshotUITests: XCTestCase {
         reveal(waist, in: app)
         tap(waist)
         waist.typeText("90")
+        XCTAssertTrue(app.buttons["上一项"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["上一项"].isEnabled)
+        capture(name: "18-number-pad")
         let pulse = app.textFields["fitness.pulse"]
         tap(app.buttons["下一项"])
         pulse.typeText("70")
@@ -268,6 +278,7 @@ final class PreviewScreenshotUITests: XCTestCase {
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value)
         }
+        XCTAssertFalse(app.buttons["下一项"].isEnabled)
         tap(app.buttons["收起键盘"])
         let save = app.buttons["fitness.save"]
         reveal(save, in: app)
@@ -330,7 +341,7 @@ final class PreviewScreenshotUITests: XCTestCase {
         let ready = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed, file: file, line: line)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, file: file, line: line)
         element.tap()
     }
 

@@ -18,7 +18,12 @@ struct AISettingsSheet: View {
     @State private var feedback: [AIProbe: ProbeFeedback] = [:]
     @FocusState private var focus: Field?
 
-    private enum Field: Hashable { case address, key, textModel, visionModel }
+    private enum Field: String, CaseIterable {
+        case address = "接口地址"
+        case key = "API Key"
+        case textModel = "文本模型"
+        case visionModel = "视觉模型"
+    }
 
     private struct ProbeFeedback {
         let text: String
@@ -143,15 +148,18 @@ struct AISettingsSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let field = focus, !isLocal {
+                    InputNavigationBar(fields: Field.allCases, selected: field, title: field.rawValue) {
+                        focus = $0
+                    }
+                }
+            }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .navigationTitle("AI 引擎设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("收起键盘") { focus = nil }
-                }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {

@@ -27,12 +27,6 @@ struct FitnessAgeSheet: View {
         .waist, .pulse, .sleep, .regularity, .steps, .lowZone, .highZone, .strength, .oxygen, .fat
     ]
 
-    private func neighbor(_ offset: Int) -> LifestyleMetric? {
-        guard let focus, let index = Self.inputOrder.firstIndex(of: focus),
-              Self.inputOrder.indices.contains(index + offset) else { return nil }
-        return Self.inputOrder[index + offset]
-    }
-
     private struct Removal {
         let day: LocalDay
         let legacy: Bool
@@ -86,23 +80,21 @@ struct FitnessAgeSheet: View {
                         }
                         .id(showEditor)
                         .scrollDismissesKeyboard(.immediately)
-                        if showEditor && eligible && focus == nil { saveButton(scroll) }
+                        if showEditor && eligible {
+                            if let metric = focus {
+                                InputNavigationBar(fields: Self.inputOrder, selected: metric, title: metric.title) {
+                                    focus = $0
+                                }
+                            } else {
+                                saveButton(scroll)
+                            }
+                        }
                     }
                 }
             }
             .navigationTitle("身体年龄")
             .navigationBarTitleDisplayMode(.inline)
             .modifier(DraftDismissal(hasUnsavedInput: dirty, isSaving: store.busy))
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Button("上一项") { focus = neighbor(-1) }
-                        .disabled(neighbor(-1) == nil)
-                    Button("下一项") { focus = neighbor(1) }
-                        .disabled(neighbor(1) == nil)
-                    Spacer()
-                    Button("收起键盘") { focus = nil }
-                }
-            }
             .task(id: readKey) { await prefill() }
             .sheet(isPresented: $showProfile) { BodyProfileSheet(profile: $profile) }
             .alert("更新今天的评估？", isPresented: $overwrite) {

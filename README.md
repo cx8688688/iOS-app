@@ -1,6 +1,6 @@
 # 拾城 · 城市漫游手册
 
-[本分支](https://github.com/cx8688688/iOS-app/tree/codex/shicheng-ios/ShiCheng)用于独立 iPhone 应用拾城。先从泉州古城的一次散步开始，按手上的时间挑路线，沿途看街景、找线索、记下喜欢的小吃。走完全线后可点亮徽章、制作纪念票。
+[本分支](https://github.com/cx8688688/iOS-app/tree/codex/shicheng-ios/ShiCheng)用于独立 iPhone 应用拾城。从北京或泉州的六条路线里挑一条。沿故宫外墙找金顶，在什刹海选三个镜头，或去鲜鱼口挑一种小吃。走完全线后可点亮徽章、制作纪念票。
 
 - 在 Mac 上打开 [ShiCheng.xcodeproj](ShiCheng/ShiCheng.xcodeproj)，选择 `ShiCheng` 方案与 iPhone 模拟器。支持 iOS 17 及以上。按 ⌘R 运行，按 ⌘U 测试。工程使用系统框架，不需要服务端密钥。
 - 在 Windows 上可查看[远程验证说明](ShiCheng/Release/README.md)和[开发进度](ShiCheng/progress.md)。[普通构建](.github/workflows/shicheng-ios.yml)执行测试和无签名归档。[内测工作流](.github/workflows/shicheng-signing.yml)默认只校验。签名、只读查询和内部上传都需要独立请求。

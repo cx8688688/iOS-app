@@ -4,10 +4,10 @@
 
 ## 内容维护
 
-- `cityID` 表示城市，`id` 在路线层全局唯一。`theme` 指定初见（`classic`）、摄影（`photo`）或寻味（`taste`）。新增同城或其他城市路线时追加 `trails`。在城市选择页按路线展示，未上架的城市不显示空入口。
-- 站点和小吃标识在同一路线内唯一。西街的小吃可以分别收藏，选择小吃只会跳到关联街区。它不产生额外的打卡站或商户地图坐标。
+- `cityID` 表示城市，`id` 在路线层全局唯一。`theme` 指定初见（`classic`）、寻古（`heritage`）、摄影（`photo`）或寻味（`taste`）。新增同城或其他城市路线时追加 `trails`。城市选择按城市分组，搜索、时间建议与徽章册只看当前城市，收藏可以跨城打开。
+- 站点和小吃标识在同一路线内唯一。鲜鱼口和西街的小吃可以分别收藏，选择小吃只会跳到关联街区。它不产生额外的打卡站或商户地图坐标。
 - 内容修改保留已使用过的标识。每个地点提供图片名、资料链接、说明与搜索词。新增图片时放入 App 的资源目录。更换站点或增加必经站可能改变旧护照的完成条件，发布前需决定是否沿用原路线标识。
-- `center` 只用于设定地图初始范围和过滤明显异地的结果。地图地点由系统按市、区和站名查询，名称需命中 `mapNames`。步行预览按系统返回的实际线路绘制。
+- `center` 只用于设定地图初始范围和过滤明显异地的结果。地图地点由系统按市、区和站名查询，跨区路线优先用站点的 `district` 覆盖路线默认区名，名称需命中 `mapNames`。步行预览按系统返回的实际线路绘制。
 - `minutes` 是从容节奏的编辑建议值。轻快和细逛按原时长的三分之二和三分之四分配，四舍五入到五分钟。剩余时间只统计未打卡站点，不依据真实速度推算。
 
 ## 选段与重排
@@ -20,13 +20,23 @@
 
 ## 本机记录
 
+`featuredID` 指向新用户首屏的 `beijing.roofline`。已选路线优先于默认值。未写明所选路线、只留有旧泉州初见记录的护照仍打开原路线。保留泉州的全部标识和原有文件格式。
+
 护照按路线管理当前站、偏好、收藏顺序、线索选择和到访记录。重复打卡保留首次时间和已有手记。徽章按当前路线的全部站点判定，跳过线索不影响完成。
 
 [TravelStore.swift](TravelStore.swift) 在主线程串行处理本机变化。从跨路线收藏出发或应用另一条路线的时间方案时，目标路线和当前站一起保存。普通写入失败保留内存草稿并提示重试。手记编辑先尝试写入候选副本，成功后才替换原内容，失败时可继续编辑或放弃。临时模式不写文件。
 
 [PassportFile.swift](PassportFile.swift) 使用 Application Support 下的 `ShiCheng/Passport.json`。版本 1 以 JSON 原子写入，iOS 使用首次解锁后可访问的文件保护。读取失败、未来版本或已检测到外部改动时不覆盖原文件。它不提供跨进程并发写入或云同步。
 
-[Souvenir.swift](Souvenir.swift) 的邀请卡只使用选定行程的公开资料和建议用时，已到站的状态变化不影响相同行程的卡片。仅向纪念票提供城市、标题、徽章、路线站名和小吃选择，不传入手记、时间戳、定位或收藏列表。
+[Souvenir.swift](Souvenir.swift) 的邀请卡只使用选定行程的公开资料和建议用时，已到站的状态变化不影响相同行程的卡片。仅向纪念票提供城市、标题、徽章、路线站名、小吃选择和选中的镜头文字，不传入手记、时间戳、定位或收藏列表。
+
+北京摄影路线每站用 `frames` 指定一组可选镜头。同站的观察题、口味和镜头互斥，选项按稳定标识保存。取消选择或略过不影响打卡。制作纪念票时按站序拼接选中的镜头，未选时保留默认短句，不访问相机。
+
+## 北京资料
+
+- 寻古线根据故宫博物院的[角楼](https://www.dpm.org.cn/explore/building/236522.html)、[神武门](https://www.dpm.org.cn/explore/building/236456.html)及[参观导览](https://www.dpm.org.cn/Visit.html)设计门外观察题。终点在景山公园南门外，[万春亭](https://gygl.beijing.gov.cn/whgy/whgy_wsgc/201912/t20191206_885562.html)属于入园延伸。门票、开放和现场通行以当日公告为准。
+- 摄影线根据[鼓楼](https://www.beijing.gov.cn/renwen/rwzyd/qxdw/zmzhzhpgj/zhgl/202309/t20230919_3262298.html)、[烟袋斜街](https://www.bjxch.gov.cn/rwxc/xxxq/pnidpv954519.html)和[银锭桥](https://tyj.beijing.gov.cn/bjsports/ztzl/tywhxxlyyzlxtj/tblx/10902463/index.html)设计取景提示。看不到远山时可选水面反光。
+- 寻味线参考[前门步行路线](https://www.bjdch.gov.cn/ztzl/cyqn/dklzh/202407/t20240705_3738840.html)、[鲜鱼口](https://www.bjdch.gov.cn/ywdt/xdcb/202403/P020240327399239566493.pdf#page=4)、[炒肝](https://japanese.beijing.gov.cn/travellinginbeijing/dining/202007/t20200727_1962188.html)、[驴打滚](https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/hlgdn_xqjjx/743927398/index.html)和[大栅栏老字号](https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv31.html)。口味可选，不指定商家，站点顺序、停留和备选由项目编辑，尚待试走。
 
 ## 泉州资料
 

@@ -81,15 +81,15 @@ class BundleTests(unittest.TestCase):
             (self.app / file).write_bytes(b"fixture")
         self.info = dict(CFBundleIdentifier="com.chenghao.shicheng", CFBundleDisplayName="拾城",
                          CFBundleExecutable="ShiCheng", CFBundlePackageType="APPL", DTPlatformName="iphoneos",
-                         UIDeviceFamily=[1], MinimumOSVersion="17.0", CFBundleVersion="2",
-                         CFBundleShortVersionString="0.2.0", NSLocationWhenInUseUsageDescription="查看位置")
+                         UIDeviceFamily=[1], MinimumOSVersion="17.0", CFBundleVersion="3",
+                         CFBundleShortVersionString="0.3.0", NSLocationWhenInUseUsageDescription="查看位置")
         self.save()
 
     def save(self):
         (self.app / "Info.plist").write_bytes(plistlib.dumps(self.info))
 
     def test_archive_and_simulator(self):
-        self.assertEqual(verify_bundle(self.app, "iphoneos", ["arm64"])["routes"], 3)
+        self.assertEqual(verify_bundle(self.app, "iphoneos", ["arm64"])["routes"], 6)
         self.info["DTPlatformName"] = "iphonesimulator"
         self.save()
         self.assertEqual(verify_bundle(self.app, "iphonesimulator", ["arm64"])["name"], "拾城")

@@ -2,6 +2,8 @@
 const $ = id => document.getElementById(id)
 const esc = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))
 const paths = {
+    mood:'<circle cx="12" cy="12" r="9.8"/><path d="M8.5 10h.1m6.8 0h.1M7.7 14a5 5 0 0 0 8.6 0"/>',
+    body:'<path d="M1 12h5l3-8 4 16 3-12 2 4h5" stroke-width="2.4"/>',
     calendar:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7.5 3v4m9-4v4M3 10h18M8 15h2m4 0h2"/>',
     today:'<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 1v2.8m0 16.4V23M1 12h2.8m16.4 0H23M4.2 4.2l2 2m11.6 11.6 2 2m0-15.6-2 2M6.2 17.8l-2 2"/>',
     diary:'<path d="M5 2v6a3 3 0 0 0 6 0V2M8 2v20M19 2v20m0-20c-3 1-4.3 6.5-4.3 11H19"/>',
@@ -54,12 +56,21 @@ const bowlPath = "../App/Assets.xcassets/Bowl.imageset/Bowl.png"
 const getDefault = () => ({start:-35,kg:71.8,goal:65,weeks:16,sex:"女",age:30,height:165,level:2,habits:[0,2,3],walk:[0,2,4,6]})
 let day=0, tab=0, range=30, metric=0, selected=null, allRows=false
 let meals, records, water, schedule, checks, waterGoal, draft, sourceID, toastTimer
+let moods, bodies
+const feelings=["很低落","低落","平静","愉快","很开心"]
+const faces=["😞","🙁","😌","🙂","😄"]
+const energyLabels=["乏力","一般","充沛"]
+const recoveryLabels=["仍疲惫","有好转","已恢复"]
+const ageGroups=["请选择","20–29 岁","30–39 岁","40–49 岁","50–59 岁","不在 20–59 岁内"]
+const groupMeans={1:[37.1,34.7,32,30.3],2:[42.6,41.2,38.7,35.9]}
 let nextID=1, menu={}, menuDay, templateDay=null
 const weekdayNow=()=> (dayAt(0).getDay()+6)%7
 const menuKey=(d,t)=>d+"-"+t
 const mealItem = (name,portion,kcal,p=null,c=null,f=null) => ({name,portion,kcal,p,c,f})
 function sample() {
     meals=[]; records={}; water={}; checks={}; menu={}; schedule=[getDefault()]; waterGoal=2000
+    moods={0:3,"-1":2,"-2":1,"-4":4}
+    bodies={0:{energy:2,recovery:2,vo2:35,group:2,sex:1},"-2":{energy:0,recovery:0}}
     const weights=[71.8,71.6,71.5,71.8,71.6,71.2,71.4,71.1,70.8,71.1,70.9,70.6,70.2,70.3,70.1,70.3,70,69.9,70.1,69.8,69.7,69.8,69.6,69.3,69.5,69.4,69.1,69.3,69.1,69.2,69,69.1,68.7,68.9,68.45,68.4]
     weights.forEach((kg,i)=>{records[i-35]=round1(kg)})
     sequence(-1,35).forEach((d,i)=>{
@@ -82,7 +93,7 @@ function entries(d) { return meals.filter(m=>m.day===d).sort((a,b)=>a.time.local
 const foodsAt = d => entries(d).flatMap(m=>m.foods)
 const energy = foods => Math.round(val(foods,x=>x.kcal))
 const latest = d => Object.keys(records).map(Number).filter(i=>i<=d).sort((a,b)=>b-a)[0]
-const hasEntry = d => records[d]!=null||entries(d).length||water[d]?.length||checks[d]?.length
+const hasEntry = d => records[d]!=null||entries(d).length||water[d]?.length||checks[d]?.length||moods[d]!=null||!!bodies[d]
 const planAt = d => schedule.filter(p=>p.start<=d).sort((a,b)=>b.start-a.start)[0]
 const reached = (p,d) => p?.kg && Object.keys(records).some(k=>+k>=p.start&&+k<=d&&records[k]<=p.goal)
 function budget(p,d,preview=false) {
@@ -100,10 +111,54 @@ const scheduled = d => {
 }
 function header() {
     const current=dayAt(day)
-    const label=tab===0&&day!==0 ? dayLabel(day):pages[tab]
+    const label=pages[tab]
+    if(tab===0)return `<header class="between header plan-title"><h1>我的计划</h1><div class="flex">${day?"":button("ai",icon("camera",21),"glass icon-btn","拍照记餐")}${button("settings",icon("settings",21),"glass icon-btn","设置")}</div></header>`
     const text=tab<2?button("calendar",`<div class="title"><h1>${label}</h1>${icon("down",17)}</div><p class="sub">${dayKey(day).replaceAll("-",".")} &nbsp;·&nbsp; 星期${weekdays[current.getDay()]}</p>`,"","选择日期"):`<h1>${label}</h1>`
     const lens=day?button("today","今天","pill glass"):button("ai",icon("camera",21),"glass icon-btn","拍照记餐")
     return `<header class="between header">${text}<div class="flex">${tab<2?lens:""}${button("settings",icon("settings",21),"glass icon-btn","设置")}</div></header>`
+}
+function homePlan(){
+    const p=planAt(0)
+    if(!p?.kg)return button("plan",`<span class="plan-copy"><b>从一个小目标开始</b><span>也可先记心情、体重和饮食。</span><span class="plan-cta">${icon("plus",15)}制定减重计划</span></span><span class="flag-medal">${icon("flag",29)}</span>`,"home-plan create-plan","制定减重计划")
+    const dateOfWeight=latest(0), measured=dateOfWeight>=p.start
+    const current=measured?records[dateOfWeight]:p.kg
+    const met=reached(p,0)
+    const fraction=met?1:Math.min(1,Math.max(0,(p.kg-current)/(p.kg-p.goal)))
+    const pct=met?100:Math.min(99,Math.round(100*fraction))
+    const due=p.start+p.weeks*7
+    const year=dayAt(due).getFullYear()
+    const date=(year!==today.getFullYear()?year+"年":"")+dayLabel(due)
+    const caption=met?"已到目标，暂停热量缺口":due<=0?"周期已结束，去复盘":`第 ${1-p.start} 天 · ${date}复盘`
+    return button("tab:3",`<span class="plan-copy">
+      <span class="goal-label">${icon("flag",16)}目标体重 ${icon("right",12)}</span>
+      <span class="goal-weight"><strong class="num">${p.goal.toFixed(1)}</strong> kg</span>
+      <span class="last-weigh">${measured?"最近":"起点"} ${current.toFixed(1)} kg</span><span class="deadline">${caption}</span></span>
+      <span class="goal-ring"><svg aria-hidden="true" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#ffffffa0" fill="#ffffff55" stroke-width="8"/><circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="8" pathLength="100" stroke-dasharray="${fraction*100} 100" stroke-linecap="${fraction?"round":"butt"}" transform="rotate(-90 50 50)"/></svg><strong class="num">${pct}%</strong><span>计划进度</span></span>`,"home-plan")
+}
+function dayHeading(){
+    const stamp=day===0?`${dayLabel(day)} · 周${weekdays[today.getDay()]}`:dayAt(day).getFullYear()!==today.getFullYear()?dayAt(day).getFullYear()+"年":""
+    const date=button("calendar",`<b>${day===0?"今天":dayLabel(day)}</b>${icon("down",13)}<span class="sub">${stamp}</span>`,"flex","选择日期，"+dayKey(day))
+    return `<div class="between day-bar">${date}${day?button("today","回到今天","pill glass"):""}</div>`
+}
+function cardioResult(body){
+    if(body.group===5)return {label:"超出研究年龄范围",short:"仅记录数值"}
+    const means=groupMeans[body.sex], value=Math.round(body.vo2*100)
+    const points=means.map(x=>Math.round(x*100))
+    if(value>points[0])return {label:"高于各组均值"}
+    if(value<points.at(-1))return {label:"低于各组均值"}
+    const diffs=points.map(m=>Math.abs(m-value))
+    const nearest=Math.min(...diffs)
+    const a=diffs.indexOf(nearest)+1,b=diffs.lastIndexOf(nearest)+1
+    if(a!==b)return {label:`与 ${ageGroups[a]}及 ${ageGroups[b]}组均值等距`,short:"介于两组之间"}
+    return {label:`接近 ${ageGroups[a]}组均值`,short:`接近 ${ageGroups[a]}组`}
+}
+function assessmentCards(){
+    const mood=moods[day], body=bodies[day]
+    const feeling=mood!=null?faces[mood]+" "+feelings[mood]:"记下心情"
+    const comparison=body?.vo2?cardioResult(body):null
+    const physical=comparison?(comparison.short||comparison.label):body?.energy!=null?"精力"+energyLabels[body.energy]:body?.recovery!=null?recoveryLabels[body.recovery]:"精力与体能年龄"
+    const head=(id,t)=>`<span class="flex">${icon(id,19)}${t}${icon("right",12)}</span>`
+    return `<div class="tiles assessments">${button("mood",head("mood","心情")+`<b>${feeling}</b>`,"card checkin",dayLabel(day)+"心情，"+feeling)}${button("body",head("body",body?.vo2?"心肺体能参考":"身体评估")+`<b>${physical}</b>`,"card checkin",dayLabel(day)+"身体评估，"+physical)}</div>`
 }
 function week() {
     return `<div class="week">${sequence(-7*Math.floor(-day/7),7).map(i=>{
@@ -122,8 +177,7 @@ function hero() {
     const foods=foodsAt(day), eaten=energy(foods), plan=planAt(day), ref=budget(plan,day)
     const n=ref?ref.total-eaten:eaten
     const label=ref?(n>=0?"剩余热量":"超出参考"):"已记录热量"
-    const action=day?"tab:3":plan?.kg?"tab:3":"plan"
-    const sub=ref?`<p class="budget">已摄入 ${eaten} / ${ref.total}</p>${meter(eaten/ref.total)}`:button(action,plan?.kg?"去复盘":"设置计划","pill dark")
+    const sub=ref?`<p class="budget">已摄入 ${eaten} / ${ref.total}</p>${meter(eaten/ref.total)}`:`<p class="budget sub">${plan?.kg?"热量缺口已暂停":"仅统计已记录的饮食"}</p>`
     return `<div class="hero"><img class="bowl" alt="" src="${bowlPath}"><div class="hero-copy">
     ${button("energy",label+icon("info",15),"hero-title")}
     <div class="hero-count"><strong ${Math.abs(n)>=1000?'style="font-size:clamp(33px,11vw,48px)"':""}>${Math.abs(n)}</strong><span>千卡</span></div>${sub}</div>${macros(foods)}</div>`
@@ -175,7 +229,7 @@ function habitCard(d) {
         list.map(i=>button(`habit:${d}:${i}`,`<span class="${done.includes(i)?"checked-text":""}">${habits[i]}</span><span class="check ${done.includes(i)?"checked":""}">${done.includes(i)?icon("check",16):""}</span>`,"subrow")).join(""))
 }
 function home() {
-    return hero()+tiles()+`<section>${title("三餐与加餐",button("tab:1","全部"+icon("right",13),"link"))}${mealList(true)}</section>`+habitCard(day)
+    return homePlan()+dayHeading()+week()+assessmentCards()+hero()+tiles()+`<section>${title("三餐与加餐",button("tab:1","全部"+icon("right",13),"link"))}${mealList(true)}</section>`+habitCard(day)
 }
 function journal() {
     const foods=foodsAt(day)
@@ -234,7 +288,10 @@ function trends() {
        (series.length?`<p class="hint">${metric?"仅统计有饮食记录的日期。漏记的餐食会影响结果。":"点按或拖动查看每天的数值。圆点代表实际称重，连线只表示走势。"}</p>`:"")
     const stats=card(row("首末称重变化",difference==null?"需至少两天称重":(difference>0?"+":"")+difference.toFixed(1)+" kg")+row(`平均体重 · ${w.length} 天`,w.length?mean(w).toFixed(1)+" kg":"—")+row(`日均已记录摄入 · ${m.length} 天`,avg))
     const present=days.filter(hasEntry).reverse()
-    const list=present.slice(0,allRows?range:7).map(d=>button("history:"+d,`<span>${dayLabel(d)}</span><span style="margin-left:auto">${records[d]?.toFixed(1)??"—"} kg</span><span style="min-width:78px;text-align:right">${entries(d).length?energy(foodsAt(d)):"—"} 千卡</span>${icon("right",14)}`,"subrow")).join("")
+    const list=present.slice(0,allRows?range:7).map(d=>{
+        const status=[feelings[moods[d]],bodies[d]?"身体评估":""].filter(Boolean).join(" · ")
+        return button("history:"+d,`<span>${dayLabel(d)}${status?`<small class="history-note">${status}</small>`:""}</span><span style="margin-left:auto">${records[d]!=null?records[d].toFixed(1)+" kg":"—"}</span><span style="min-width:65px;text-align:right">${entries(d).length?energy(foodsAt(d))+" 千卡":"—"}</span>${icon("right",14)}`,"subrow")
+    }).join("")
     return tabs+card(graph)+stats+(list?`<section>${title("逐日记录",present.length>7?button("all",allRows?"收起":`全部 ${present.length} 天`,"link"):"")}<div class="card list">${list}</div></section>`:"")
 }
 function menuLink(){
@@ -243,16 +300,17 @@ function menuLink(){
 function planView() {
     const p=planAt(0)
     if(!p?.kg)return `<section class="card empty"><img src="${bowlPath}" alt="" width="165"><h2>先定一个小目标</h2><p class="hint">选一个想达到的体重，给自己几周时间。Poise 会估算每日参考热量，也能帮你记住想坚持的小事。</p>${button("plan","制定减重计划","primary")}<p class="hint">也可以直接开始记录体重和饮食。</p></section>`+menuLink()
-    const current=latest(0)>=p.start?records[latest(0)]:p.kg
+    const dateOfWeight=latest(0), measured=dateOfWeight>=p.start
+    const current=measured?records[dateOfWeight]:p.kg
     const ref=budget(p,0)
     const top=`<section class="card stack plan-hero"><div class="between"><b class="flex">${icon("flag",17)}阶段目标</b><b>${ref?"第 "+(1-p.start)+" 天":reached(p,0)?"已到目标":"去复盘"}</b></div>
      <div class="between"><div><strong class="value">${p.goal.toFixed(1)}</strong> kg</div><b>${reached(p,0)?"本周期已达成":"还有 "+(current-p.goal).toFixed(1)+" kg"}</b></div>
-     ${meter((p.kg-current)/(p.kg-p.goal))}<div class="between" style="font-size:14px"><span>起点 ${p.kg.toFixed(1)} kg</span><span>最近 ${current.toFixed(1)} kg</span></div></section>`
+    ${meter(reached(p,0)?1:(p.kg-current)/(p.kg-p.goal))}<div class="between" style="font-size:14px"><span>起点 ${p.kg.toFixed(1)} kg</span><span>${measured?"最近 "+current.toFixed(1)+" kg":"本期暂无称重"}</span></div></section>`
     const walk=p.habits.includes(2)?card(`<h3>每周散步安排</h3><div class="between" style="gap:3px;margin-top:12px">${[..."一二三四五六日"].map((k,i)=>`<span class="weekday ${p.walk.includes(i)?"walk":""}">${k}</span>`).join("")}</div>`):""
     return top+card(row("计划周期",p.weeks+" 周")+row("复盘日期",dayLabel(p.start+p.weeks*7))+row("日常活动",levels[p.level])+row("基础参考",ref?ref.total+" 千卡 / 天":"已暂停")+`<p class="hint">体重达到目标或周期结束后，暂停显示热量缺口。</p>`)+habitCard(0)+walk+button("plan","调整计划","primary")+button("pause","结束计划，保留日记","danger")+menuLink()
 }
 function render(reset=false) {
-    $("page").innerHTML=header()+(tab<2?week():"")+[home,journal,trends,planView][tab]()
+    $("page").innerHTML=header()+(tab===1?week():"")+[home,journal,trends,planView][tab]()
     $("dock").innerHTML=`<div class="dock-inner glass">${pages.map((name,i)=>button("tab:"+i,icon(["today","diary","trend","flag"][i],21)+name,"tab "+(i===tab?"chosen":""))).join("")}</div>`+button("quick",icon("plus",30),"add","快速记录")
     $("dock").querySelector(".chosen").setAttribute("aria-current","page")
     document.querySelector(".week .date.active")?.setAttribute("aria-pressed","true")
@@ -296,6 +354,74 @@ function hide() {
     onSubmit=null
 }
 function commit(text,reset=false) { hide();render(reset);if(text)toast(text) }
+function moodForm(){
+    const options=feelings.map((name,i)=>button("feel:"+i,`<span aria-hidden="true">${faces[i]}</span>${name}`,"feeling"+(moods[day]===i?" picked":""),name)).join("")
+    show("记录心情",`<p class="sub">${dayKey(day)} · 星期${weekdays[dayAt(day).getDay()]}</p><h3>${day===0?"今天":"这天"}心情怎么样？</h3><div class="mood-options">${options}</div><p class="hint">点选即保存，每天保留一个心情。刷新预览后重置。</p>`+(moods[day]!=null?button("removeMood","删除这天的心情","danger"):""))
+    for(const el of document.querySelectorAll(".feeling"))el.setAttribute("aria-pressed",String(el.classList.contains("picked")))
+}
+function comparisonPanel(value){
+    const group=value.group,means=groupMeans[value.sex]
+    const summary=group===5?"研究仅覆盖 20–59 岁。可保存数值，不作年龄段比较。":`你所在的 ${ageGroups[group]}${value.sex===1?"女":"男"}性组均值为 ${means[group-1].toFixed(1)} mL/kg/min。`
+    const table=group===5?"":means.map((m,i)=>row(ageGroups[i+1],m.toFixed(1)+" mL/kg/min")).join("")
+    const outside=means&&(value.vo2>means[0]||value.vo2<means.at(-1))
+    return `<h3>${cardioResult(value).label}</h3><p>${summary}</p>${outside?'<p class="hint">数值超出四组均值的范围，无法据此推算更年轻或更年长的年龄。</p>':""}<p class="hint">仅比较心肺体能，不能推算生物年龄或用于诊断。</p>
+        <details><summary>对照依据</summary>${table}<p class="hint">按录入值与中国成人跑台研究中同性别各年龄组的峰值摄氧量均值比较，显示差值最小的组。超出均值范围时不外推。不同年龄段数值有重叠，手表估算与跑台实测方法不同。Huang 等，2024，PMID 38488145。</p></details>`
+}
+let bodyDraft
+function bodyForm(restoring=false){
+    const saved=bodies[day]
+    if(!restoring)bodyDraft={energy:saved?.energy??null,recovery:saved?.recovery??null,vo2:saved?.vo2??"",group:saved?.group??0,sex:saved?.sex??0}
+    const chips=(name,key,choices)=>`<h3>${name}</h3><div class="body-options" role="group" aria-label="${name}">${choices.map((title,i)=>button("pick:"+key+":"+i,title,"assess-option",name+"，"+title)).join("")}</div>`
+    const content=`<p class="sub">${dayKey(day)} · 星期${weekdays[dayAt(day).getDay()]}</p>
+        <section class="panel stack">${chips("精力","energy",energyLabels)}${chips("恢复感","recovery",recoveryLabels)}<p class="hint">按这天的感受选择，点已选项可取消。可以只记一项，不需要设备或减重计划。</p></section>
+        <section class="panel stack"><h3>心肺体能年龄参考（可选）</h3>
+        <label class="oxygen-field"><b>最大摄氧量 VO₂max</b><span class="flex"><input name="vo2" type="text" inputmode="decimal" placeholder="留空可跳过" maxlength="12" value="${esc(bodyDraft.vo2)}" autocomplete="off"><small>mL/kg/min</small></span></label>
+        <div id="cardioGroup">${select("测量时年龄","group",ageGroups,bodyDraft.group)}<div id="cardioSex">${select("参考性别组","sex",["请选择","女","男"],bodyDraft.sex)}</div></div>
+        <p class="hint" id="cardioIssue" role="status"></p>
+        <p class="hint">手动填入已有的 VO₂max（mL/kg/min）。可在「健康 → 浏览 → 心脏 → 有氧适能」查看。手表提供估算值。没有数据可留空，Poise 不会读取此项。</p></section>
+        <section class="panel stack" aria-live="polite" id="cardioResult"></section>`+
+        submit(saved?"保存修改":"保存评估")+(saved?button("removeBody","删除这天的身体评估","danger"):"")+
+        `<p class="hint">预览仅使用本页内存，请用示例数据。评估不影响热量目标，心情和身体评估分别记录。</p>`
+    show("身体评估",content,()=>{
+        const value=refreshBody()
+        if(!value)return
+        const save=()=>{bodies[day]=value;commit("已保存身体评估")}
+        if(saved)ask("更新"+dayLabel(day)+"的身体评估？","将替换这天的评估，已清空的项目也会移除。",save,"restoreBody")
+        else save()
+    })
+    $("editor").oninput=refreshBody
+    refreshBody()
+}
+function refreshBody(){
+    const fields=controls()
+    const raw=fields.vo2.trim().replace(",",".")
+    const group=+fields.group,sex=+fields.sex
+    Object.assign(bodyDraft,{vo2:fields.vo2,group,sex})
+    const {energy,recovery}=bodyDraft
+    for(const el of document.querySelectorAll(".assess-option")){
+        const [,key,i]=el.dataset.do.split(":")
+        el.setAttribute("aria-pressed",String(bodyDraft[key]===+i))
+    }
+    $("cardioGroup").hidden=!raw
+    $("cardioSex").hidden=group===5
+    let issue=""
+    const vo2=Number(raw)
+    if(raw){
+        if(!/^\d+\.?\d*$/.test(raw)||vo2<1||vo2>100||Math.round(vo2*100)/100!==vo2)issue="请核对单位，填写 1 至 100 的数值，最多两位小数。"
+        else if(!group)issue="请选择测量时的年龄段。"
+        else if(group!==5&&!sex)issue="请选择用于比较的性别组。"
+    }
+    $("cardioIssue").textContent=issue
+    $("cardioIssue").hidden=!issue
+    const value={energy,recovery,vo2:raw?vo2:null,group:raw?group:0,sex:raw&&group!==5?sex:0}
+    const old=bodies[day]
+    const same=!!old&&energy===(old.energy??null)&&recovery===(old.recovery??null)&&value.vo2===(old.vo2??null)&&value.group===(old.group??0)&&value.sex===(old.sex??0)
+    $("cardioResult").hidden=!!issue||!raw
+    $("cardioResult").innerHTML=issue||!raw?"":comparisonPanel(value)
+    const disabled=!!issue||same||(!raw&&energy==null&&recovery==null)
+    $("editor").querySelector('[type="submit"]').disabled=disabled
+    return disabled?null:value
+}
 function ask(label,desc,handler,cancel="close"){
     show(label,`<p class="hint">${esc(desc)}</p>`+submit("确认")+button(cancel,"取消","secondary"),handler,cancel)
 }
@@ -519,8 +645,9 @@ function settings(){
         button("empty","体验空白日记","primary")+button("reset","恢复演示记录","secondary"))
 }
 function reset(empty){
-    if(empty){meals=[];records={};water={};schedule=[];checks={};menu={};waterGoal=0}
+    if(empty){meals=[];records={};water={};schedule=[];checks={};menu={};waterGoal=0;moods={};bodies={}}
     else sample()
+    bodyDraft=null
     tab=day=metric=0;selected=null;range=30;allRows=false
     commit(empty?"已切换到空白日记":"演示记录已恢复",true)
 }
@@ -539,6 +666,13 @@ function dispatch(action){
         case "calendar":show("选择日期",field("日期","date",dayKey(day),`type="date" min="1970-01-02" max="${dayKey(0)}" required`)+submit("查看日记")+button("returnToday","回到今天","secondary"),data=>{day=dateIndex(data.date);commit("",true)});break
         case "returnToday":day=0;commit("",true);break
         case "energy":details();break
+        case "mood":moodForm();break
+        case "feel":moods[day]=n;commit("心情已记录");break
+        case "removeMood":ask("删除"+dayLabel(day)+"的心情？","这天的身体评估会保留。",()=>{delete moods[day];commit("心情已删除")},"mood");break
+        case "body":bodyForm();break
+        case "restoreBody":bodyForm(true);break
+        case "pick":bodyDraft[value]=bodyDraft[value]===+extra?null:+extra;refreshBody();break
+        case "removeBody":ask("删除"+dayLabel(day)+"的身体评估？","这天的心情和其他日记会保留。",()=>{delete bodies[day];commit("已删除身体评估")},"restoreBody");break
         case "quick":quick();break
         case "weight":weightForm(d);break
         case "backKg":weightForm(editDay);break

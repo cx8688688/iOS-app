@@ -54,7 +54,46 @@ small,.sub,.caption,.meta{color:var(--muted);font-size:12px;line-height:1.45}
 .date.active{color:#615025;background:linear-gradient(155deg,#ffdb54,var(--yellow) 60%,#ffc50f);box-shadow:inset 0 2px 4px #fff5bc8c,0 4px 8px #edbc2725}
 .date.active .date-num{color:#191919;font-weight:750}
 .date.active .done{background:#252520}
-.hero{isolation:isolate;position:relative;overflow:hidden;border:1px solid #fff9;border-radius:30px;background:linear-gradient(135deg,#fff7d1,#ffe777 58%,#ffce35);box-shadow:0 9px 22px -12px #e6b02b36,inset 0 1px 0 #fff9;padding:19px 12px 12px;color:#1b1c1d}
+.plan-title{min-height:44px}
+.home-plan{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #fff9;border-radius:30px;background:linear-gradient(135deg,#fff8d1,#ffe87d 57%,#ffcf2a);box-shadow:0 10px 23px -12px #e6ac266b,inset 0 1px 0 #fff9;padding:17px 19px;color:#191b20}
+.plan-copy{display:grid;gap:4px;justify-items:start;min-width:0}
+.goal-label,.plan-cta{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:650}
+.goal-weight{font-size:15px;font-weight:600;line-height:1.14}
+.goal-weight strong{font-size:43px;letter-spacing:-1.4px;font-weight:740}
+.last-weigh{font-size:14px;font-weight:550}
+.deadline{font-size:12.5px;color:#474023}
+.goal-ring,.flag-medal{display:flex;justify-content:center;align-items:center;position:relative;flex-shrink:0;text-align:center}
+.goal-ring{flex-direction:column;width:103px;height:103px;gap:1px}
+.goal-ring svg{position:absolute;inset:0;width:100%;height:100%}
+.goal-ring>*:not(svg){position:relative;font-size:11px;font-weight:550}
+.goal-ring strong.num{font-size:23px;font-weight:750;line-height:1.16}
+.flag-medal{width:64px;height:64px;border-radius:50%;background:#ffffff75;box-shadow:inset 0 0 0 1px #fffc}
+.create-plan .plan-copy{gap:9px;font-size:13px}
+.create-plan b{font-size:17px}
+.plan-cta{min-height:44px;background:#191b20;color:white;border-radius:26px;padding:0 16px}
+.day-bar{margin:-6px 2px -9px}
+.day-bar>button{min-height:44px}
+.day-bar b{font-size:22px}
+.day-bar svg{color:var(--muted)}
+.checkin{padding:13px 14px;display:grid;align-content:start;gap:8px}
+.checkin .flex{color:var(--muted);font-weight:550;font-size:14px;gap:5px}
+.checkin svg:first-child{color:#ef9904}
+.checkin+.checkin svg:first-child{color:var(--green)}
+.checkin svg:last-child{margin-left:auto;color:var(--muted);opacity:.7}
+.checkin b{font-size:16px;color:var(--ink);line-height:24px}
+.checkin+.checkin b{font-size:15px}
+.mood-options,.body-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.feeling,.assess-option{display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--soft);border-radius:19px;font-size:13px;font-weight:600;min-height:84px;gap:7px}
+.feeling span{font-size:29px;line-height:34px}
+.body-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.assess-option{min-height:44px;border-radius:24px;font-size:15px}
+.assess-option[aria-pressed=true],.feeling.picked{background:var(--yellow);color:#191b20}
+.history-note{display:block;font-size:11px}
+.oxygen-field{display:grid;gap:7px;font-size:14px}
+.oxygen-field input{flex:1;min-width:0;text-align:left}
+#cardioResult p{line-height:1.6}
+#cardioResult summary{font-weight:600}
+.hero{isolation:isolate;position:relative;overflow:hidden;border:1px solid var(--rim);border-radius:26px;background:var(--card);box-shadow:0 7px 19px -8px #21252a0e,0 1px 4px #21252a03;padding:19px 12px 12px}
 .hero-copy{width:51%;padding-left:8px;min-height:145px;position:relative;z-index:1}
 .hero-title{font-size:14px;font-weight:650;display:flex;align-items:center;gap:6px;padding-block:4px}
 .hero-title svg{opacity:.76}
@@ -65,10 +104,11 @@ small,.sub,.caption,.meta{color:var(--muted);font-size:12px;line-height:1.45}
 .meter{height:7px;width:100%;border-radius:9px;background:#1e180e20;overflow:hidden}
 .meter i{display:block;border-radius:9px;height:100%;background:#202020;animation:grow .6s cubic-bezier(.16,.8,.25,1) both;transform-origin:left}
 @keyframes grow{from{transform:scaleX(.1)}}
-.hero .meter{width:91%}
+.hero .meter{width:91%;background:var(--soft)}
+.hero .meter i{background:var(--ink)}
 .bowl{width:53%;max-width:206px;position:absolute;right:-5.1%;top:-4%;transform:rotate(-13deg);filter:drop-shadow(-3px 8px 11px #7536003a);z-index:-1;pointer-events:none}
 .macros{display:flex;justify-content:center;padding:12px 0;gap:0;width:100%}
-.hero .macros{border-radius:20px;background:#fff9;border:1px solid #fffb;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:#1c1d1a}
+.hero .macros{border-radius:20px;background:var(--soft);border:1px solid var(--rim);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .macro{flex:1;text-align:center;position:relative}
 .macro+.macro:before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:1px;background:#18180e10}
 .macro b{display:block;letter-spacing:-.12px;font-size:15px;font-weight:680;margin-top:3px}
@@ -179,6 +219,11 @@ details{font-size:14px}summary{cursor:pointer;min-height:32px;line-height:32px}
   nav{bottom:max(12px,env(safe-area-inset-bottom))}
 }
 @media(max-width:380px){
+  .home-plan{padding:16px;gap:6px}
+  .goal-ring{width:90px;height:90px}
+  .goal-weight strong{font-size:39px}
+  .checkin{padding:12px}
+  .checkin .flex{font-size:13px}
   #page{padding-inline:14px;gap:13px}
   .hero-copy{min-height:143px;padding-left:4px}
   .hero strong{font-size:50px}
@@ -193,6 +238,13 @@ details{font-size:14px}summary{cursor:pointer;min-height:32px;line-height:32px}
   nav{left:14px;right:14px;gap:10px}
 }
 @media(max-width:345px){
+  .goal-ring{width:82px;height:82px}
+  .goal-ring strong.num{font-size:19px}
+  .deadline{font-size:11px}
+  .checkin+.checkin b{font-size:13px}
+  .checkin .flex{gap:3px;font-size:12px}
+  .goal-weight strong{font-size:35px}
+  .plan-cta{padding:0 13px}
   .hero strong{font-size:43px}
   .hero-copy{min-height:136px}
   .hero .budget{font-size:10.5px}
@@ -209,6 +261,9 @@ details{font-size:14px}summary{cursor:pointer;min-height:32px;line-height:32px}
   .tile .meta{font-size:11px}
 }
 @media(max-height:700px) and (max-width:540px){
+  .home-plan{padding-block:12px}
+  .checkin{padding-block:10px;gap:4px}
+  .day-bar{margin-block:-4px -8px}
   #status{height:48px}
   #page{gap:10px;padding-top:2px}
   .date{height:56px;gap:2px}

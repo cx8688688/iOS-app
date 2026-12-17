@@ -278,8 +278,11 @@ final class ShiChengUITests: XCTestCase {
         launchQuanzhou()
         tap("discover.schedule")
         tap("time.route.taste")
+        XCTAssertTrue(element("time.route.taste").isSelected)
         tap("time.30")
         tap("time.buffer")
+        XCTAssertTrue(element("time.route.taste").isSelected)
+        XCTAssertTrue(element("time.30").isSelected)
         XCTAssertFalse(element("time.apply").isEnabled)
         tap("time.90")
         XCTAssertTrue(element("time.apply").isEnabled)
@@ -451,6 +454,20 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertTrue(element("destination.release").label.contains("20:00"))
     }
 
+    func testWinterClosureIsVisibleBeforeBuyingAndPlanning() {
+        app.launch()
+        tap("guide.search")
+        let field = app.textFields["city.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("jinhaihu\n")
+        tap("guide.place.s65")
+        XCTAssertTrue(element("destination.notice").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("destination.noticeSource").exists)
+        XCTAssertTrue(element("destination.add").isHittable)
+        capture("开放公告")
+    }
+
     func testCityDistrictsAndOnSiteDiscovery() {
         app.launch()
         tap("guide.areas")
@@ -580,9 +597,9 @@ final class ShiChengUITests: XCTestCase {
                 continue
             }
             let above = item.frame.midY < app.frame.midY
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: above ? 0.37 : 0.73))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: above ? 0.73 : 0.37))
-            start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.18)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.975, dy: above ? 0.37 : 0.73))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.975, dy: above ? 0.73 : 0.37))
+            start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.18)
         }
         XCTFail("无法点按 \(id)", file: file, line: line)
     }

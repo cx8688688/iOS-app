@@ -39,6 +39,7 @@ struct DestinationView: View {
                 CityBookmark(place: place)
             }
             if questionFirst, let clue = place.discovery { discoveryCard(clue) }
+            if let notice = place.notice { openingCard(notice) }
             Text(place.idea).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
             utility
             if let advice = place.ticket {
@@ -94,6 +95,24 @@ struct DestinationView: View {
         .navigationTitle(place.ticket == nil ? "地点指南" : "游玩攻略")
     }
 
+    private func openingCard(_ notice: OpeningNotice) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(notice.title, systemImage: "megaphone.fill")
+                .font(.headline)
+                .accessibilityIdentifier("destination.notice")
+            Text(notice.detail).lineSpacing(4)
+            Link("查看公告来源 ↗", destination: notice.url)
+                .font(.subheadline.bold())
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("destination.noticeSource")
+            Text("资料核对 " + store.city.checked + " · 开放情况可能变化，请查看后续通知。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color.sun.opacity(0.16), in: RoundedRectangle(cornerRadius: 20))
+    }
+
     private var utility: some View {
         let seen = store.trip.visits[place.id] != nil
         return HStack(spacing: 8) {
@@ -136,7 +155,8 @@ struct DestinationView: View {
             }
             if let lead = advice.lead { bookingCalculator(lead) }
             Divider()
-            let heading = place.kind == "京味美食" ? "怎么点" : advice.reserved ? "怎么预约" : advice.free ? "怎么逛" : "怎么买票"
+            let heading = place.kind == "京味美食" ? "怎么点" :
+                advice.reserved ? "怎么预约" : advice.mode == "限期免票" ? "怎么入园" : advice.free ? "怎么逛" : "怎么买票"
             adviceBlock(heading, text: advice.how)
             if let channel = advice.channel {
                 Button {
@@ -293,6 +313,8 @@ struct DestinationView: View {
                 }
                 Divider()
                 adviceBlock("到访时间", text: info.hours)
+                Text("时间供安排参考。节假日、活动和临时调整请核对当日公告。")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Link("查看出行资料 ↗", destination: info.url)
                     .font(.subheadline.bold())
                     .accessibilityIdentifier("destination.arrival")
@@ -305,7 +327,7 @@ struct DestinationView: View {
     private var references: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let listing = place.listing {
-                Link("\(listing.grade) 景区名录 · \(listing.name) ↗", destination: store.city.sources.grades)
+                Link("\(listing.grade) 评级依据 · \(listing.name) ↗", destination: listing.url ?? store.city.sources.grades)
                     .accessibilityIdentifier("destination.grade")
             }
             if place.ticket?.url != nil || place.entry?.url != nil {

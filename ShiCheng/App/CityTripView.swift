@@ -279,7 +279,7 @@ struct CityTripView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("trip.booking." + check.id)
                     }
-                    Text("按北京日期列出未核对的预约和闭馆提醒。请自行查票，标记已核对后从清单移除。")
+                    Text("按北京日期列出未核对的预约、闭馆和景区开放提醒。请自行查票，标记已核对后从清单移除。")
                         .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
                 }
             }
@@ -334,6 +334,7 @@ struct CityTripView: View {
     private func station(_ place: Destination) -> some View {
         let index = trip.currentIDs.firstIndex(of: place.id) ?? 0
         let seen = trip.reviewed.contains(place.id)
+        let verifyOpening = place.notice?.affects(trip.date(trip.current)) == true
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 NavigationLink(value: Panel.destination(place.id)) {
@@ -385,9 +386,9 @@ struct CityTripView: View {
                 Label(note, systemImage: "bell").font(.footnote.bold())
                     .accessibilityIdentifier("trip.notice." + place.id)
             }
-            if !seen, place.has("需预约") {
+            if !seen, place.has("需预约") || verifyOpening {
                 Button { replacing = place } label: {
-                    Label("没约上？换个去处", systemImage: "arrow.triangle.2.circlepath")
+                    Label(verifyOpening ? "开放有变？换个去处" : "没约上？换个去处", systemImage: "arrow.triangle.2.circlepath")
                         .font(.subheadline.bold()).frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("trip.swap." + place.id)
@@ -458,6 +459,10 @@ private struct ReplacementPicker: View {
                             Label(note, systemImage: "bell").font(.footnote.bold())
                         }
                         DisclosureGroup("先核对入场办法") {
+                            if let notice = place.notice {
+                                Text(notice.detail)
+                                Link("查看公告来源 ↗", destination: notice.url)
+                            }
                             VStack(alignment: .leading, spacing: 9) {
                                 if let advice = place.ticket {
                                     Text(advice.how)

@@ -310,6 +310,10 @@ struct DestinationRow: View {
                 }
                 Text(([place.district, place.listing?.grade, "约 " + place.duration] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
+                if let notice = place.notice {
+                    Label(notice.title, systemImage: "megaphone")
+                        .font(.caption.bold()).fixedSize(horizontal: false, vertical: true)
+                }
                 if questionFirst, let question = place.discovery?.question {
                     Text(question).font(.subheadline.weight(.medium))
                 } else {

@@ -114,8 +114,12 @@ struct CityDirectory: View {
                             }
                         }
                         if filters.contains("5A景区") || filters.contains("A级景区") {
-                            Text("按北京市文旅局等级景区名录整理，可再搜 4A、3A 等级。开放范围和门票另查。")
+                            Text("依据市文旅局等级名录和区文旅局公告，可再搜 4A、3A 等级。开放范围和门票另查。")
                                 .font(.caption).foregroundStyle(.secondary)
+                        }
+                        if filters.contains("开放公告") {
+                            Text("这里只列精选公告，包括局部停运。请看公告日期与范围，出发前再查最新安排。")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                         Text(filters.contains("找一找") ? "先读现场问题，找到线索后展开答案。无需签到或开启定位。" : "「有攻略」含具体步骤和备选去处。免票地点也可能需预约，特展与体验另查。")
                             .font(.caption).foregroundStyle(.secondary)
@@ -315,7 +319,7 @@ struct VisitorTips: View {
             }
             VStack(alignment: .leading, spacing: 16) {
                 Text("指南资料").font(.headline)
-                Link("北京市文旅局 · 等级景区名录 ↗", destination: store.city.sources.grades)
+                Link("北京市文旅局 · 查询等级景区名录 ↗", destination: store.city.sources.grades)
                 Link("北京旅游网 · 景点资料索引 ↗", destination: store.city.sources.scenic)
                 Link("北京市文物局 · 博物馆名录 ↗", destination: store.city.sources.museums)
                 Text("核对日期 \(store.city.checked)。名录收录不保证当天开放，图片为主题示意。地点与游玩时间由拾城编辑整理，实时交通和余票请另行确认。")

@@ -8,13 +8,13 @@ final class CityGuideTests: XCTestCase {
 
     func testCatalogKeepsBothOfficialDirectoriesAndLocalFinds() throws {
         let city = try guide()
-        XCTAssertEqual(city.places.count, 480)
-        XCTAssertEqual(Set(city.places.map(\.name)).count, 480)
+        XCTAssertEqual(city.places.count, 481)
+        XCTAssertEqual(Set(city.places.map(\.name)).count, 481)
         XCTAssertEqual(city.places.filter { $0.id.hasPrefix("s") }.count, 205)
         XCTAssertEqual(city.places.filter { $0.has("博物馆") }.count >= 203, true)
         XCTAssertEqual(city.places.filter { $0.id.hasPrefix("m") }.count, 176)
-        XCTAssertEqual(city.places.filter { $0.id.hasPrefix("b") }.count, 99)
-        XCTAssertEqual(city.places.compactMap(\.ticket).count, 180)
+        XCTAssertEqual(city.places.filter { $0.id.hasPrefix("b") }.count, 100)
+        XCTAssertEqual(city.places.compactMap(\.ticket).count, 209)
         XCTAssertEqual(Set(city.places.map(\.district)), Set(CityGuide.districts))
         XCTAssertEqual(Set(city.places.map(\.kind)), Set(CityGuide.kinds))
         XCTAssertEqual(city.places.compactMap(\.walk).count, 9)
@@ -26,11 +26,20 @@ final class CityGuideTests: XCTestCase {
     func testScenicListingsStaySeparateFromBookingsAndCityVenues() throws {
         let city = try guide()
         let listed = city.search(filters: ["A级景区"])
-        XCTAssertEqual(listed.count, 197)
-        XCTAssertEqual(Set(listed.compactMap { $0.listing?.name }).count, 197)
-        for (query, expected) in [("北京5A景区", 10), ("4a", 66), ("3A级景区", 99), ("２Ａ", 21), ("1A", 1)] {
+        XCTAssertEqual(listed.count, 198)
+        XCTAssertEqual(Set(listed.compactMap { $0.listing?.name }).count, 198)
+        for (query, expected) in [("北京5A景区", 10), ("4a", 66), ("3A级景区", 100), ("２Ａ", 21), ("1A", 1)] {
             XCTAssertEqual(city.search(query).count, expected, query)
         }
+        XCTAssertEqual(listed.filter { $0.listing?.url == nil }.count, 197)
+        XCTAssertEqual(city.search("北京云蒙山风景区").first?.listing?.url?.host, "www.bjmy.gov.cn")
+        XCTAssertEqual(city.search("云蒙山长城遗址公园").first?.listing?.grade, "2A")
+        let highlights = listed.filter { ["5A", "4A"].contains($0.listing?.grade ?? "") }
+        XCTAssertEqual(highlights.count, 76)
+        XCTAssertTrue(highlights.allSatisfy { $0.ticket != nil && $0.arrival != nil })
+        XCTAssertTrue(city.places.filter { $0.kind == "乐园亲子" }.allSatisfy { $0.ticket != nil })
+        XCTAssertEqual(city.place("s30")?.mode, "限期免票")
+        XCTAssertFalse(city.search(filters: ["免费"]).contains { $0.id == "s30" })
         let first = city.search(filters: ["5A景区"])
         XCTAssertEqual(Set(first.map(\.id)), ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10"])
         XCTAssertTrue(first.contains { $0.ticket?.free == true })
@@ -51,6 +60,10 @@ final class CityGuideTests: XCTestCase {
         XCTAssertEqual(city.search("  GŪGÔNG  ").first?.id, "s2")
         XCTAssertEqual(city.search("古代中国 东城").first?.id, "m2")
         XCTAssertEqual(city.search("大裤衩").first?.id, "b24")
+        XCTAssertEqual(city.search("mutianyu changcheng").first?.id, "s9")
+        XCTAssertEqual(city.search("cuandixia").first?.id, "s123")
+        XCTAssertEqual(city.search("shichahai").first?.id, "b6")
+        XCTAssertEqual(city.search("juyongguan changcheng 门票").first?.id, "s55")
         XCTAssertEqual(city.search("八达岭", district: "怀柔区").count, 0)
         XCTAssertEqual(city.search("百花山", district: "房山区").first?.id, "s134")
         XCTAssertEqual(city.search("百花山", district: "门头沟区").first?.id, "s118")
@@ -67,7 +80,8 @@ final class CityGuideTests: XCTestCase {
         let city = try guide()
         XCTAssertEqual(city.places.compactMap(\.freeUnit).count, 134)
         XCTAssertEqual(city.places.compactMap(\.address).count, city.places.count)
-        XCTAssertGreaterThanOrEqual(city.places.compactMap(\.arrival).count, 64)
+        let scenic = city.places.filter { $0.id.hasPrefix("s") }
+        XCTAssertEqual(scenic.compactMap(\.arrival).count, 205)
         XCTAssertEqual(city.bookingOrder.count, 13)
         XCTAssertTrue(city.places.allSatisfy { $0.ticket != nil || $0.entry != nil || $0.freeUnit != nil })
         XCTAssertTrue(city.places.allSatisfy { $0.freeUnit?.name.contains("...") != true })
@@ -115,6 +129,40 @@ final class CityGuideTests: XCTestCase {
         trip.move("s2", to: 1)
         XCTAssertTrue(trip.bookingChecks(in: city, now: now).contains { $0.id == "s2" && $0.conflict })
         XCTAssertTrue(trip.bookingChecks(in: city, now: start.addingTimeInterval(5 * 86400)).isEmpty)
+    }
+
+    func testOpeningNoticesRespectVisitDatesAndDoNotCloseTheWholeParkForBoats() throws {
+        let city = try guide()
+        let format = ISO8601DateFormatter()
+        let start = try XCTUnwrap(format.date(from: "2026-11-01T16:00:00Z"))
+        let end = try XCTUnwrap(format.date(from: "2027-03-31T15:59:59Z"))
+        let gallery = try XCTUnwrap(city.place("s75"))
+        let limited = try XCTUnwrap(gallery.notice)
+        XCTAssertTrue(limited.affects(nil))
+        XCTAssertFalse(limited.affects(start.addingTimeInterval(-1)))
+        XCTAssertTrue(limited.affects(start))
+        XCTAssertTrue(limited.affects(end))
+        XCTAssertFalse(limited.affects(end.addingTimeInterval(1)))
+        let lake = try XCTUnwrap(city.place("s65"))
+        let boats = try XCTUnwrap(city.place("b6"))
+        let included = city.search(filters: ["开放公告"])
+        XCTAssertTrue(included.contains { $0.id == lake.id })
+        XCTAssertTrue(included.contains { $0.id == boats.id })
+        XCTAssertEqual(city.search("jinhaihu").first?.id, lake.id)
+        XCTAssertEqual(city.search("金海湖 复开").first?.id, lake.id)
+        XCTAssertFalse(try XCTUnwrap(boats.notice).affects(end))
+        XCTAssertTrue(try XCTUnwrap(lake.notice).affects(end))
+        var trip = CityTrip()
+        trip.append([gallery.id, boats.id], to: 1)
+        XCTAssertEqual(trip.reminder(gallery, on: 1), limited.title)
+        trip.setStart(end)
+        XCTAssertEqual(trip.bookingChecks(in: city, now: start).map(\.id), [gallery.id])
+        XCTAssertTrue(trip.summary(in: city).contains(limited.detail))
+        trip.toggleReview(gallery.id)
+        XCTAssertTrue(trip.bookingChecks(in: city, now: start).isEmpty)
+        trip.setStart(end.addingTimeInterval(1))
+        XCTAssertNil(trip.reminder(gallery, on: 1, now: start))
+        XCTAssertFalse(trip.summary(in: city).contains(limited.detail))
     }
 
     func testDistrictHighlightsAndDiscoveriesResolveInEveryDistrict() throws {
@@ -236,6 +284,8 @@ final class CityGuideTests: XCTestCase {
                              ("\"picks\":[\"s2\"", "\"picks\":[\"s21\""),
                              ("\"gate\":\"午门\"", "\"gate\":\"\""),
                              ("https://wwj.beijing.gov.cn/bjww/362771/362773/", "http://invalid.example/"),
+                             ("\"through\":\"2027-03-31\"", "\"through\":\"2026-10-31\""),
+                             ("\"through\":\"2027-03-31\"", "\"through\":\"2027-02-30\""),
                              ("https://", "http://"), ("\"s2\"", "\"s3\""),
                              ("\"grade\":\"5A\"", "\"grade\":\"6A\""),
                              ("\"alternative\":\"s21\"", "\"alternative\":\"unknown\""),

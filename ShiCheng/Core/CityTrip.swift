@@ -129,6 +129,9 @@ struct CityTrip: Codable, Equatable, Sendable {
                     lines.append("途中 · " + leg.tip)
                 }
                 lines.append("\(index + 1). \(item.name)（\(item.district) · 约 \(item.duration)）")
+                if let notice = item.notice, notice.affects(date(day)) {
+                    lines.append(notice.detail)
+                }
                 if let advice = item.ticket {
                     let info = [advice.mode, advice.channel, advice.bookingWindow, advice.closureNote]
                     lines.append(info.compactMap { $0 }.joined(separator: " · "))
@@ -184,7 +187,8 @@ struct CityTrip: Codable, Equatable, Sendable {
     }
 
     func reminder(_ item: Destination, on day: Int, now: Date = Date()) -> String? {
-        bookingCheck(item, on: day, now: now)?.message
+        if date(day) == nil, let update = item.notice, update.affects(nil) { return update.title }
+        return bookingCheck(item, on: day, now: now)?.message
     }
 
     static func bookingNote(_ item: Destination, visit: Date, now: Date = Date()) -> String {
@@ -204,8 +208,10 @@ struct CityTrip: Codable, Equatable, Sendable {
         let weekday = calendar.component(.weekday, from: date)
         let advice = item.ticket
         var notes: [String] = []
-        let conflict = advice?.closed.map { abs($0) + 1 == weekday } ?? false
-        if conflict, let warning = advice?.closureNote {
+        let affected = item.notice?.affects(date) == true
+        if affected, let update = item.notice { notes.append(update.title) }
+        let weekly = advice?.closed.map { abs($0) + 1 == weekday } ?? false
+        if weekly, let warning = advice?.closureNote {
             notes.append(warning + "，节假日及调休另查")
         }
         var release: Date?
@@ -223,6 +229,6 @@ struct CityTrip: Codable, Equatable, Sendable {
             notes.append("放票时间请向场馆核实")
         }
         guard !notes.isEmpty else { return nil }
-        return BookingCheck(item: item, day: day, release: release, conflict: conflict, message: notes.joined(separator: "。"))
+        return BookingCheck(item: item, day: day, release: release, conflict: affected || weekly, message: notes.joined(separator: "。"))
     }
 }

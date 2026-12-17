@@ -34,6 +34,7 @@ struct VisitAdvice: Decodable, Sendable {
 struct ScenicListing: Decodable, Sendable {
     let name: String
     let grade: String
+    let url: URL?
 }
 
 struct EntryNote: Decodable, Sendable {
@@ -52,6 +53,42 @@ struct ArrivalAdvice: Decodable, Sendable {
     let way: String
     let hours: String
     let url: URL
+}
+
+struct OpeningNotice: Decodable, Sendable {
+    let title: String
+    let detail: String
+    let url: URL
+    let start: String?
+    let through: String?
+
+    private static func key(_ date: Date) -> String {
+        let day = CityTrip.calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+    }
+
+    private static func valid(_ key: String) -> Bool {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3,
+              let date = CityTrip.calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
+            return false
+        }
+        return Self.key(date) == key
+    }
+
+    var validWindow: Bool {
+        guard let start else { return through == nil }
+        guard Self.valid(start) else { return false }
+        guard let through else { return true }
+        return through >= start && Self.valid(through)
+    }
+
+    func affects(_ visit: Date?) -> Bool {
+        guard let start else { return false }
+        guard let visit else { return true }
+        let day = Self.key(visit)
+        return day >= start && (through.map { day <= $0 } ?? true)
+    }
 }
 
 struct PlaceDiscovery: Decodable, Sendable {
@@ -101,6 +138,7 @@ struct Destination: Decodable, Identifiable, Sendable {
     let entry: EntryNote?
     let freeUnit: FreeVenue?
     let arrival: ArrivalAdvice?
+    let notice: OpeningNotice?
     let discovery: PlaceDiscovery?
 
     var mode: String {
@@ -134,6 +172,7 @@ struct Destination: Decodable, Identifiable, Sendable {
     func has(_ filter: String) -> Bool {
         switch filter {
         case "有攻略": ticket != nil
+        case "开放公告": notice != nil
         case "找一找": discovery != nil
         case "A级景区": listing != nil
         case "5A景区": listing?.grade == "5A"
@@ -184,7 +223,7 @@ struct CityGuide: Decodable, Sendable {
     }
 
     static let kinds = ["名胜古迹", "博物馆", "胡同街区", "京味美食", "乐园亲子", "长城山野", "公园花园", "城市地标", "艺术演出"]
-    static let filters = ["有攻略", "免费", "需预约", "5A景区", "找一找", "亲子", "室内", "夜游", "摄影", "慢逛", "两小时内", "A级景区"]
+    static let filters = ["有攻略", "免费", "需预约", "5A景区", "找一找", "亲子", "室内", "夜游", "摄影", "慢逛", "两小时内", "A级景区", "开放公告"]
     static let districts = ["东城区", "西城区", "朝阳区", "海淀区", "丰台区", "石景山区", "通州区", "昌平区", "顺义区", "大兴区", "房山区", "门头沟区", "怀柔区", "平谷区", "密云区", "延庆区"]
 
     let version: Int
@@ -337,6 +376,7 @@ struct CityGuide: Decodable, Sendable {
         for (index, item) in places.enumerated() {
             if let listing = item.listing {
                 guard !listing.name.isEmpty, listings.insert(listing.name).inserted,
+                      listing.url.map(Self.safe) ?? true,
                       ["1A", "2A", "3A", "4A", "5A"].contains(listing.grade) else {
                     throw Issue.invalidPlace(item.id)
                 }
@@ -362,6 +402,11 @@ struct CityGuide: Decodable, Sendable {
                     throw Issue.invalidPlace(item.id)
                 }
             }
+            if let notice = item.notice {
+                guard !notice.title.isEmpty, !notice.detail.isEmpty, Self.safe(notice.url), notice.validWindow else {
+                    throw Issue.invalidPlace(item.id)
+                }
+            }
             if let arrival = item.arrival {
                 guard !arrival.way.isEmpty, !arrival.hours.isEmpty, arrival.gate?.isEmpty != true,
                       Self.safe(arrival.url) else { throw Issue.invalidPlace(item.id) }
@@ -384,6 +429,7 @@ struct CityGuide: Decodable, Sendable {
             if item.kind == "京味美食", let food = item.ticket {
                 words += [food.how, food.tip]
             }
+            if let notice = item.notice { words += [notice.title, notice.detail, "开放公告"] }
             if let clue = item.discovery { words += [clue.question, clue.answer, "找一找"] }
             if !item.name.hasPrefix("北京") { words.append("北京" + item.name) }
             if let advice = item.ticket {

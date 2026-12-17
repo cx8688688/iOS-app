@@ -21,6 +21,7 @@ struct PlanView: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text(plan.goalKg.oneDecimal).font(.system(size: 46, weight: .bold, design: .rounded))
+                        .accessibilityIdentifier("plan.target")
                     Text("kg").font(.headline)
                     Spacer()
                     Text(state == .reached ? "本周期已达成" : "还有 \((current - plan.goalKg).oneDecimal) kg")

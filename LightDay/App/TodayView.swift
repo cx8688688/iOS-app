@@ -139,8 +139,18 @@ struct HomePlan: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(accessibleSummary(progress))
         .accessibilityIdentifier(progress == nil ? "plan.start" : "plan.overview")
         .accessibilityHint(progress == nil ? "填写目标与复盘周期" : "查看当前计划详情和调整计划")
+    }
+
+    private func accessibleSummary(_ progress: PlanProgress?) -> String {
+        guard let progress else { return "制定减重计划" }
+        let status = progress.state == .active
+            ? "第 \(progress.dayNumber) 天，\(progress.schedule.reviewDay.fullLabel)复盘"
+            : progress.state.message
+        let latest = progress.latest == nil ? "起点" : "最近称重"
+        return "目标体重 \(progress.plan.goalKg.oneDecimal) 公斤，\(latest) \(progress.current.oneDecimal) 公斤，计划进度 \(progress.percent)%，\(status)"
     }
 
     private var invitation: some View {

@@ -126,21 +126,32 @@ final class LightDayUITests: XCTestCase {
             let field = app.textFields[title]
             tap(field, in: app)
             field.typeText(value)
+            XCTAssertEqual(field.value as? String, value)
         }
-        tap(app.switches["plan.eligible"], in: app)
+        let eligibility = app.switches["plan.eligible"]
+        XCTAssertTrue(eligibility.waitForExistence(timeout: 5))
+        if !eligibility.isHittable { app.swipeUp() }
+        XCTAssertTrue(eligibility.isHittable)
+        XCTAssertEqual(eligibility.value as? String, "0")
+        eligibility.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).tap()
+        XCTAssertEqual(eligibility.value as? String, "1")
         let save = app.buttons["plan.save"]
         for _ in 0..<3 {
             if save.exists && save.isHittable { break }
             app.swipeUp()
         }
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(save.isEnabled)
         tap(save, in: app)
+        XCTAssertTrue(app.navigationBars["制定减重计划"].waitForNonExistence(timeout: 5))
         let summary = app.buttons["plan.overview"]
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
         XCTAssertTrue(summary.label.contains("80.0"))
         XCTAssertTrue(summary.label.contains("85.0"))
         XCTAssertLessThan(summary.frame.midY, app.buttons["date.open"].frame.midY)
         tap(summary, in: app)
-        XCTAssertTrue(app.staticTexts["阶段目标"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["plan.target"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["plan.target"].label, "80.0")
     }
 
     @MainActor func testSaveEditAndConfirmMealDeletion() {

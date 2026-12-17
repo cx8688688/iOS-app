@@ -113,6 +113,23 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile"):
             verify_bundle(self.app, "iphoneos", ["arm64"])
 
+    def test_signed_archive_requires_the_exact_profile(self):
+        profile = self.app / "embedded.mobileprovision"
+        for value in (None, b"", b"different"):
+            if value is not None:
+                profile.write_bytes(value)
+            with self.assertRaisesRegex(ValueError, "profile"):
+                verify_bundle(self.app, "iphoneos", ["arm64"], expected_profile=b"issued")
+        profile.write_bytes(b"issued")
+        signed = verify_bundle(self.app, "iphoneos", ["arm64"], expected_profile=b"issued")
+        self.assertEqual(signed["bundle"], self.info["CFBundleIdentifier"])
+        with self.assertRaisesRegex(ValueError, "profile"):
+            verify_bundle(self.app, "iphoneos", ["arm64"])
+        self.info["DTPlatformName"] = "iphonesimulator"
+        self.save()
+        with self.assertRaisesRegex(ValueError, "profile"):
+            verify_bundle(self.app, "iphonesimulator", ["arm64"], expected_profile=b"issued")
+
     def test_mismatched_resources(self):
         (self.app / "Guidebook.json").write_text("{}", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Guidebook"):

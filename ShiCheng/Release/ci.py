@@ -35,7 +35,7 @@ def choose_device(devices, compact=False):
     return max(choices)
 
 
-def verify_bundle(app, platform, architectures):
+def verify_bundle(app, platform, architectures, *, expected_profile=None):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     expected = {
         "CFBundleIdentifier": "com.chenghao.shicheng",
@@ -64,8 +64,15 @@ def verify_bundle(app, platform, architectures):
     for filename in ("Assets.car", "ShiCheng"):
         if not (app / filename).is_file() or not (app / filename).stat().st_size:
             raise ValueError(f"Missing {filename}")
-    if any((app / name).exists() for name in ("Watch", "embedded.mobileprovision")):
-        raise ValueError("Unexpected embedded companion or provisioning profile")
+    if (app / "Watch").exists() or (app / "PlugIns").exists():
+        raise ValueError("Unexpected embedded companion or extension")
+    embedded = app / "embedded.mobileprovision"
+    if expected_profile is None:
+        if embedded.exists():
+            raise ValueError("Unexpected provisioning profile")
+    elif (platform != "iphoneos" or not expected_profile or not embedded.is_file()
+          or embedded.read_bytes() != expected_profile):
+        raise ValueError("Signed app has a missing or mismatched provisioning profile")
     source = Path(__file__).resolve().parents[1]
     privacy = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())
     if privacy != plistlib.loads((source / "App/PrivacyInfo.xcprivacy").read_bytes()) or privacy.get("NSPrivacyTracking") is not False:

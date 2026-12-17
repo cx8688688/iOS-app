@@ -25,6 +25,7 @@ struct SelectionIndex: View {
                         .padding(17)
                     }
                     .paperCard().clipShape(RoundedRectangle(cornerRadius: 26))
+                    .contentShape(Rectangle())
                     .multilineTextAlignment(.leading)
                 }
                 .buttonStyle(.plain)
@@ -59,14 +60,7 @@ struct SelectionDetail: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16).paperCard(22)
-                    if !remaining.isEmpty {
-                        Button { choosing = true } label: {
-                            Label("加入 \(remaining.count) 站到行程", systemImage: "calendar.badge.plus")
-                        }
-                        .buttonStyle(SunButtonStyle())
-                        .accessibilityIdentifier("ideas.add")
-                    }
-                    if remaining.count < stops.count {
+                    if !remaining.isEmpty, remaining.count < stops.count {
                         NavigationLink(value: Panel.trip) {
                             Label("已安排 \(stops.count - remaining.count) 站 · 查看行程", systemImage: "checkmark.circle")
                                 .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
@@ -76,6 +70,26 @@ struct SelectionDetail: View {
                     }
                 }
                 ForEach(stops) { place in DestinationRow(place: place) }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if plan {
+                    Group {
+                        if remaining.isEmpty {
+                            NavigationLink(value: Panel.trip) {
+                                Label("已安排 \(stops.count) 站 · 查看行程", systemImage: "checkmark.circle")
+                            }
+                            .accessibilityIdentifier("ideas.trip")
+                        } else {
+                            Button { choosing = true } label: {
+                                Label("加入 \(remaining.count) 站到行程", systemImage: "calendar.badge.plus")
+                            }
+                            .accessibilityIdentifier("ideas.add")
+                        }
+                    }
+                    .buttonStyle(SunButtonStyle())
+                    .padding(.horizontal, 18).padding(.vertical, 8)
+                    .background(.ultraThinMaterial)
+                }
             }
             .navigationTitle(plan ? "一日玩法" : "主题精选")
             .sheet(isPresented: $choosing) { DayChooser(title: group.title, ids: group.ids) }

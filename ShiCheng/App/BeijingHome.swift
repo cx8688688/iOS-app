@@ -38,6 +38,7 @@ struct BeijingHome: View {
                         .foregroundStyle(.white).multilineTextAlignment(.leading).padding(20)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("guide.first")
@@ -65,6 +66,7 @@ struct BeijingHome: View {
                                 Text("\(group.ids.count) 个去处").font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(width: 144, alignment: .leading)
+                            .contentShape(Rectangle())
                             .multilineTextAlignment(.leading)
                         }
                         .buttonStyle(.plain)
@@ -212,6 +214,7 @@ struct PlaceArtwork: View {
 
 struct CityBookmark: View {
     let place: Destination
+    var scope = "destination"
     @Environment(TravelStore.self) private var store
 
     var body: some View {
@@ -229,7 +232,7 @@ struct CityBookmark: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel((saved ? "取消收藏" : "收藏") + place.name)
-        .accessibilityIdentifier("guide.save." + place.id)
+        .accessibilityIdentifier(scope + ".save." + place.id)
         .accessibilityAddTraits(saved ? .isSelected : [])
         .sensoryFeedback(.selection, trigger: saved)
     }
@@ -252,8 +255,8 @@ struct DestinationRow: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("guide.place." + place.id)
-            CityBookmark(place: place).padding(.trailing, 6)
+            .accessibilityIdentifier((root ? "root.place." : "guide.place.") + place.id)
+            CityBookmark(place: place, scope: root ? "root" : "guide").padding(.trailing, 6)
         }
         .paperCard(22)
     }

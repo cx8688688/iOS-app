@@ -148,7 +148,14 @@ struct CityDirectory: View {
 
 struct TicketGuide: View {
     @Environment(TravelStore.self) private var store
-    @State private var day = CityTrip.calendar.startOfDay(for: Date())
+    @State private var chosenDay: Date?
+
+    private var day: Date {
+        if let chosenDay { return chosenDay }
+        if let planned = store.trip.date(store.trip.current) { return planned }
+        let today = CityTrip.calendar.startOfDay(for: Date())
+        return CityTrip.calendar.date(byAdding: .day, value: 7, to: today) ?? today
+    }
 
     var body: some View {
         Screen {
@@ -156,7 +163,7 @@ struct TicketGuide: View {
                 Text("哪天放票？").font(.title.bold())
                 Text("选预计参观日，倒推常规放票日期。北京时间，节假日和临时调整另查。")
                     .font(.subheadline).foregroundStyle(.secondary)
-                DatePicker("参观日", selection: $day, displayedComponents: .date)
+                DatePicker("参观日", selection: Binding(get: { day }, set: { chosenDay = $0 }), displayedComponents: .date)
                     .environment(\.timeZone, CityTrip.calendar.timeZone)
                     .environment(\.locale, Locale(identifier: "zh_CN"))
                     .accessibilityIdentifier("tickets.date")

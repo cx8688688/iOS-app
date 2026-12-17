@@ -152,6 +152,7 @@ struct Photo: View {
                 }
             }
             .clipped()
+            .contentShape(Rectangle())
             .accessibilityHidden(true)
     }
 }

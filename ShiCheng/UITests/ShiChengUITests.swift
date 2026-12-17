@@ -407,7 +407,7 @@ final class ShiChengUITests: XCTestCase {
         tap("guide.place.s2")
         XCTAssertTrue(element("destination.s2").waitForExistence(timeout: 6))
         capture("故宫攻略")
-        tap("guide.save.s2")
+        tap("destination.save.s2")
         tap("destination.visit")
         tap("destination.add")
         tap("add.day.2")
@@ -422,10 +422,10 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertTrue(element("trip.review.s2").isSelected)
         tap("panel.done")
         tap("tab.saved")
-        tap("guide.place.s2")
+        tap("root.place.s2")
         XCTAssertTrue(element("destination.visit").waitForExistence(timeout: 5))
         XCTAssertTrue(element("destination.visit").isSelected)
-        XCTAssertTrue(element("guide.save.s2").isSelected)
+        XCTAssertTrue(element("destination.save.s2").isSelected)
     }
 
     func testCityGuideSearchAndFilters() {
@@ -456,6 +456,7 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertTrue(element("collection.故宫看尽屋脊").waitForExistence(timeout: 6))
         capture("一日玩法")
         tap("collection.故宫看尽屋脊")
+        XCTAssertTrue(element("ideas.add").waitForExistence(timeout: 8))
         tap("ideas.add")
         tap("add.day.1")
         tap("ideas.trip")

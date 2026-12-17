@@ -33,7 +33,7 @@ final class LightDayUITests: XCTestCase {
         XCTAssertTrue(app.buttons["mood.open"].isHittable)
         tap(app.buttons["plan.start"], in: app)
         XCTAssertTrue(app.navigationBars["制定减重计划"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.switches["plan.eligible"].value as? String, "0")
+        XCTAssertEqual(app.buttons["plan.eligible"].value as? String, "未确认")
         tap(app.navigationBars.buttons["取消"], in: app)
         tap(app.buttons["tab.趋势"], in: app)
         XCTAssertTrue(app.staticTexts["这段时间还没有体重记录"].waitForExistence(timeout: 5))
@@ -128,13 +128,13 @@ final class LightDayUITests: XCTestCase {
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value)
         }
-        let eligibility = app.switches["plan.eligible"]
+        let done = app.buttons["plan.keyboard.done"]
+        if done.exists && done.isHittable { done.tap() }
+        let eligibility = app.buttons["plan.eligible"]
         XCTAssertTrue(eligibility.waitForExistence(timeout: 5))
-        if !eligibility.isHittable { app.swipeUp() }
-        XCTAssertTrue(eligibility.isHittable)
-        XCTAssertEqual(eligibility.value as? String, "0")
-        eligibility.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).tap()
-        XCTAssertEqual(eligibility.value as? String, "1")
+        XCTAssertEqual(eligibility.value as? String, "未确认")
+        tap(eligibility, in: app)
+        XCTAssertEqual(eligibility.value as? String, "已确认")
         let save = app.buttons["plan.save"]
         for _ in 0..<3 {
             if save.exists && save.isHittable { break }

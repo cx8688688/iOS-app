@@ -18,6 +18,7 @@ struct PlanEditor: View {
     @State private var confirm = false
     @State private var finished = false
     @State private var problem: String?
+    @FocusState private var activeField: String?
 
     init(diary: Diary, today: Day) {
         self.today = today
@@ -74,9 +75,24 @@ struct PlanEditor: View {
                 }
 
                 Section {
-                    Toggle("我已成年，且不在下列特殊情况中", isOn: $eligible)
-                        .tint(Palette.mint)
-                        .accessibilityIdentifier("plan.eligible")
+                    Button {
+                        activeField = nil
+                        eligible.toggle()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: eligible ? "checkmark.circle.fill" : "circle")
+                                .font(.title2).foregroundStyle(eligible ? Palette.mint : Color.secondary)
+                                .accessibilityHidden(true)
+                            Text("我已成年，且不在下列特殊情况中")
+                                .multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(eligible ? "已确认" : "未确认")
+                    .accessibilityAddTraits(eligible ? .isSelected : [])
+                    .accessibilityIdentifier("plan.eligible")
                     NavigationLink("查看计算方法") { CalculationGuide() }
                 } footer: {
                     Text("孕期、哺乳期、有进食障碍史或正接受专业饮食指导时，请先咨询专业人员，可使用单纯记录模式。")
@@ -134,7 +150,14 @@ struct PlanEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(changing ? "调整计划" : "制定减重计划")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetHeader(title: "取消") }
+            .toolbar {
+                SheetHeader(title: "取消")
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") { activeField = nil }
+                        .accessibilityIdentifier("plan.keyboard.done")
+                }
+            }
             .alert("从今天启用新计划？", isPresented: $confirm) {
                 Button("确认启用") { save() }
                 Button("取消", role: .cancel) {}
@@ -155,6 +178,7 @@ struct PlanEditor: View {
         HStack {
             Text(title)
             TextField("填写", text: value).keyboardType(whole ? .numberPad : .decimalPad)
+                .focused($activeField, equals: title)
                 .multilineTextAlignment(.trailing).accessibilityLabel(title)
             Text(unit).foregroundStyle(.secondary)
         }

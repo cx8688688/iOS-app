@@ -170,7 +170,7 @@ class SigningTests(unittest.TestCase):
             signing.sign(None, None)
         run.assert_not_called()
         identity.return_value = profile.return_value[-1]
-        result = {"version": "0.2.0", "build": "2", "routes": 3}
+        result = {"version": "0.3.0", "build": "3", "routes": 6}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
 
@@ -185,7 +185,7 @@ class SigningTests(unittest.TestCase):
                     (root / "export/app.ipa").write_bytes(b"synthetic")
 
             run.side_effect = fake_run
-            inspect.side_effect = [result, {**result, "build": "3"}, result, result]
+            inspect.side_effect = [result, {**result, "build": "2"}, result, result]
             with patch.object(os, "environ", env.copy()), redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "metadata"):
                 signing.sign(root, None)
             with patch.object(os, "environ", env.copy()), redirect_stdout(io.StringIO()):

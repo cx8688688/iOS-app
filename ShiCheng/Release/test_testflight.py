@@ -40,6 +40,17 @@ class IsolatedTests(unittest.TestCase):
 
 
 class StoreTests(IsolatedTests):
+    def test_internal_build_matches_project_and_spec(self):
+        root = Path(__file__).resolve().parents[1]
+        spec = (root / "project.yml").read_text(encoding="utf-8")
+        project = (root / "ShiCheng.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+        for key, value in (("MARKETING_VERSION", tf.VERSION), ("CURRENT_PROJECT_VERSION", tf.BUILD)):
+            with self.subTest(setting=key):
+                self.assertIn(f'{key}: "{value}"', spec)
+                values = {line.split("=", 1)[1].strip().rstrip(";").strip('"')
+                          for line in project.splitlines() if line.lstrip().startswith(key + " =")}
+                self.assertEqual(values, {value})
+
     def test_credentials_and_get_scope(self):
         pem = b"-----BEGIN " + b"PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----"
         values = dict(zip(tf.STORE_NAMES, [base64.b64encode(pem).decode(), *AUTH[:2]]))

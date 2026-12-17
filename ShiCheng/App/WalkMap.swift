@@ -263,7 +263,7 @@ struct WalkMap: View {
     }
 
     private func query(for stop: Stop) -> String {
-        trail.city + "市" + trail.district + " " + stop.shortName
+        stop.mapQuery(in: trail)
     }
 
     @MainActor

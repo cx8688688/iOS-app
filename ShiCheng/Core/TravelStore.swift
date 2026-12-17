@@ -51,7 +51,7 @@ final class TravelStore {
 
     private func commit(_ draft: Journey, on route: Trail) {
         guard draft != passport[route] || route.id != trail.id else { return }
-        if route.id != trail.id { passport.select(route.id, in: guide) }
+        if route.id != passport.trailID { passport.select(route.id, in: guide) }
         passport[route] = draft
         save()
     }
@@ -67,6 +67,7 @@ final class TravelStore {
     func toggleFavorite(_ spot: Spot, on route: Trail) {
         guard let route = guide.trail(route.id),
               route.spots.contains(where: { $0.id == spot.id }) else { return }
+        if passport.trailID == nil { passport.select(trail.id, in: guide) }
         passport[route].toggleSaved(spot.id, in: route)
         save()
     }

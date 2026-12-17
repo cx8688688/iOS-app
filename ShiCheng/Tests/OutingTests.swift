@@ -279,7 +279,7 @@ final class OutingTests: XCTestCase {
         let t = guide.trails[1], other = guide.trails[2]
         store.toggleFavorite(t.stops[1].site, on: t)
         store.toggleFavorite(other.stops[1].site, on: other)
-        XCTAssertEqual(store.trail.id, guide.first.id)
+        XCTAssertEqual(store.trail.id, guide.featured.id)
         XCTAssertEqual(guide.favorites(in: store.passport).map(\.id), [t.id, other.id])
         store.toggleFavorite(other.stops[1].site, on: other)
         XCTAssertEqual(guide.favorites(in: store.passport).map(\.id), [t.id])
@@ -299,7 +299,9 @@ final class OutingTests: XCTestCase {
             XCTAssertEqual(Souvenir(trail: t, journey: passport[t])?.badge, t.badge)
         }
         passport[guide.trails[1]].undoCheckIn("fishlane")
-        XCTAssertEqual(passport.completed(in: guide.trails), 2)
+        XCTAssertEqual(passport.completed(in: guide.trails), guide.trails.count - 1)
+        XCTAssertEqual(passport.completed(in: guide.routes(in: "beijing")), 3)
+        XCTAssertEqual(passport.completed(in: guide.routes(in: "quanzhou")), 2)
         XCTAssertTrue(passport[guide.trails[2]].isComplete(guide.trails[2]))
     }
 }

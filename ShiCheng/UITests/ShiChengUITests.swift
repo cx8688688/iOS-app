@@ -20,7 +20,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testFirstWalkWithoutLocationOrCluesAndReload() {
-        launch()
+        launchQuanzhou()
         capture("发现")
         tap("walk.start")
         station("泉州钟楼")
@@ -48,7 +48,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testOptionalObservationRetryAndReveal() {
-        launch()
+        launchQuanzhou()
         tap("walk.start")
         tap("walk.clues")
         tap("clue.hour")
@@ -70,7 +70,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testSaveSearchVisitAndRemove() {
-        launch()
+        launchQuanzhou()
         tap("tab.saved")
         tap("saved.explore")
         tap("save.runbing")
@@ -88,7 +88,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testSearchHasRecoveryAndPinyin() {
-        launch()
+        launchQuanzhou()
         tap("search")
         let field = app.textFields["search.query"]
         XCTAssertTrue(field.waitForExistence(timeout: 4))
@@ -102,7 +102,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testDiscoverCardsAndInviteAboveTabBarAndBuildLabel() {
-        launch()
+        launchQuanzhou()
         tap("save.west")
         XCTAssertTrue(element("save.west").label.contains("取消收藏"))
         tap("place.west")
@@ -121,7 +121,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testDirectSelectionChangingPaceAndDeferring() {
-        launch()
+        launchQuanzhou()
         tap("walk.start")
         tap("walk.stops")
         tap("pace.quick")
@@ -137,7 +137,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testNotePersistsAndUndoRequiresConfirmation() {
-        launch()
+        launchQuanzhou()
         tap("walk.start")
         tap("walk.checkIn")
         station("西街")
@@ -164,7 +164,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testMapAllowsManualSelectionWithoutLocationRequest() {
-        launch()
+        launchQuanzhou()
         tap("walk.start")
         visibleGuideAction("walk.map").tap()
         XCTAssertTrue(element("map.location").waitForExistence(timeout: 5))
@@ -175,7 +175,7 @@ final class ShiChengUITests: XCTestCase {
 
     func testLargerTypeKeepsNavigationReachable() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
-        launch()
+        launchQuanzhou()
         XCTAssertGreaterThanOrEqual(element("discover.schedule").frame.minY,
                                     element("discover.plan").frame.maxY - 1)
         capture("大字体发现")
@@ -190,7 +190,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testTwoStopOutingDoesNotUnlockTheBadge() {
-        launch()
+        launchQuanzhou()
         tap("discover.schedule")
         tap("time.60")
         tap("time.buffer")
@@ -212,7 +212,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testRouteAlbumKeepsTheOldJourney() {
-        launch()
+        launchQuanzhou()
         tap("walk.start")
         tap("walk.checkIn")
         station("西街")
@@ -239,7 +239,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testInviteBeforeWalkingAndShareOnlyWhenReady() {
-        launch()
+        launchQuanzhou()
         tap("theme.taste")
         capture("寻味发现")
         tap("discover.plan")
@@ -255,7 +255,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testCrossRouteSearchAndSavedDetail() {
-        launch()
+        launchQuanzhou()
         tap("search")
         let field = app.textFields["search.query"]
         XCTAssertTrue(field.waitForExistence(timeout: 4))
@@ -275,7 +275,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testTimePlanWithNoRoomCannotStart() {
-        launch()
+        launchQuanzhou()
         tap("discover.schedule")
         tap("time.route.taste")
         tap("time.30")
@@ -289,7 +289,7 @@ final class ShiChengUITests: XCTestCase {
     }
 
     func testPreferLastStationAndRecalculateAfterVisit() {
-        launch()
+        launchQuanzhou()
         tap("discover.schedule")
         tap("time.60")
         tap("time.buffer")
@@ -308,6 +308,101 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertTrue(element("time.budget").waitForExistence(timeout: 4))
         XCTAssertTrue(element("time.budget").label.contains("40"))
         XCTAssertTrue(finish.isSelected)
+    }
+
+    func testBeijingHeritageAndReturnFromQuanzhou() {
+        launch()
+        XCTAssertTrue(element("walk.start").label.contains("从角楼到景山"))
+        capture("北京寻古")
+        tap("walk.start")
+        station("故宫东北角楼")
+        tap("walk.clues")
+        tap("clue.finial")
+        XCTAssertTrue(element("clue.answer").waitForExistence(timeout: 6))
+        capture("角楼寻古")
+        tap("walk.checkIn")
+        station("神武门外")
+        tap("tab.discover")
+        tap("city")
+        XCTAssertTrue(element("city.beijing.roofline").waitForExistence(timeout: 5))
+        capture("城市与路线")
+        tap("city.quanzhou.old-town")
+        tap("walk.start")
+        station("泉州钟楼")
+        tap("tab.discover")
+        tap("city")
+        tap("city.beijing.roofline")
+        tap("walk.start")
+        station("神武门外")
+        tap("walk.checkIn")
+        station("景山公园南门")
+        tap("walk.checkIn")
+        XCTAssertTrue(element("passport.badge").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("passport.badge").label.contains("金顶入画"))
+        capture("北京城市护照")
+    }
+
+    func testBeijingFramesSurviveRelaunchAndMakeTicket() {
+        launch()
+        tap("theme.photo")
+        capture("北京摄影")
+        tap("walk.start")
+        station("北京鼓楼")
+        tap("frame.red")
+        XCTAssertTrue(element("frame.red").isSelected)
+        tap("frame.shadow")
+        XCTAssertFalse(element("frame.red").isSelected)
+        capture("鼓楼选镜头")
+        app.terminate()
+        launch()
+        tap("walk.start")
+        station("北京鼓楼")
+        XCTAssertTrue(element("frame.shadow").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("frame.shadow").isSelected)
+        tap("walk.checkIn")
+        station("烟袋斜街")
+        tap("frame.window")
+        tap("walk.checkIn")
+        station("什刹海银锭桥")
+        tap("frame.lake")
+        tap("walk.checkIn")
+        tap("passport.postcard")
+        XCTAssertTrue(element("postcard.image").waitForExistence(timeout: 8))
+        capture("什刹海纪念票")
+    }
+
+    func testBeijingSweetOrSavoryAndCrossDistrictSearch() {
+        launch()
+        tap("theme.taste")
+        capture("北京寻味")
+        tap("walk.start")
+        station("前门大街")
+        tap("walk.checkIn")
+        station("鲜鱼口")
+        tap("taste.chaogan")
+        tap("taste.ludagun")
+        XCTAssertTrue(element("taste.ludagun").isSelected)
+        capture("鲜鱼口小吃")
+        tap("walk.checkIn")
+        station("大栅栏商业街")
+        tap("tab.discover")
+        tap("search")
+        let field = app.textFields["search.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("yindingqiao\n")
+        XCTAssertTrue(element("result.yinding").waitForExistence(timeout: 6))
+        tap("result.yinding")
+        tap("detail.walk")
+        station("什刹海银锭桥")
+    }
+
+    private func launchQuanzhou() {
+        launch()
+        tap("city")
+        tap("city.quanzhou.old-town")
+        let expected = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "walk.start", "古城慢半拍")
+        XCTAssertTrue(app.descendants(matching: .any).matching(expected).firstMatch.waitForExistence(timeout: 6))
     }
 
     private func launch() {

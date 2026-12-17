@@ -152,7 +152,7 @@ struct SavedScreen: View {
                 .padding(.top, 33)
             } else {
                 ForEach(saved) { group in
-                    Text("\(group.trail.title) · \(group.places.count) 个收藏")
+                    Text("\(group.trail.city) · \(group.trail.title) · \(group.places.count) 个收藏")
                         .font(.headline)
                         .foregroundStyle(.secondary)
                         .accessibilityAddTraits(.isHeader)
@@ -188,7 +188,7 @@ struct DetailScreen: View {
                 .clipShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
                 .overlay(alignment: .topTrailing) { Bookmark(spot: spot, route: trail).padding(10) }
             VStack(alignment: .leading, spacing: 10) {
-                Text(trail.theme.title + " · " + trail.title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                Text(trail.city + " · " + trail.theme.title + " · " + trail.title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                 Text(spot.caption).font(.title3.bold())
                 Text(spot.story)
                     .font(.body)
@@ -234,7 +234,7 @@ struct DetailScreen: View {
                 store.visitPlace(spot, on: trail)
                 router.show(.walk)
             } label: {
-                Text(store.trail.id != trail.id ? "切换到\(trail.theme.title)线，从这里出发" : (isFood ? "去\(stop.shortName)找找" : "从这里漫游"))
+                Text(store.trail.id != trail.id ? "切换到\(trail.city)\(trail.theme.title)线，从这里出发" : (isFood ? "去\(stop.shortName)找找" : "从这里漫游"))
             }
             .buttonStyle(SunButtonStyle())
             .accessibilityIdentifier("detail.walk")

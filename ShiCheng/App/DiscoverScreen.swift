@@ -98,6 +98,16 @@ struct DiscoverScreen: View {
             .paperCard(23)
             .padding(.top, -3)
 
+            if let brief = trail.brief {
+                Label(brief, systemImage: trail.theme.symbol)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, -3)
+                    .accessibilityIdentifier("discover.brief")
+            }
+
             HStack {
                 Text("沿途发现")
                     .font(.title2.bold())
@@ -259,15 +269,29 @@ private struct CoverArtwork: View {
                 } else {
                     Photo(trail.cover)
                 }
-                Text(trail.wordmark.joined())
-                    .font(.system(size: width * 0.28, weight: .black).width(.compressed))
-                    .tracking(-width * 0.0015)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.25)
-                    .foregroundStyle(.white.opacity(0.98))
-                    .scaleEffect(x: 1, y: 1.13)
-                    .frame(width: width * 0.89, height: width * 0.25)
-                    .padding(.top, width * 0.032)
+                if trail.cityID == "beijing" {
+                    LinearGradient(colors: [.black.opacity(0.32), .clear], startPoint: .top, endPoint: .center)
+                    HStack(spacing: 7) {
+                        Capsule().fill(Color.sun).frame(width: 21, height: 3)
+                        Text(trail.wordmark.joined())
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .tracking(2.8)
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.4), radius: 3)
+                        Spacer()
+                    }
+                    .padding(21)
+                } else {
+                    Text(trail.wordmark.joined())
+                        .font(.system(size: width * 0.28, weight: .black).width(.compressed))
+                        .tracking(-width * 0.0015)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.25)
+                        .foregroundStyle(.white.opacity(0.98))
+                        .scaleEffect(x: 1, y: 1.13)
+                        .frame(width: width * 0.89, height: width * 0.25)
+                        .padding(.top, width * 0.032)
+                }
                 if trail.cover == "quanzhou" {
                     image(width: width).mask { Spire() }
                 }
@@ -340,45 +364,59 @@ struct CitySelector: View {
 
     var body: some View {
         Screen {
-            ForEach(store.guide.trails) { t in
-                Button {
-                    store.selectTrail(t.id)
-                    router.show(.discover)
-                } label: {
-                    HStack(spacing: 14) {
-                        Photo(t.cover)
-                            .frame(width: 82, height: 95)
-                            .clipShape(RoundedRectangle(cornerRadius: 17))
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(t.city).font(.title2.bold())
-                            Text(t.title).font(.subheadline)
-                            Text("\(t.theme.title) · 约 \(t.duration) 分钟")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if store.trail.id == t.id {
-                            Image(systemName: "checkmark.circle.fill")
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(Color.ink, Color.sun)
-                                .font(.title2)
-                        }
-                    }
-                    .padding(14)
-                    .paperCard()
+            ForEach(store.guide.cityEntries) { entry in
+                let routes = store.guide.routes(in: entry.cityID)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(entry.city).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Text("徽章 \(store.passport.completed(in: routes)) / \(routes.count)")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(store.trail.id == t.id ? .isSelected : [])
+                .padding(.horizontal, 4)
+                VStack(spacing: 0) {
+                    ForEach(routes) { t in
+                        if t.id != routes.first?.id { Divider().padding(.leading, 89) }
+                        Button {
+                            store.selectTrail(t.id)
+                            router.show(.discover)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Photo(t.cover).frame(width: 64, height: 64)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(t.title).font(.headline)
+                                    Text("\(t.theme.title) · 约 \(t.duration) 分钟")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                    let count = store.passport[t].visited(in: t).count
+                                    if count > 0 {
+                                        Text(count == t.stops.count ? "已走完" : "已到 \(count) / \(t.stops.count) 站")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                if store.trail.id == t.id {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(Color.ink, Color.sun)
+                                        .font(.title2)
+                                } else {
+                                    Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                                }
+                            }
+                            .padding(13)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(store.trail.id == t.id ? .isSelected : [])
+                        .accessibilityIdentifier("city." + t.id)
+                    }
+                }
+                .paperCard(25)
+                .padding(.top, -8)
             }
-            if store.guide.trails.count == 1 {
-                Text("首站，\(store.trail.city)。这条短线可以完整体验，手动打卡无需定位。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 5)
-            }
-            NavigationLink(value: Panel.plan) {
-                Label("查看这条路线", systemImage: "map")
-            }
-            .buttonStyle(SunButtonStyle())
+            Text("选择一条路线开始，切换城市会保留每条路线的进度。")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         .navigationTitle("城市与路线")
     }

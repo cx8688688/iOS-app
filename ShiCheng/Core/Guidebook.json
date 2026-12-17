@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "featuredID": "beijing.roofline",
   "trails": [
     {
       "id": "quanzhou.old-town",
@@ -184,7 +185,8 @@
           "tastes": []
         }
       ],
-      "theme": "classic"
+      "theme": "classic",
+      "tagline": "一座钟，两座塔，一段慢下来的下午"
     },
     {
       "id": "quanzhou.frames",
@@ -362,7 +364,8 @@
           },
           "tastes": []
         }
-      ]
+      ],
+      "tagline": "沿着光走，把一尾金鱼装进镜头"
     },
     {
       "id": "quanzhou.flavors",
@@ -539,6 +542,553 @@
             ],
             "answer": "stick",
             "explanation": "油条掰成两段，一段直接吃，另一段短短地浸进糊汤里。试着说说哪一口更合心意。"
+          },
+          "tastes": []
+        }
+      ],
+      "tagline": "循着粽叶香，走到一碗热汤前"
+    },
+    {
+      "id": "beijing.roofline",
+      "cityID": "beijing",
+      "city": "北京",
+      "district": "东城区",
+      "theme": "heritage",
+      "wordmark": [
+        "BEI",
+        "JING"
+      ],
+      "title": "从角楼到景山",
+      "summary": "沿筒子河往西走，先找一座金顶，再数三道门，最后回头看它们怎样排在一条线上。",
+      "brief": "沿故宫外侧步行，景山南门收尾。入园登高另查票务。",
+      "tagline": "隔着筒子河，拾起一片金色屋檐",
+      "cover": "bjCorner",
+      "badge": "bjRoofPin",
+      "badgeTitle": "金顶入画",
+      "center": [
+        39.924,
+        116.399
+      ],
+      "source": "https://www.dpm.org.cn/Visit.html",
+      "stops": [
+        {
+          "site": {
+            "id": "corner",
+            "name": "故宫东北角楼",
+            "category": "landmark",
+            "image": "bjCorner",
+            "caption": "在交错的屋脊上找一颗金顶",
+            "story": "沿着筒子河找红墙拐弯的地方。两面墙在这里会合，角楼的屋檐却往好几个方向伸出去。先看水中的倒影，再抬眼找最高的一点。",
+            "keywords": [
+              "故宫",
+              "紫禁城",
+              "北京",
+              "筒子河",
+              "护城河",
+              "角楼",
+              "中轴线",
+              "建筑",
+              "jiaolou",
+              "gugong",
+              "dongbeijiaolou"
+            ],
+            "source": "https://www.dpm.org.cn/explore/building/236522.html"
+          },
+          "shortName": "东北角楼",
+          "district": "东城区",
+          "mapNames": [
+            "故宫东北角楼",
+            "故宫博物院-东北角楼",
+            "故宫博物院东北角楼",
+            "东北角楼",
+            "紫禁城东北角楼"
+          ],
+          "arrival": "从景山前街东段的公共步道望向筒子河对岸，在护栏内侧与同伴碰头。全程不进故宫。",
+          "backup": "遇到人流管控，沿开放步道往神武门方向走，在宽一些的地方回望。",
+          "photoTip": "用红墙的转角把画面分成两半，给水里的倒影也留一点位置。",
+          "minutes": 20,
+          "question": {
+            "prompt": "顺着相交的正脊往最高处看，那里有什么？",
+            "options": [
+              {
+                "id": "flag",
+                "label": "旗杆"
+              },
+              {
+                "id": "finial",
+                "label": "鎏金宝顶"
+              },
+              {
+                "id": "bell",
+                "label": "铜铃"
+              }
+            ],
+            "answer": "finial",
+            "explanation": "正脊相交处立着铜鎏金宝顶。再退到开阔处，就能看出几层屋檐怎样托起它。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "shenwu",
+            "name": "神武门外",
+            "category": "landmark",
+            "image": "bjGate",
+            "caption": "看看北门怎样把两侧的红墙分开",
+            "story": "从角楼沿河往西，门楼渐渐占满视野。神武门早先叫玄武门，今天是故宫的出口。留在门外看一看，中间的门洞和两边有什么不同？",
+            "keywords": [
+              "故宫",
+              "紫禁城",
+              "北门",
+              "玄武门",
+              "北京",
+              "中轴线",
+              "shenwumen",
+              "gugong"
+            ],
+            "source": "https://www.dpm.org.cn/explore/building/236456.html"
+          },
+          "shortName": "神武门",
+          "district": "东城区",
+          "mapNames": [
+            "故宫博物院神武门",
+            "神武门",
+            "故宫博物院-神武门",
+            "故宫神武门",
+            "神武门(出口)"
+          ],
+          "arrival": "在景山前街沿线允许停留的位置看北门。神武门供出院，参观故宫需另行预约并从午门进。",
+          "backup": "出口人多时，按现场过街指引去景山一侧远看，别在门洞和人流出口停留。",
+          "photoTip": "把中间的门洞和远处的山脊放在同一条竖线上。",
+          "minutes": 25,
+          "question": {
+            "prompt": "城台下并排开了几个门洞？",
+            "options": [
+              {
+                "id": "two",
+                "label": "两个"
+              },
+              {
+                "id": "five",
+                "label": "五个"
+              },
+              {
+                "id": "three",
+                "label": "三个"
+              }
+            ],
+            "answer": "three",
+            "explanation": "三个门洞沿城台展开。把目光放在正中那一个，再回望景山，试着找到北京中轴线。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "jingshan",
+            "name": "景山公园南门",
+            "category": "landmark",
+            "image": "bjJingshan",
+            "caption": "站在山脚，回看刚走过的宫墙",
+            "story": "在南门回身看看神武门。想把刚才的屋顶连成一片，可以另行购票入园，沿开放山路去万春亭。这里的封面画面取意于登高后的视角。",
+            "keywords": [
+              "北京",
+              "景山公园",
+              "景山南门",
+              "万春亭",
+              "中轴线",
+              "故宫",
+              "登高",
+              "jingshan",
+              "wanchunting"
+            ],
+            "source": "https://gygl.beijing.gov.cn/whgy/whgy_wsgc/201912/t20191206_885562.html"
+          },
+          "shortName": "景山南门",
+          "district": "西城区",
+          "mapNames": [
+            "景山公园南门",
+            "景山公园-南门",
+            "景山公园(南门)"
+          ],
+          "arrival": "从神武门一侧按现场过街标志前往景山公园南门，抵达门外即可打卡。登山和购票时间另计。",
+          "backup": "不入园也能完成路线。若南门临时管控，可先结束行程，保留前两站记录。",
+          "photoTip": "在门外给红墙留一道天光。若登上万春亭，把近处的树梢留在画面下沿。",
+          "minutes": 15,
+          "question": {
+            "prompt": "从景山往哪边看，能望向刚才的宫殿？",
+            "options": [
+              {
+                "id": "south",
+                "label": "南边"
+              },
+              {
+                "id": "east",
+                "label": "东边"
+              },
+              {
+                "id": "north",
+                "label": "北边"
+              }
+            ],
+            "answer": "south",
+            "explanation": "景山在故宫以北。往南看，神武门和重重宫殿沿着中轴向远处延伸。"
+          },
+          "tastes": []
+        }
+      ]
+    },
+    {
+      "id": "beijing.lakeside",
+      "cityID": "beijing",
+      "city": "北京",
+      "district": "东城区",
+      "theme": "photo",
+      "wordmark": [
+        "BEI",
+        "JING"
+      ],
+      "title": "什刹海的三张底片",
+      "summary": "一路从鼓楼走到后海。每站挑一个喜欢的画面，三次选择会成为纪念票上的一行字。",
+      "brief": "三站各挑一个镜头，拼成你的纪念票。不用拍照。",
+      "tagline": "从鼓楼的红墙，走到有风的水边",
+      "cover": "bjLake",
+      "badge": "bjLakePin",
+      "badgeTitle": "银锭晚照",
+      "center": [
+        39.936,
+        116.393
+      ],
+      "source": "https://www.bjxch.gov.cn/rwxc/xxxq/pnidpv954519.html",
+      "stops": [
+        {
+          "site": {
+            "id": "gulou",
+            "name": "北京鼓楼",
+            "category": "landmark",
+            "image": "bjDrum",
+            "caption": "第一张，留一点北京的红",
+            "story": "鼓楼和钟楼曾经给城市报时。站在鼓楼外，一辆车经过只需要几秒，墙上的树影却挪得很慢。你更想留下哪一种时间？",
+            "keywords": [
+              "北京",
+              "鼓楼",
+              "钟鼓楼",
+              "地安门",
+              "什刹海",
+              "中轴线",
+              "gulou",
+              "zhonggulou"
+            ],
+            "source": "https://www.beijing.gov.cn/renwen/rwzyd/qxdw/zmzhzhpgj/zhgl/202309/t20230919_3262298.html"
+          },
+          "shortName": "鼓楼",
+          "district": "东城区",
+          "mapNames": [
+            "北京鼓楼",
+            "鼓楼",
+            "北京钟鼓楼-鼓楼",
+            "钟鼓楼-鼓楼"
+          ],
+          "arrival": "在鼓楼南侧可停留的人行道会合，看外观即可。往南沿地安门外大街步行，留意烟袋斜街东口。",
+          "backup": "路口拥挤时退到开阔的人行道，不在车道或路中间等拍。",
+          "photoTip": "用红墙铺满画面，等一段影子从边缘经过。",
+          "minutes": 20,
+          "frames": [
+            {
+              "id": "red",
+              "label": "鼓楼红墙"
+            },
+            {
+              "id": "shadow",
+              "label": "树影过墙"
+            }
+          ],
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "yandai",
+            "name": "烟袋斜街",
+            "category": "street",
+            "image": "bjHutong",
+            "caption": "第二张，在斜街里找一条线",
+            "story": "低低的屋檐把天空切成一条窄缝，窗格和剪纸又把视线拉回身边。试着给同行的人出道题，让他猜猜你拍的是街口还是巷子深处。",
+            "keywords": [
+              "北京",
+              "什刹海",
+              "胡同",
+              "剪纸",
+              "烟袋斜街",
+              "yandai",
+              "yandaixiejie",
+              "hutong"
+            ],
+            "source": "https://www.bjxch.gov.cn/rwxc/xxxq/pnidpv954519.html"
+          },
+          "shortName": "烟袋斜街",
+          "district": "西城区",
+          "mapNames": [
+            "烟袋斜街",
+            "烟袋斜街东口",
+            "烟袋斜街-东口"
+          ],
+          "arrival": "从靠近地安门外大街的一头进入，沿斜街往银锭桥方向逛。",
+          "backup": "人多时只沿街看屋檐，跟随人流。拍店内或近处人物前先问一声。",
+          "photoTip": "把一条屋檐放到画面对角，或者只留下一扇窗的纹样。",
+          "minutes": 25,
+          "frames": [
+            {
+              "id": "eaves",
+              "label": "斜街屋檐"
+            },
+            {
+              "id": "window",
+              "label": "窗格花影"
+            }
+          ],
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "yinding",
+            "name": "什刹海银锭桥",
+            "category": "landmark",
+            "image": "bjLake",
+            "caption": "第三张，把街声留在身后",
+            "story": "银锭桥把前海和后海接在一起。往西看，有时能望见山的轮廓，遇到薄雾就把眼光收回到水面。选好最后一个镜头，翻开你的护照。",
+            "keywords": [
+              "北京",
+              "什刹海",
+              "后海",
+              "前海",
+              "银锭观山",
+              "夕阳",
+              "西山",
+              "shichahai",
+              "houhai",
+              "yindingqiao"
+            ],
+            "source": "https://tyj.beijing.gov.cn/bjsports/ztzl/tywhxxlyyzlxtj/tblx/10902463/index.html"
+          },
+          "shortName": "银锭桥",
+          "district": "西城区",
+          "mapNames": [
+            "银锭桥",
+            "什刹海银锭桥",
+            "什刹海-银锭桥"
+          ],
+          "arrival": "沿路牌走到银锭桥，在桥旁开放的岸边停留。向西是后海。",
+          "backup": "桥面拥挤时留在岸上，避开临水边缘。没有落日，水纹和树影也值得看。",
+          "photoTip": "让岸线穿过画面下三分之一，再试一张只留下水波的近景。",
+          "minutes": 30,
+          "frames": [
+            {
+              "id": "lake",
+              "label": "后海水光"
+            },
+            {
+              "id": "hills",
+              "label": "远山剪影"
+            }
+          ],
+          "tastes": []
+        }
+      ]
+    },
+    {
+      "id": "beijing.qianmen",
+      "cityID": "beijing",
+      "city": "北京",
+      "district": "东城区",
+      "theme": "taste",
+      "wordmark": [
+        "BEI",
+        "JING"
+      ],
+      "title": "前门的两种味道",
+      "summary": "听听铛铛车，逛逛鲜鱼口。你会把一碗蒜香炒肝，还是一块豆面裹着的驴打滚带进护照？",
+      "brief": "前门街巷寻味，选咸或甜。不用消费，排队另留时间。",
+      "tagline": "热气散去，豆面香还留在指尖",
+      "cover": "bjQianmen",
+      "badge": "bjBitePin",
+      "badgeTitle": "京味一口",
+      "center": [
+        39.898,
+        116.397
+      ],
+      "source": "https://www.bjdch.gov.cn/ztzl/cyqn/dklzh/202407/t20240705_3738840.html",
+      "stops": [
+        {
+          "site": {
+            "id": "qianmen",
+            "name": "前门大街",
+            "category": "street",
+            "image": "bjQianmen",
+            "caption": "先听一听这条街",
+            "story": "在步行街边停一下。铛铛车有时会从沿街的老字号之间经过。即便没有赶上，也能从地面的一双平行线猜出它走过哪里。",
+            "keywords": [
+              "前门",
+              "铛铛车",
+              "正阳门",
+              "北京",
+              "五牌楼",
+              "qianmen",
+              "dangdangche"
+            ],
+            "source": "https://www.bjdch.gov.cn/ztzl/cyqn/dklzh/202407/t20240705_3738840.html"
+          },
+          "shortName": "前门大街",
+          "district": "东城区",
+          "mapNames": [
+            "前门大街",
+            "前门大街步行街",
+            "前门步行街"
+          ],
+          "arrival": "在前门大街步行区一侧会合，按路牌走向鲜鱼口街口。路线不进入天安门广场。",
+          "backup": "铛铛车不一定运行。人多时顺着人行区域走，不站上轨道等车。",
+          "photoTip": "在街边把轨道收进画面一角，让视线自然延伸。",
+          "minutes": 20,
+          "question": {
+            "prompt": "找一找，街面上什么痕迹能提示铛铛车的路线？",
+            "options": [
+              {
+                "id": "rails",
+                "label": "成对的轨道"
+              },
+              {
+                "id": "trees",
+                "label": "树影"
+              },
+              {
+                "id": "bricks",
+                "label": "门前的台阶"
+              }
+            ],
+            "answer": "rails",
+            "explanation": "两条平行的轨道把视线引向街道深处。沿街慢慢走，下一站要从两种口味里挑一个。"
+          },
+          "tastes": []
+        },
+        {
+          "site": {
+            "id": "xianyukou",
+            "name": "鲜鱼口",
+            "category": "street",
+            "image": "bjLane",
+            "caption": "这一站，选甜口还是咸口",
+            "story": "走进前门大街东侧的鲜鱼口，闻一闻蒸笼和点心铺的味道。一边是蒜香浓稠的炒肝，一边是裹着黄豆面的驴打滚。先选想尝的那一个。",
+            "keywords": [
+              "北京",
+              "鲜鱼口",
+              "美食街",
+              "老字号",
+              "小吃",
+              "xianyukou"
+            ],
+            "source": "https://www.bjdch.gov.cn/ywdt/xdcb/202403/P020240327399239566493.pdf#page=4"
+          },
+          "shortName": "鲜鱼口",
+          "district": "东城区",
+          "mapNames": [
+            "鲜鱼口",
+            "鲜鱼口街",
+            "鲜鱼口美食街",
+            "鲜鱼口老字号美食街"
+          ],
+          "arrival": "从前门大街东侧的鲜鱼口街口进，逛完折回前门大街。地图只指向街区。",
+          "backup": "店家供应和配料有差别。人多时看一眼招牌就好，选口味不需要排队或付钱。",
+          "photoTip": "靠窗的蒸汽最上镜，先问店家是否方便拍摄。",
+          "minutes": 35,
+          "tastes": [
+            {
+              "id": "chaogan",
+              "name": "炒肝",
+              "category": "food",
+              "image": "bjStew",
+              "caption": "一碗蒜香，偏咸口",
+              "story": "名字里有个炒字，端上来却是一碗稠稠的汤。常见做法用猪肠、猪肝加蒜，再用淀粉勾芡。这里只记下口味，实际配料请问店家。",
+              "keywords": [
+                "鲜鱼口",
+                "蒜香",
+                "小吃",
+                "咸口",
+                "chaogan"
+              ],
+              "source": "https://japanese.beijing.gov.cn/travellinginbeijing/dining/202007/t20200727_1962188.html"
+            },
+            {
+              "id": "ludagun",
+              "name": "驴打滚",
+              "category": "food",
+              "image": "bjRoll",
+              "caption": "豆面滚一圈，藏着甜馅",
+              "story": "先看切面，豆沙在软糯的外皮里卷成一圈。最外面的一层熟黄豆面很容易落在指尖。这张卡带你到鲜鱼口逛逛，店里当天卖什么要现场看。",
+              "keywords": [
+                "北京",
+                "甜品",
+                "小吃",
+                "豆面糕",
+                "鲜鱼口",
+                "甜口",
+                "lvdagun",
+                "ludagun",
+                "豆沙"
+              ],
+              "source": "https://nyncj.beijing.gov.cn/nyj/zwgk/ztgk/hlgdn_xqjjx/743927398/index.html"
+            }
+          ]
+        },
+        {
+          "site": {
+            "id": "dashilan",
+            "name": "大栅栏商业街",
+            "category": "street",
+            "image": "bjDashilan",
+            "caption": "找一家光看名字猜不出行当的店",
+            "story": "穿过前门大街，到西边的大栅栏走一走。这里有做布鞋的老字号，也有卖茶的老铺。抬头认一块招牌，和同伴各猜一次，再去看橱窗。",
+            "keywords": [
+              "北京",
+              "大栅栏",
+              "大栅栏街",
+              "大栅栏儿",
+              "老字号",
+              "内联升",
+              "张一元",
+              "dashila",
+              "dashilan",
+              "dazhalan"
+            ],
+            "source": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv31.html"
+          },
+          "shortName": "大栅栏",
+          "district": "西城区",
+          "mapNames": [
+            "大栅栏商业街",
+            "大栅栏街",
+            "大栅栏步行街",
+            "大栅栏"
+          ],
+          "arrival": "回到前门大街，按现场指引往西进大栅栏商业街。留意两侧店铺的匾额。",
+          "backup": "若街中拥挤，在街口选一处立面观察即可，无需进店。",
+          "photoTip": "别只看橱窗，抬高一点镜头，看看二楼的花窗和屋檐。",
+          "minutes": 25,
+          "question": {
+            "prompt": "大栅栏的内联升以做什么出名？",
+            "options": [
+              {
+                "id": "tea",
+                "label": "茶叶"
+              },
+              {
+                "id": "shoes",
+                "label": "布鞋"
+              },
+              {
+                "id": "pastry",
+                "label": "点心"
+              }
+            ],
+            "answer": "shoes",
+            "explanation": "内联升以千层底布鞋闻名。街上还有茶庄，散步的最后一段可以试着循着茶香走。"
           },
           "tastes": []
         }

@@ -13,6 +13,10 @@ struct PlanScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(trail.title).font(.title.bold())
                 Text(trail.summary).font(.subheadline).lineSpacing(4)
+                if let brief = trail.brief {
+                    Label(brief, systemImage: trail.theme.symbol)
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 ProgressView(value: Double(visited), total: Double(trail.stops.count))
                     .tint(Color.sun)
                     .accessibilityLabel("漫游进度")

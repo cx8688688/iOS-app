@@ -88,7 +88,12 @@ struct Journey: Codable, Equatable, Sendable {
         stop.tastes.first { $0.id == responses[stop.id]?.value }
     }
 
+    func frame(at stop: Stop) -> Question.Option? {
+        stop.frames?.first { $0.id == responses[stop.id]?.value }
+    }
+
     func memory(at stop: Stop) -> String {
+        if let frame = frame(at: stop) { return "我的镜头 · \(frame.label)" }
         if let taste = taste(at: stop) { return "想尝一口\(taste.name)" }
         if let question = stop.question {
             let response = responses[stop.id]
@@ -152,6 +157,7 @@ struct Journey: Codable, Equatable, Sendable {
         switch response {
         case .choice(let choice):
             guard stop.question?.options.contains(where: { $0.id == choice }) == true
+                    || stop.frames?.contains(where: { $0.id == choice }) == true
                     || stop.tastes.contains(where: { $0.id == choice }) else { return }
         case .revealed:
             guard stop.question != nil else { return }
@@ -197,7 +203,9 @@ struct Passport: Codable, Equatable, Sendable {
     }
 
     func selected(in book: Guidebook) -> Trail {
-        book.trail(trailID) ?? book.first
+        if let route = book.trail(trailID) { return route }
+        if journeys[book.first.id] != nil && journeys[book.featured.id] == nil { return book.first }
+        return book.featured
     }
 
     mutating func select(_ trailID: String, in book: Guidebook) {

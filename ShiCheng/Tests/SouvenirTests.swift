@@ -2,6 +2,26 @@ import XCTest
 @testable import ShiCheng
 
 final class SouvenirTests: XCTestCase {
+    func testPhotoChoicesAreOptionalOrderedAndSeparateFromNotes() throws {
+        let route = try XCTUnwrap(Guidebook.bundled().trail("beijing.lakeside"))
+        var log = Journey()
+        log.respond(.choice("red"), at: "yandai", in: route)
+        XCTAssertTrue(log.responses.isEmpty)
+        for stop in route.stops.reversed() { log.checkIn(stop.id, in: route, at: .distantPast) }
+        XCTAssertEqual(Souvenir(trail: route, journey: log)?.line, route.tagline)
+        log.respond(.choice("hills"), at: "yinding", in: route)
+        log.respond(.choice("shadow"), at: "gulou", in: route)
+        log.respond(.choice("window"), at: "yandai", in: route)
+        log.saveNote("私人内容", at: "yandai")
+        let restored = try JSONDecoder().decode(Journey.self, from: JSONEncoder().encode(log))
+        let ticket = try XCTUnwrap(Souvenir(trail: route, journey: restored))
+        XCTAssertEqual(ticket.line, "树影过墙 · 窗格花影 · 远山剪影")
+        XCTAssertFalse(String(describing: ticket).contains("私人内容"))
+        XCTAssertEqual(restored.memory(at: route.first), "我的镜头 · 树影过墙")
+        log.respond(nil, at: "yandai", in: route)
+        XCTAssertEqual(Souvenir(trail: route, journey: log)?.line, "树影过墙 · 远山剪影")
+    }
+
     func testTicketRequiresEveryStopButNoQuizOrPurchase() throws {
         let t = try Guidebook.bundled().first
         var p = Journey()
@@ -57,14 +77,15 @@ final class PosterTests: XCTestCase {
             let card = Invitation(trail: trail, pace: Journey().pace, outing: nil)
             let invite = try XCTUnwrap(card.poster())
             let invitePNG = try png(invite)
-            save(invitePNG, title: trail.theme.title + "邀请卡")
+            save(invitePNG, title: trail.city + trail.theme.title + "邀请卡")
             var log = Journey()
             for stop in trail.stops {
+                if let frame = stop.frames?.first { log.respond(.choice(frame.id), at: stop.id, in: trail) }
                 log.checkIn(stop.id, in: trail, at: .distantPast)
             }
             let ticket = try XCTUnwrap(Souvenir(trail: trail, journey: log))
             let before = try png(XCTUnwrap(ticket.poster()))
-            save(before, title: trail.theme.title + "纪念票")
+            save(before, title: trail.city + trail.theme.title + "纪念票")
             XCTAssertNotEqual(before, invitePNG)
             log.saveNote("私人手记只留在本机", at: trail.first.id)
             let changed = try XCTUnwrap(Souvenir(trail: trail, journey: log))

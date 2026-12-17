@@ -12,14 +12,28 @@ struct WalkScreen: View {
         let index = (trail.stops.firstIndex { $0.id == stop.id } ?? 0) + 1
         return Screen {
             PageTitle("漫游") {
-                Picker("漫游方式", selection: mode) {
-                    ForEach(WalkMode.allCases, id: \.self) { choice in
-                        Text(choice.title).tag(choice)
+                if stop.frames != nil {
+                    let selected = trail.stops.filter { journey.frame(at: $0) != nil }.count
+                    Label("镜头 \(selected) / \(trail.stops.count)", systemImage: "camera")
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .floatingPill()
+                        .accessibilityIdentifier("walk.frames")
+                } else if stop.question != nil {
+                    Picker("漫游方式", selection: mode) {
+                        ForEach(WalkMode.allCases, id: \.self) { choice in
+                            Text(choice.title).tag(choice)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: size.isAccessibilitySize ? .infinity : 179)
+                    .accessibilityIdentifier("walk.mode")
+                } else {
+                    Label(stop.shortName, systemImage: "fork.knife")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: size.isAccessibilitySize ? .infinity : 179)
-                .accessibilityIdentifier("walk.mode")
             }
             Photo(chosen.image)
                 .containerRelativeFrame(.vertical) { height, _ in
@@ -221,7 +235,7 @@ private struct GuideCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label("随行导览", systemImage: "book")
+                Label(stop.frames == nil ? "随行导览" : "选一个镜头", systemImage: stop.frames == nil ? "book" : "camera")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 if stop.question != nil {
@@ -234,12 +248,16 @@ private struct GuideCard: View {
             }
             Text(stop.site.caption)
                 .font(.title3.weight(.semibold))
-            Text(stop.site.story)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineSpacing(4)
-                .fixedSize(horizontal: false, vertical: true)
-            if store.trail.theme == .photo {
+            if let frames = stop.frames {
+                FrameChoices(stop: stop, frames: frames)
+            } else {
+                Text(stop.site.story)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if store.trail.theme == .photo && stop.frames == nil {
                 Label(stop.photoTip, systemImage: "camera")
                     .font(.subheadline.weight(.medium))
                     .fixedSize(horizontal: false, vertical: true)
@@ -253,7 +271,7 @@ private struct GuideCard: View {
             } label: {
                 HStack {
                     Image(systemName: "figure.walk")
-                    Text("到达方式与备选")
+                    Text(stop.frames == nil ? "到达方式与备选" : "地点故事与走法")
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption)
                 }
@@ -265,6 +283,45 @@ private struct GuideCard: View {
         .padding(.horizontal, 19)
         .padding(.vertical, 11)
         .paperCard()
+    }
+}
+
+private struct FrameChoices: View {
+    let stop: Stop
+    let frames: [Question.Option]
+    @Environment(TravelStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let choice = store.journey.frame(at: stop)
+        Text(stop.photoTip)
+            .font(.subheadline).foregroundStyle(.secondary)
+            .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        let layout = size >= .xxLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            ForEach(frames) { frame in
+                let selected = choice?.id == frame.id
+                Button {
+                    store.change { $0.respond(selected ? nil : .choice(frame.id), at: stop.id, in: $1) }
+                } label: {
+                    HStack(spacing: 5) {
+                        if selected { Image(systemName: "checkmark") }
+                        Text(frame.label).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .foregroundStyle(selected ? Color.ink : Color.primary)
+                    .background(selected ? Color.sun : Color.canvas, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("frame." + frame.id)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        Text(choice == nil ? "选中的文字会印在纪念票上，无需拍照。" : "已选「\(choice?.label ?? "")」，再点一次取消。")
+            .font(.footnote).foregroundStyle(.secondary)
+            .sensoryFeedback(.selection, trigger: choice?.id)
     }
 }
 
@@ -384,7 +441,7 @@ private struct SnackCard: View {
                     .accessibilityIdentifier("taste." + food.id)
                 }
             }
-            Text(choice?.caption ?? "只记下想尝的味道，不用购买。也可以去看看街巷里的红砖和花影。")
+            Text(choice?.caption ?? "只记下想尝的味道，不用购买。也可以沿街逛逛，直接去下一站。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)

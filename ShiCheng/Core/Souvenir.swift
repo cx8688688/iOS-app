@@ -50,10 +50,7 @@ struct Souvenir: Equatable, Sendable {
         cover = trail.cover
         stops = trail.stops.map(\.shortName)
         tastes = trail.stops.compactMap { journey.taste(at: $0)?.name }
-        switch trail.theme {
-        case .classic: line = "一座钟，两座塔，一段慢下来的下午"
-        case .photo: line = "沿着光走，把一尾金鱼装进镜头"
-        case .taste: line = "循着粽叶香，走到一碗热汤前"
-        }
+        let frames = trail.stops.compactMap { journey.frame(at: $0)?.label }
+        line = frames.isEmpty ? trail.tagline : frames.joined(separator: " · ")
     }
 }

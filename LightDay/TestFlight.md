@@ -1,6 +1,6 @@
 # 从 Windows 把 Poise 装到自己的 iPhone
 
-**已有 App ID 和 App Store Connect 记录，可直接从第 3 步继续。** 如果本机已有 `Poise.certSigningRequest`，直接把这个文件提交给苹果。请保留同目录的私钥，整套流程无需在聊天中提供密码、验证码或签名文件。
+先查看[当前进度](progress.md)。已上传的构建版本可从[第 5 步](#install)检查苹果处理状态及安装。首次配置从下面的应用标识开始。请勿在聊天、截图或代码中提供口令、密钥和签名文件。
 
 ## 1　核对 Poise 的应用标识
 
@@ -66,6 +66,8 @@ Set-Location -LiteralPath (git rev-parse --show-toplevel)
 
 **签名验证只用前三项。** 实际上传时才需要后三项。当前上传工具使用 App Store Connect 团队密钥，可在[用户和访问](https://appstoreconnect.apple.com/access/users)的「集成」中按需申请。仅上传构建可选 Developer 职能。团队密钥会作用于团队内的全部 App。GitHub 分支限制无法缩小苹果端的授权范围。请先确认接受这一范围，妥善备份仅可下载一次的密钥。参见[苹果的 API 权限说明](https://developer.apple.com/cn/help/app-store-connect/get-started/app-store-connect-api/)与[上传所需职能](https://developer.apple.com/cn/help/app-store-connect/manage-builds/upload-builds/)。
 
+<a id="install"></a>
+
 ## 5　验证构建并安装内部测试版
 
 发布入口是 Poise 分支中的 [request.txt](Release/request.txt)。该工作流使用分支推送触发，无需改动仓库默认分支。普通提交即使保留旧的发布值，也不会重复签名或上传。
@@ -78,5 +80,7 @@ Set-Location -LiteralPath (git rev-parse --show-toplevel)
 
 1. 准备好签名材料并确认授权后，由仓库所有者在 `codex/lightday-ios` 上调整请求。每次只推送一笔仅修改该文件的普通提交。先用 `sign` 检查，在 [GitHub Actions](https://github.com/cx8688688/iOS-app/actions?query=branch%3Acodex%2Flightday-ios) 确认签名通过后，再单独决定是否请求 `upload-internal`。
 2. 流程使用运行序号作为构建号。上传结果不明确时，先到 App Store Connect 检查构建号和处理状态。重新运行旧任务只会执行无签名检查。如需重新申请同一操作，先独立提交 `verify`，再提交所需请求。
-3. 等苹果处理完成，进入 [App Store Connect](https://appstoreconnect.apple.com/apps) 的「Poise → TestFlight」，按实际情况完成出口合规问答。建立[内部测试组](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/add-internal-testers/)，加入有权访问 Poise 的自己，再添加构建版本。
-4. 在 iPhone 安装 [TestFlight](https://apps.apple.com/app/testflight/id899247664)，接受邀请并安装 Poise。按[设备验收清单](UITests/README.md)检查权限、离线记录和再次启动后的数据。内部测试版不用于公开上架。
+3. 打开 [App Store Connect](https://appstoreconnect.apple.com/apps)，进入「Poise → TestFlight → iOS」。在「构建版本上传」中找对应构建号。若[上传状态](https://developer.apple.com/cn/help/app-store-connect/manage-builds/view-builds-and-metadata/)为「正在处理」，等处理完成再继续。若上传失败，先查看原因。不要重复提交同一构建。
+4. 展开版本号，核对构建号和「内部」标记。若显示「缺少出口合规证明」，点「管理」，按当前构建实际使用的加密功能回答[苹果的合规问题](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/)。本版联网采用系统 HTTPS，凭据保存在 iOS 钥匙串，未引入额外的加密算法库。请按[加密说明](https://developer.apple.com/cn/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)核实当前问题的措辞。如已可供内部测试，直接进入下一步。
+5. 在「内部测试」中选一个仅包含自己的群组，或点「＋」创建。若希望每次手动选版本，取消勾选「启用自动分发」。在群组中点「添加构建版本」，选择对应构建并填写测试内容。点「邀请测试员」时只选择自己。如果已加入群组并分发该构建，可跳过相应步骤。详见[添加内部测试员](https://developer.apple.com/cn/help/app-store-connect/test-a-beta-version/add-internal-testers/)。
+6. 在 iPhone 上安装 [TestFlight](https://apps.apple.com/app/testflight/id899247664)，在手机上打开邀请邮件并接受，找到 Poise 后点「安装」。首次打开可跳过健康授权，试记一杯水，退出后重新打开确认记录还在。更多检查见[设备验收清单](UITests/README.md)。

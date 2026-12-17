@@ -246,7 +246,8 @@ def check_app(info, privacy, build):
     }
     for key, value in expected.items():
         require(info.get(key) == value, f"Unexpected {key} in Poise Release")
-    for key in ("CFBundleShortVersionString", "NSCameraUsageDescription", "NSHealthShareUsageDescription"):
+    for key in ("CFBundleShortVersionString", "NSCameraUsageDescription",
+                "NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"):
         require(info.get(key, "").strip(), f"Missing {key}")
     require(privacy.get("NSPrivacyTracking") is False, "Unexpected tracking declaration")
     require(any(item.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"

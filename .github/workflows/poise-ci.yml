@@ -67,7 +67,7 @@ jobs:
               if info.get(key) != value:
                   raise SystemExit(f"Unexpected {key}: {info.get(key)}")
               print(key, value)
-          for key in ["CFBundleShortVersionString", "CFBundleVersion", "NSCameraUsageDescription", "NSHealthShareUsageDescription"]:
+          for key in ["CFBundleShortVersionString", "CFBundleVersion", "NSCameraUsageDescription", "NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"]:
               if not info.get(key, "").strip():
                   raise SystemExit(f"Missing {key}")
           privacy = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())

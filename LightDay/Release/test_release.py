@@ -267,10 +267,13 @@ class ReleaseTests(unittest.TestCase):
             "CFBundleIdentifier": release.BUNDLE, "CFBundleDisplayName": "Poise", "CFBundleVersion": "7",
             "CFBundleSupportedPlatforms": ["iPhoneOS"], "UIDeviceFamily": [1], "CFBundleExecutable": "LightDay",
             "CFBundleShortVersionString": "1.0.0", "NSCameraUsageDescription": "Camera",
-            "NSHealthShareUsageDescription": "Health",
+            "NSHealthShareUsageDescription": "Read active energy",
+            "NSHealthUpdateUsageDescription": "Poise does not write health data.",
         }
         privacy = release.plistlib.loads((Path(__file__).resolve().parents[1] / "App/PrivacyInfo.xcprivacy").read_bytes())
         release.check_app(info, privacy, "7")
+        with self.assertRaisesRegex(SystemExit, "NSHealthUpdateUsageDescription"):
+            release.check_app({**info, "NSHealthUpdateUsageDescription": "  "}, privacy, "7")
         with self.assertRaisesRegex(SystemExit, "UIDeviceFamily"):
             release.check_app({**info, "UIDeviceFamily": [1, 2]}, privacy, "7")
         for key in info:

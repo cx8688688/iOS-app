@@ -72,7 +72,7 @@ struct RecordsView: View {
                     .onDisappear { profile = BodyProfile.load() }
             }
             .sheet(isPresented: $showAssessmentSheet) {
-                AssessmentDetailSheet(profile: profile)
+                AssessmentDetailSheet(profile: $profile)
             }
             .alert("更新当前体重 (kg)", isPresented: $showWeightEditor) {
                 TextField("例如：72.5", text: $weightInputText)

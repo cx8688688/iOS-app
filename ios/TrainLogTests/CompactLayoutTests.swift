@@ -18,12 +18,16 @@ final class CompactLayoutTests: XCTestCase {
             AnyView(AIWeeklyPlanSheet()),
             AnyView(MealCaptureSheet(targetDate: Date())),
             AnyView(MealCaptureSheet(targetDate: Date(), manual: true)),
-            AnyView(AssessmentDetailSheet(profile: BodyProfile()))
+            AnyView(AssessmentDetailSheet(profile: .constant(BodyProfile()))),
+            AnyView(MindSheet()),
+            AnyView(FitnessAgeSheet(profile: .constant(BodyProfile()))),
+            AnyView(FitnessAgeSheet(profile: .constant(BodyProfile(confirmed: true))))
         ]
         for screen in screens {
             let content = screen.modelContainer(container)
                 .environmentObject(health)
                 .environmentObject(settings)
+                .environmentObject(WellbeingStore())
             checkLayout(content, width: 320, height: 568, textSize: .large)
             checkLayout(content, width: 390, height: 844, textSize: .xxLarge)
         }
@@ -54,6 +58,31 @@ final class CompactLayoutTests: XCTestCase {
         )
         let history = HealthHistoryCard(snapshot: HealthSnapshot(previousDays: samples))
         for view in [AnyView(editor), AnyView(weekEditor), AnyView(history)] {
+            checkLayout(view, width: 288, height: 6_000, textSize: .large)
+            checkLayout(view, width: 358, height: 10_000, textSize: .xxLarge)
+        }
+    }
+
+    @MainActor
+    func testWellbeingCardsAndLargeTextFitTheAvailableWidth() throws {
+        let date = Calendar.current.startOfDay(for: Date())
+        let day = LocalDay(date)
+        let data = FeelingTrend(
+            ending: date, count: 28,
+            records: [CheckIn(day: day, mood: 3, stress: 5, energy: 4)],
+            sleep: [date: 7.1], workouts: [date]
+        )
+        let item = FitnessCheck(
+            day: day, age: 39, sex: .female, waist: 84, pulse: 72, pulseDays: 6,
+            frequency: .several, effort: .moderate, halfHour: true
+        )
+        let views = [
+            AnyView(WellbeingShortcuts(profile: .constant(BodyProfile())).environmentObject(WellbeingStore())),
+            AnyView(MindTrendCard(trend: data, feeling: .constant(.stress), days: .constant(28))
+                .environmentObject(HealthKitService())),
+            AnyView(FitnessResultCard(entry: item, previous: item))
+        ]
+        for view in views {
             checkLayout(view, width: 288, height: 6_000, textSize: .large)
             checkLayout(view, width: 358, height: 10_000, textSize: .xxLarge)
         }

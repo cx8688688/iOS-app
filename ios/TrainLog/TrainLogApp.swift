@@ -8,6 +8,7 @@ struct TrainLogApp: App {
     @StateObject private var aiConfig = AIConfigurationStore()
     @StateObject private var watchSync = WatchSyncManager()
     @StateObject private var healthKit = HealthKitService()
+    @StateObject private var wellbeing = WellbeingStore()
     @State private var records: ModelContainer?
     @State private var loadErrorCode: Int?
 
@@ -22,6 +23,8 @@ struct TrainLogApp: App {
                         .environmentObject(aiConfig)
                         .environmentObject(watchSync)
                         .environmentObject(healthKit)
+                        .environmentObject(wellbeing)
+                        .task { await wellbeing.open() }
                 } else if let loadErrorCode {
                     ContentUnavailableView {
                         Label("无法打开本机记录", systemImage: "externaldrive.badge.exclamationmark")

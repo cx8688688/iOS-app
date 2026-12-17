@@ -65,6 +65,8 @@ struct HomeWorkoutView: View {
                         }
 
                         quickActionsCard
+
+                        WellbeingShortcuts(profile: $profile)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -116,7 +118,7 @@ struct HomeWorkoutView: View {
                 AIWorkoutLogSheet()
             }
             .sheet(isPresented: $showAssessmentDetail) {
-                AssessmentDetailSheet(profile: profile)
+                AssessmentDetailSheet(profile: $profile)
             }
             .sheet(isPresented: $showWeightLossSheet) {
                 WeightLossPlanSheet()

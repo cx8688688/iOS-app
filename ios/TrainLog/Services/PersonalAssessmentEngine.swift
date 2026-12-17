@@ -54,6 +54,18 @@ enum HealthSummary {
         return DateInterval(start: start, end: min(noon, date))
     }
 
+    static func sleepWindows(
+        through date: Date, count: Int, calendar: Calendar = .current
+    ) -> [(day: Date, window: DateInterval)] {
+        let today = calendar.startOfDay(for: date)
+        return (0..<max(0, count)).reversed().compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today),
+                  let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day),
+                  let window = sleepWindow(at: min(noon, date), calendar: calendar) else { return nil }
+            return (day, window)
+        }
+    }
+
     static func sleepHours(_ intervals: [DateInterval], in window: DateInterval) -> Double? {
         var end = window.start
         var seconds: TimeInterval = 0

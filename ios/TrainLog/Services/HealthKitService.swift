@@ -68,7 +68,7 @@ final class HealthKitService: ObservableObject {
 
         async let activity = activeBurn(for: date)
         async let history = previousWeek(.activeEnergyBurned, unit: .kilocalorie(), asOf: date)
-        async let sleep = sleepDuration(asOf: date)
+        async let sleep = sleepHistory(through: date, count: 1)
         async let heart = latest(.restingHeartRate, unit: .count().unitDivided(by: .minute()),
                                  since: day, until: date)
         async let restingHistory = previousWeek(.restingHeartRate, unit: .count().unitDivided(by: .minute()), asOf: date)
@@ -78,7 +78,7 @@ final class HealthKitService: ObservableObject {
         guard id == refreshID, !Task.isCancelled, day == Calendar.current.startOfDay(for: Date()) else { return }
         metricsDay = day
         metrics = HealthSnapshot(
-            todayActiveBurnKcal: burn, lastNightSleepHours: hours,
+            todayActiveBurnKcal: burn, lastNightSleepHours: hours[day],
             restingHeartRateBPM: pulse?.value, latestWeightKg: mass?.value, weightDate: mass?.date,
             previousDays: HealthSummary.previousDays(before: date, activity: previous, restingHeart: priorHeart)
         )
@@ -132,10 +132,12 @@ final class HealthKitService: ObservableObject {
         }
     }
 
-    private func sleepDuration(asOf date: Date) async -> Double? {
-        guard let type = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis),
-              let window = HealthSummary.sleepWindow(at: date) else { return nil }
-        let predicate = HKQuery.predicateForSamples(withStart: window.start, end: window.end, options: [])
+    func sleepHistory(through date: Date, count: Int) async -> [Date: Double] {
+        guard isAvailable, hasRequestedAccess, (1...28).contains(count),
+              let type = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return [:] }
+        let windows = HealthSummary.sleepWindows(through: date, count: count)
+        guard let first = windows.first, let last = windows.last else { return [:] }
+        let predicate = HKQuery.predicateForSamples(withStart: first.window.start, end: last.window.end, options: [])
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
                 let asleep: Set<Int> = [
@@ -148,7 +150,12 @@ final class HealthKitService: ObservableObject {
                     guard asleep.contains(sample.value), sample.endDate > sample.startDate else { return nil }
                     return DateInterval(start: sample.startDate, end: sample.endDate)
                 }
-                continuation.resume(returning: HealthSummary.sleepHours(intervals, in: window))
+                var result = [Date: Double]()
+                for (day, window) in windows {
+                    let night = intervals.filter { $0.start < window.end && $0.end > window.start }
+                    result[day] = HealthSummary.sleepHours(night, in: window)
+                }
+                continuation.resume(returning: result)
             }
             healthStore.execute(query)
         }

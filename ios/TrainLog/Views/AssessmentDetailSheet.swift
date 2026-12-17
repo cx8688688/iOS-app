@@ -8,7 +8,7 @@ struct AssessmentDetailSheet: View {
     @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw == "completed" })
     private var sessions: [WorkoutSession]
     @Query private var meals: [MealEntry]
-    let profile: BodyProfile
+    @Binding var profile: BodyProfile
 
     private var assessment: PersonalAssessment {
         let day = NutritionCalculator.dailySummary(
@@ -43,6 +43,8 @@ struct AssessmentDetailSheet: View {
                         }
                         .frame(maxWidth: .infinity)
                         .glassCard()
+
+                        WellbeingShortcuts(profile: $profile)
 
                         VStack(alignment: .leading, spacing: 12) {
                             Text("苹果健康与本周训练").font(.headline)
@@ -113,7 +115,7 @@ private struct AIQuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("单独向 AI 提问").font(.headline)
-            Text("只发送你在下方填写的文字。上方健康数据、评分和热量预算保留在本机。")
+            Text("只发送你在下方填写的文字。苹果健康数据、心理自评、身体年龄和热量预算保留在本机。")
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("例如，明天只有半小时，如何安排训练？", text: $question, axis: .vertical)
                 .lineLimit(2...5)

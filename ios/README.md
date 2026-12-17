@@ -10,7 +10,7 @@
 | [Views](TrainLog/Views) 与 [Theme](TrainLog/Theme) | 主界面和草稿编辑组件、浅色卡片与暖黄强调色 |
 | [Shared](Shared) 与 [TrainLogWatch](TrainLogWatch) | 双端共享消息格式与隐私清单、手表训练和本地待回传记录 |
 | [TrainLogTests](TrainLogTests) | 解析、网络替身、图片、SwiftData、热量、同步及 SwiftUI 布局测试 |
-| [TrainLogUITests](TrainLogUITests) | 四个标签页和三个核心流程的界面测试，截图流程使用相同的用例 |
+| [TrainLogUITests](TrainLogUITests) | 四个标签页、计划、饮食、健康、自评和体能年龄的界面测试，截图流程使用相同的用例 |
 | [ci_scripts](ci_scripts) | 双端安装包检查、Windows 证书准备、GitHub Actions 归档、Apple 上传状态查询及可选的 Xcode Cloud 初始化 |
 
 ## 在 Mac 上启动与复现测试
@@ -69,5 +69,6 @@ RUNNER_TEMP="${TMPDIR:-/tmp}" GITHUB_RUN_NUMBER=1 python3 -B ci_scripts/testflig
 2. 输入服务商分配的文本模型 ID。拍照估算和图片导入需要可接收图片的视觉模型 ID。预设仅用作起点，实际可用范围取决于账号与模型。
 3. 在本机输入 Key 并保存。凭据按规范化接口地址分别保存，切换地址后检查密钥状态。旧版通用 Key 需重新输入，可单独清除。端侧 AI 尚未实现，手动记录与本机健康分析无需 Key。
 4. 每次 AI 请求先检查发送地址、内容和图片。使用系统相机、听写、苹果健康时按提示单独授权。食物识别结果是估算，修改份量描述时需同时核对数值。
+5. [心理自评和体能年龄](../docs/m3-spec.md#心理状态)无需新增权限。自评页按需读取已授权的睡眠记录。体能评估支持手填静息心率，只有点选均值并保存后才将该值写入独立的本机记录。模拟器测试会确认示例身体档案、保存构造评估并重开应用，使用空白测试设备。
 
 [当前进度](../docs/progress.md) · [架构边界](../docs/design.md) · [设备安装与验收](../docs/testflight-setup.md)

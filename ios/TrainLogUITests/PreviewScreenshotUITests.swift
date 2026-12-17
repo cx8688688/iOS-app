@@ -101,6 +101,98 @@ final class PreviewScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.assessment"].waitForExistence(timeout: 5))
     }
 
+    #if targetEnvironment(simulator)
+    @MainActor
+    func testMindCheckInPersistsCanBeEditedAndDeletedWithoutHealthAccess() throws {
+        let app = launch()
+        reveal(app.buttons["wellbeing.mind"], in: app)
+        tap(app.buttons["wellbeing.mind"])
+        XCTAssertTrue(app.navigationBars["心理状态"].waitForExistence(timeout: 6))
+        let save = app.buttons["mind.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        try XCTSkipIf(app.buttons["mind.delete"].exists, "请使用空白模拟器，以免修改已有自评")
+        XCTAssertFalse(save.isEnabled)
+        tap(app.buttons["mind.心情.4"])
+        tap(app.buttons["mind.压力.2"])
+        XCTAssertFalse(save.isEnabled)
+        tap(app.buttons["mind.精力.5"])
+        capture(name: "09-mind")
+        tap(save)
+        XCTAssertTrue(app.buttons["mind.delete"].waitForExistence(timeout: 5))
+        tap(app.buttons["mind.心情.5"])
+        tap(save)
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 5), .completed)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        reveal(app.buttons["wellbeing.mind"], in: app)
+        tap(app.buttons["wellbeing.mind"])
+        let chosen = app.buttons["mind.心情.5"]
+        XCTAssertTrue(chosen.waitForExistence(timeout: 5))
+        XCTAssertTrue(chosen.isSelected)
+        app.swipeUp()
+        tap(app.segmentedControls.buttons["28 天"])
+        tap(app.segmentedControls.buttons["压力"])
+        capture(name: "10-trend")
+        if !app.buttons["mind.delete"].isHittable { app.swipeDown() }
+        tap(app.buttons["mind.delete"])
+        tap(app.alerts.buttons["取消"])
+        tap(app.buttons["mind.delete"])
+        tap(app.alerts.buttons["删除"])
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["mind.delete"])
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
+        XCTAssertFalse(save.isEnabled)
+        tap(app.buttons["关闭"])
+    }
+
+    @MainActor
+    func testFitnessAgeFromManualInputsWithoutHealthAccess() throws {
+        let app = launch()
+        reveal(app.buttons["wellbeing.fitness"], in: app)
+        tap(app.buttons["wellbeing.fitness"])
+        XCTAssertTrue(app.navigationBars["身体年龄"].waitForExistence(timeout: 6))
+        try XCTSkipIf(app.buttons["fitness.edit"].exists, "请使用空白模拟器，以免修改已有评估")
+        tap(app.buttons["fitness.profile"])
+        XCTAssertTrue(app.navigationBars["身体档案与热量目标"].waitForExistence(timeout: 5))
+        tap(app.navigationBars["身体档案与热量目标"].buttons["保存"])
+        let waist = app.textFields["fitness.waist"]
+        tap(waist)
+        waist.typeText("90")
+        let pulse = app.textFields["fitness.pulse"]
+        tap(pulse)
+        pulse.typeText("70")
+        if app.buttons["收起键盘"].isHittable { tap(app.buttons["收起键盘"]) }
+        let weekly = app.buttons["2–3 次"]
+        reveal(weekly, in: app)
+        tap(weekly)
+        let duration = app.buttons["至少 30 分钟"]
+        reveal(duration, in: app)
+        tap(duration)
+        let effort = app.buttons["气喘出汗"]
+        reveal(effort, in: app)
+        tap(effort)
+        let save = app.buttons["fitness.save"]
+        reveal(save, in: app)
+        capture(name: "11-fitness-input")
+        tap(save)
+        XCTAssertTrue(app.buttons["fitness.edit"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["fitness.result"].isHittable)
+        capture(name: "12-fitness-age")
+        tap(app.buttons["关闭"])
+        XCTAssertTrue(app.buttons["wellbeing.fitness"].waitForExistence(timeout: 6))
+    }
+    #endif
+
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<3 {
+            if element.exists && element.isHittable && app.frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) { return }
+            app.swipeUp()
+        }
+    }
+
     @MainActor
     private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let ready = XCTNSPredicateExpectation(

@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-2026-12-15，[native/ios-app](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 分支。iPhone 和 Apple Watch 已通过签名验证，成功导出 IPA。Issuer ID 已更正。Apple 的构建列表中没有第 10 号，上传历史仍待核对。当前暂停上传，尚未进行真机验收。按[研发计划](plan.md)保留个人 AI 配置，试用后再评估商业化投入。
+2026-12-17，[native/ios-app](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 分支。Apple 已处理完成 iPhone 和 Apple Watch 的 TestFlight 构建 `1.0.0 (14)`，确认仅供内部测试。本次上传未更改测试群组、邀请测试员或提交审核。下一步是个人装机和真机验收。按[研发计划](plan.md)保留个人 AI 配置，试用后再评估商业化投入。
 
 ## 已完成
 
@@ -21,15 +21,14 @@
 - [第 26 次双端构建与测试](https://github.com/cx8688688/iOS-app/actions/runs/49502144413)在提交 `8b51a4d` 上通过。Xcode 26.3 使用 iOS 和 watchOS 26.2 SDK。首次运行在查找「计划」加号时超时。第二次没有分配到运行机。第三次使用相同代码和超时设置，iPhone 模拟器的 52 个单元测试和 5 个界面测试全部通过，watchOS 模拟器构建成功。模板测试核对了继续编辑后草稿原文不变。
 - [双端无签名归档](https://github.com/cx8688688/iOS-app/actions/runs/49502144573)在 `8b51a4d` 上通过。iPhone 为 `arm64`，手表为 `arm64_32 arm64`，两端版本均为 `1.0.0 (13)`。检查了归档结构、配对标识、版本、显示名称、共 7 条权限用途说明、两份隐私清单及 HealthKit 工程声明。签名和上传任务已跳过。
 - [双端签名归档与导出](https://github.com/cx8688688/iOS-app/actions/runs/49487569559)在 `ba6f456` 上通过。Xcode 26.3 生成 `1.0.0 (9)`，两端签名和签名中的 HealthKit 权限均通过校验。`sign` 导出一个临时 IPA 后清理，未发布 GitHub 附件。
-- [第 10 号构建](https://github.com/cx8688688/iOS-app/actions/runs/49491078492)的两端签名和 HealthKit 校验通过，上传任务因 Issuer ID 格式错误中断。用无效示例值复现了[原脚本](https://github.com/cx8688688/iOS-app/blob/ac686066cdb1a94662fc2ecad9b1bbe7e2093456/ios/ci_scripts/testflight.py#L203-L213)在调用上传命令前中止的路径。新脚本已将格式校验提前到归档前。
-- 北京时间 12 月 15 日 16:55，[只读检查](https://github.com/cx8688688/iOS-app/actions/runs/49502227090)核对了手机套装 ID，Apple 的构建列表中没有第 10 号。上传历史接口先后返回 HTTP 500 和 403，结果为 `UPLOAD_UNKNOWN_NO_BUILD`。这次查询未验证上传权限，也无法确认是否存在失败的上传记录。
+- [第 14 号内部上传](https://github.com/cx8688688/iOS-app/actions/runs/49981704486)使用提交 `f12b23c`，仅执行一次。Issuer ID 格式问题已解决。Xcode 26.3 校验了双端签名和 HealthKit 权限，北京时间 13:14 确认上传成功，未发布 GitHub 附件。
+- 北京时间 13:18，[第 14 号只读核对结果](https://github.com/cx8688688/iOS-app/actions/runs/49982618004)为 `VALID_INTERNAL_ONLY`。上传历史接口返回 HTTP 500 和 403，脚本通过 Apple 构建列表按 App 和构建号查到该版本，确认已处理完成、仅限内部测试且未过期。
 - 回归测试覆盖六类 AI 请求、照片缩放与元数据移除、餐食份量换算、跨日热量、数据库启动重试和旧版 SQLite 测试库升级。AI 接口使用模拟响应，图片、体征、训练和餐食均为构造样本，未接入个人密钥或真实服务。
 - Windows 和 macOS 均通过 12 项签名规则测试，覆盖分支与触发人、签名和上传分离、描述文件 UUID 大小写及格式校验、双端签名权限读取、上传参数与公开日志的错误分类。Windows 与 Linux 通过 7 项状态查询测试，使用临时密钥和模拟响应，覆盖查询范围、Apple 接口异常和权限被拒时的处理。Windows 另用临时自签证书核对了 CSR、P12、错误密码和防覆盖行为。
 
 ## 下一步
 
-- [ ] 在 App Store Connect 的「TestFlight → iOS → 构建上传 → 所有状态」中[核对第 10 号的上传历史](testflight-setup.md#核对上传状态)。未经再次确认不发起新上传。
-- [ ] 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 核对「TestFlight」中的构建版本、处理状态及「内部」标记。按[首次安装指南](testflight-setup.md#首次安装到自己的设备)仅为自己配置测试，安装到手机和手表，保留测试数据验证覆盖升级。
+- [ ] 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 打开已有的内部测试组，若组内还没有第 14 号构建，先添加该版本。按[首次安装指南](testflight-setup.md#首次安装到自己的设备)仅邀请自己的账号。先在 iPhone 安装 Vigor，再通过 TestFlight 的 App 详情安装手表端。
 - [ ] 首次安装先验证训练和餐食能保存、手表完练能回传。持续试用时核对 AI 周计划、拍照估算、本机健康分析、锁屏和 AirPods 播报，优先修复丢记录、重复记录和数据误发问题。
 
 [启动和复测命令](../ios/README.md) · [文档索引](README.md)

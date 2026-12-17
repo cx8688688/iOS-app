@@ -277,6 +277,7 @@ struct CityBookmark: View {
 struct DestinationRow: View {
     let place: Destination
     var root = false
+    var questionFirst = false
     @Environment(TravelStore.self) private var store
     @Environment(CityRouter.self) private var router
     @Environment(\.dynamicTypeSize) private var type
@@ -287,7 +288,7 @@ struct DestinationRow: View {
                 if root {
                     Button { router.panel = .destination(place.id) } label: { content }
                 } else {
-                    NavigationLink(value: Panel.destination(place.id)) { content }
+                    NavigationLink(value: Panel.destination(place.id, questionFirst: questionFirst)) { content }
                 }
             }
             .buttonStyle(.plain)
@@ -307,11 +308,15 @@ struct DestinationRow: View {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).accessibilityLabel("去过")
                     }
                 }
-                Text("\(place.district) · 约 \(place.duration)")
+                Text(([place.district, place.listing?.grade, "约 " + place.duration] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
-                Text(place.ticket.map { [$0.mode, $0.bookingWindow].compactMap { $0 }.joined(separator: " · ") }
-                     ?? "\(place.kind) · \(place.mode)")
-                    .font(.caption.weight(.medium)).foregroundStyle(place.ticket == nil ? Color.secondary : Color.primary)
+                if questionFirst, let question = place.discovery?.question {
+                    Text(question).font(.subheadline.weight(.medium))
+                } else {
+                    Text(place.ticket.map { [$0.mode, $0.bookingWindow].compactMap { $0 }.joined(separator: " · ") }
+                         ?? "\(place.kind) · \(place.mode)")
+                        .font(.caption.weight(.medium)).foregroundStyle(place.ticket == nil ? Color.secondary : Color.primary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

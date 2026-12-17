@@ -23,6 +23,29 @@ final class CityGuideTests: XCTestCase {
         XCTAssertEqual(city.tips.count, 9)
     }
 
+    func testScenicListingsStaySeparateFromBookingsAndCityVenues() throws {
+        let city = try guide()
+        let listed = city.search(filters: ["A级景区"])
+        XCTAssertEqual(listed.count, 197)
+        XCTAssertEqual(Set(listed.compactMap { $0.listing?.name }).count, 197)
+        for (query, expected) in [("北京5A景区", 10), ("4a", 66), ("3A级景区", 99), ("２Ａ", 21), ("1A", 1)] {
+            XCTAssertEqual(city.search(query).count, expected, query)
+        }
+        let first = city.search(filters: ["5A景区"])
+        XCTAssertEqual(Set(first.map(\.id)), ["s1","s2","s3","s4","s5","s6","s7","s8","s9","s10"])
+        XCTAssertTrue(first.contains { $0.ticket?.free == true })
+        XCTAssertTrue(first.contains { $0.ticket?.reserved == true })
+        XCTAssertEqual(city.search("北京百花山旅游景区").first?.district, "房山区")
+        XCTAssertEqual(city.search("百花山自然风景区").first?.district, "门头沟区")
+        XCTAssertEqual(city.search("顺义区奥林匹克水上公园").first?.id, "s52")
+        XCTAssertEqual(city.place("s4")?.listing?.grade, "5A")
+        XCTAssertNil(city.place("s54")?.listing)
+        XCTAssertNotNil(city.place("s54")?.entry?.url)
+        XCTAssertTrue(city.search("糖耳朵").contains { $0.id == "b11" })
+        XCTAssertEqual(city.search("清华大学艺术博物馆东门").first?.id, "m134")
+        XCTAssertEqual(city.place("m134")?.ticket?.closed, 1)
+    }
+
     func testNamesDistrictsPinyinAndAccurateFreeFilter() throws {
         let city = try guide()
         XCTAssertEqual(city.search("  GŪGÔNG  ").first?.id, "s2")
@@ -43,8 +66,8 @@ final class CityGuideTests: XCTestCase {
     func testEntryEvidenceGateDirectionsAndSimilarPlaceNames() throws {
         let city = try guide()
         XCTAssertEqual(city.places.compactMap(\.freeUnit).count, 134)
-        XCTAssertGreaterThanOrEqual(city.places.compactMap(\.address).count, 404)
-        XCTAssertGreaterThanOrEqual(city.places.compactMap(\.arrival).count, 38)
+        XCTAssertEqual(city.places.compactMap(\.address).count, city.places.count)
+        XCTAssertGreaterThanOrEqual(city.places.compactMap(\.arrival).count, 64)
         XCTAssertEqual(city.bookingOrder.count, 13)
         XCTAssertTrue(city.places.allSatisfy { $0.ticket != nil || $0.entry != nil || $0.freeUnit != nil })
         XCTAssertTrue(city.places.allSatisfy { $0.freeUnit?.name.contains("...") != true })
@@ -152,6 +175,24 @@ final class CityGuideTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(trip.caution(in: city)).contains("跨区"))
     }
 
+    func testThemeChoicesAreSubsetOfDisplayedGuideAndHaveAdvice() throws {
+        let city = try guide()
+        XCTAssertTrue(city.plans.allSatisfy { $0.choices == nil })
+        for group in city.themes {
+            let choices = try XCTUnwrap(group.choices)
+            XCTAssertEqual(choices.count, 3)
+            XCTAssertEqual(Set(choices.map(\.id)).count, 3)
+            for choice in choices {
+                XCTAssertFalse(choice.tip.isEmpty)
+                XCTAssertTrue((2...5).contains(choice.ids.count))
+                XCTAssertTrue(Set(choice.ids).isSubset(of: group.ids))
+                XCTAssertEqual(city.items(choice.ids).map(\.id), choice.ids)
+            }
+        }
+        XCTAssertEqual(city.search("北京太古坊").first?.id, city.search("颐堤港").first?.id)
+        XCTAssertEqual(city.search("INDIGO").first?.id, "b84")
+    }
+
     func testAdviceAndDayIdeasResolveWithoutMissingOrDuplicateStops() throws {
         let city = try guide()
         for idea in city.plans {
@@ -196,12 +237,78 @@ final class CityGuideTests: XCTestCase {
                              ("\"gate\":\"午门\"", "\"gate\":\"\""),
                              ("https://wwj.beijing.gov.cn/bjww/362771/362773/", "http://invalid.example/"),
                              ("https://", "http://"), ("\"s2\"", "\"s3\""),
+                             ("\"grade\":\"5A\"", "\"grade\":\"6A\""),
                              ("\"alternative\":\"s21\"", "\"alternative\":\"unknown\""),
                              ("\"time\":\"20:00\"", "\"time\":\"25:99\"")] {
             XCTAssertTrue(raw.contains(key))
             let bad = raw.replacingOccurrences(of: key, with: value)
             XCTAssertThrowsError(try CityGuide.decode(Data(bad.utf8), trails: trails))
         }
+    }
+
+    func testReplacementPreservesOrderAndOtherDaysAndDiscardsOnlyOldReview() throws {
+        let city = try guide()
+        var trip = CityTrip()
+        let palace = try XCTUnwrap(city.place("s2"))
+        trip.append(["s21", "s2", "b4"], to: 1)
+        trip.append(["s13"], to: 2)
+        trip.select(1)
+        ["s21", "s2", "s13"].forEach { trip.toggleReview($0) }
+        trip.toggleVisit("s2", at: .distantPast)
+        trip.toggleFavorite("s2")
+        let choices = trip.replacements(for: palace, in: city).map(\.id)
+        XCTAssertEqual(choices.first, "s19")
+        XCTAssertEqual(Set(choices).count, choices.count)
+        XCTAssertTrue(Set(choices).isDisjoint(with: ["s21", "s13", "b4", "s2"]))
+        let original = trip
+        for id in ["s21", "s13", "b4", "s2", "missing", "s10"] {
+            XCTAssertFalse(trip.replace("s2", with: id, in: city))
+            XCTAssertEqual(trip, original)
+        }
+        XCTAssertTrue(trip.replace("s2", with: "s19", in: city))
+        XCTAssertFalse(trip.replace("s2", with: "s19", in: city))
+        XCTAssertTrue(trip.isValid)
+        XCTAssertEqual(trip.currentIDs, ["s21", "s19", "b4"])
+        XCTAssertEqual(trip.days[2], ["s13"])
+        XCTAssertEqual(trip.reviewed, ["s21", "s13"])
+        XCTAssertEqual(trip.favorites, ["s2"])
+        XCTAssertEqual(trip.visits["s2"], .distantPast)
+        XCTAssertTrue(trip.replacements(for: palace, in: city).isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(CityTrip.self, from: JSONEncoder().encode(trip)), trip)
+    }
+
+    func testEveryScheduledDestinationOffersOnlyAvailableChoices() throws {
+        let city = try guide()
+        for place in city.places {
+            var trip = CityTrip()
+            trip.append([place.id], to: 1)
+            let choices = trip.replacements(for: place, in: city)
+            XCTAssertFalse(choices.isEmpty, place.name)
+            XCTAssertFalse(choices.contains { $0.id == place.id })
+            if let ticket = place.ticket {
+                XCTAssertEqual(choices.first?.id, ticket.alternative)
+            } else {
+                XCTAssertTrue(choices.allSatisfy { $0.district == place.district })
+            }
+            trip.append(choices.map(\.id), to: 7)
+            XCTAssertTrue(trip.replacements(for: place, in: city).isEmpty)
+        }
+    }
+
+    func testBookingCalculatorKeepsTheSameBeijingDayWithoutEditingTrip() throws {
+        let city = try guide()
+        let palace = try XCTUnwrap(city.place("s2"))
+        let visit = try XCTUnwrap(CityTrip.calendar.date(from: DateComponents(year: 2030, month: 1, day: 7, hour: 23)))
+        let earlier = try XCTUnwrap(CityTrip.calendar.date(byAdding: .day, value: -9, to: visit))
+        let after = try XCTUnwrap(CityTrip.calendar.date(byAdding: .day, value: 1, to: visit))
+        let note = CityTrip.bookingNote(palace, visit: visit, now: earlier)
+        XCTAssertTrue(note.contains("通常周一闭馆"))
+        XCTAssertTrue(note.contains("2029 年 12 月 31 日 · 周一 20:00"))
+        var trip = CityTrip()
+        trip.setStart(visit)
+        XCTAssertEqual(trip.reminder(palace, on: 1, now: earlier), note)
+        XCTAssertTrue(CityTrip.bookingNote(palace, visit: visit, now: visit).contains("已到参考预约期"))
+        XCTAssertTrue(CityTrip.bookingNote(palace, visit: visit, now: after).contains("参观日已过"))
     }
 
     func testReorderingMovingAndChangingDateResetOnlyAffectedChecks() throws {

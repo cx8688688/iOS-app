@@ -31,6 +31,11 @@ struct VisitAdvice: Decodable, Sendable {
     }
 }
 
+struct ScenicListing: Decodable, Sendable {
+    let name: String
+    let grade: String
+}
+
 struct EntryNote: Decodable, Sendable {
     let mode: String
     let note: String
@@ -90,6 +95,7 @@ struct Destination: Decodable, Identifiable, Sendable {
     let walk: String?
     let source: URL
     let museum: URL?
+    let listing: ScenicListing?
     let ticket: VisitAdvice?
     let address: String?
     let entry: EntryNote?
@@ -129,6 +135,8 @@ struct Destination: Decodable, Identifiable, Sendable {
         switch filter {
         case "有攻略": ticket != nil
         case "找一找": discovery != nil
+        case "A级景区": listing != nil
+        case "5A景区": listing?.grade == "5A"
         case "免费": mode.contains("免费")
         case "需预约": mode.contains("预约")
         case "两小时内": minutes <= 120
@@ -138,7 +146,15 @@ struct Destination: Decodable, Identifiable, Sendable {
     }
 }
 
+struct ThemeChoice: Decodable, Identifiable, Sendable {
+    let title: String
+    let tip: String
+    let ids: [String]
+    var id: String { title }
+}
+
 struct CitySelection: Decodable, Identifiable, Sendable {
+    let choices: [ThemeChoice]?
     let title: String
     let summary: String
     let image: String
@@ -162,12 +178,13 @@ struct CityGuide: Decodable, Sendable {
 
     struct Sources: Decodable, Sendable {
         let scenic: URL
+        let grades: URL
         let museums: URL
         let booking: URL
     }
 
     static let kinds = ["名胜古迹", "博物馆", "胡同街区", "京味美食", "乐园亲子", "长城山野", "公园花园", "城市地标", "艺术演出"]
-    static let filters = ["有攻略", "免费", "需预约", "找一找", "亲子", "室内", "夜游", "摄影", "慢逛", "两小时内"]
+    static let filters = ["有攻略", "免费", "需预约", "5A景区", "找一找", "亲子", "室内", "夜游", "摄影", "慢逛", "两小时内", "A级景区"]
     static let districts = ["东城区", "西城区", "朝阳区", "海淀区", "丰台区", "石景山区", "通州区", "昌平区", "顺义区", "大兴区", "房山区", "门头沟区", "怀柔区", "平谷区", "密云区", "延庆区"]
 
     let version: Int
@@ -274,7 +291,7 @@ struct CityGuide: Decodable, Sendable {
 
     private mutating func prepare(_ trails: Guidebook) throws {
         let ids = Set(places.map(\.id))
-        let allLinks = [sources.scenic, sources.museums, sources.booking] + tips.map(\.url)
+        let allLinks = [sources.scenic, sources.grades, sources.museums, sources.booking] + tips.map(\.url)
         guard version == 1, !checked.isEmpty, !places.isEmpty, ids.count == places.count,
               !themes.isEmpty, !plans.isEmpty, !tips.isEmpty,
               allLinks.allSatisfy(Self.safe), Set(tips.map(\.title)).count == tips.count else {
@@ -297,6 +314,13 @@ struct CityGuide: Decodable, Sendable {
                 throw Issue.invalidSelection(leg.from)
             }
         }
+        for theme in themes {
+            guard let choices = theme.choices, !choices.isEmpty, Set(choices.map(\.title)).count == choices.count,
+                  choices.allSatisfy({ !$0.title.isEmpty && !$0.tip.isEmpty && !$0.ids.isEmpty &&
+                      Set($0.ids).count == $0.ids.count && Set($0.ids).isSubset(of: theme.ids) }) else {
+                throw Issue.invalidSelection(theme.title)
+            }
+        }
         for plan in plans {
             for (from, to) in zip(plan.ids, plan.ids.dropFirst()) where links[from]?.contains(to) != true {
                 throw Issue.invalidSelection(plan.title)
@@ -309,7 +333,14 @@ struct CityGuide: Decodable, Sendable {
                   !group.ids.isEmpty, Set(group.ids).count == group.ids.count,
                   Set(group.ids).isSubset(of: ids) else { throw Issue.invalidSelection(group.title) }
         }
+        var listings = Set<String>()
         for (index, item) in places.enumerated() {
+            if let listing = item.listing {
+                guard !listing.name.isEmpty, listings.insert(listing.name).inserted,
+                      ["1A", "2A", "3A", "4A", "5A"].contains(listing.grade) else {
+                    throw Issue.invalidPlace(item.id)
+                }
+            }
             guard !item.id.isEmpty, !item.name.isEmpty, !item.idea.isEmpty,
                   Self.districts.contains(item.district), Self.kinds.contains(item.kind),
                   (1...720).contains(item.minutes), item.tags.allSatisfy(Self.filters.contains),
@@ -347,6 +378,12 @@ struct CityGuide: Decodable, Sendable {
             lookup[item.id] = index
             var words = [item.name, item.aliases ?? "", item.district, item.kind, item.idea] + item.tags
             words += [item.address ?? "", item.arrival?.gate ?? "", item.freeUnit?.name ?? "", item.mode]
+            if let listing = item.listing {
+                words += [listing.name, "A级景区", "北京" + listing.grade + "景区", listing.grade + "级景区"]
+            }
+            if item.kind == "京味美食", let food = item.ticket {
+                words += [food.how, food.tip]
+            }
             if let clue = item.discovery { words += [clue.question, clue.answer, "找一找"] }
             if !item.name.hasPrefix("北京") { words.append("北京" + item.name) }
             if let advice = item.ticket {

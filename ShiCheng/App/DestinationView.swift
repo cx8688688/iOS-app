@@ -3,6 +3,10 @@ import UIKit
 
 struct DestinationView: View {
     let place: Destination
+    let questionFirst: Bool
+    let visit: Date?
+    @State private var selectedDate: Date?
+    @State private var calculating = false
     @Environment(TravelStore.self) private var store
     @Environment(CityRouter.self) private var router
     @Environment(\.openURL) private var openURL
@@ -13,7 +17,7 @@ struct DestinationView: View {
 
     var body: some View {
         Screen {
-            if let image = place.image {
+            if let image = place.image, !questionFirst {
                 Photo(image).frame(height: 185)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .overlay(alignment: .bottomTrailing) {
@@ -23,7 +27,7 @@ struct DestinationView: View {
                     }
             }
             HStack(spacing: 12) {
-                if place.image == nil { PlaceArtwork(place: place, size: 60) }
+                if place.image == nil || questionFirst { PlaceArtwork(place: place, size: 60) }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(place.name).font(.title.bold())
                         .accessibilityAddTraits(.isHeader)
@@ -34,6 +38,7 @@ struct DestinationView: View {
                 Spacer(minLength: 0)
                 CityBookmark(place: place)
             }
+            if questionFirst, let clue = place.discovery { discoveryCard(clue) }
             Text(place.idea).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading)
             utility
             if let advice = place.ticket {
@@ -41,7 +46,7 @@ struct DestinationView: View {
             } else {
                 basic
             }
-            if let clue = place.discovery { discoveryCard(clue) }
+            if !questionFirst, let clue = place.discovery { discoveryCard(clue) }
             if place.arrival != nil || place.address != nil { arrivalCard }
             if let advice = place.ticket { suggestions(advice) }
             if let walk = place.walk, let route = store.guide.trail(walk) {
@@ -129,6 +134,7 @@ struct DestinationView: View {
                 Label(closure + " · 调休另查", systemImage: "calendar.badge.exclamationmark")
                     .font(.footnote.weight(.medium))
             }
+            if let lead = advice.lead { bookingCalculator(lead) }
             Divider()
             let heading = place.kind == "京味美食" ? "怎么点" : advice.reserved ? "怎么预约" : advice.free ? "怎么逛" : "怎么买票"
             adviceBlock(heading, text: advice.how)
@@ -162,6 +168,35 @@ struct DestinationView: View {
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(19).paperCard()
+    }
+
+    private func bookingCalculator(_ lead: Int) -> some View {
+        let calendar = CityTrip.calendar
+        let planned = store.trip.day(of: place.id).flatMap { store.trip.date($0) }
+        let today = calendar.startOfDay(for: Date())
+        let day = selectedDate ?? visit ?? planned ?? calendar.date(byAdding: .day, value: lead, to: today) ?? today
+        return VStack(alignment: .leading, spacing: 8) {
+            if calculating || visit != nil || planned != nil {
+                DatePicker("参观日", selection: Binding(get: { day }, set: { selectedDate = $0 }), displayedComponents: .date)
+                    .environment(\.timeZone, calendar.timeZone)
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                    .accessibilityIdentifier("destination.date")
+                Text(CityTrip.bookingNote(place, visit: day))
+                    .font(.subheadline.bold()).lineSpacing(3)
+                    .accessibilityIdentifier("destination.release")
+                Text("按北京时间估算，试算不会改动行程。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Button { calculating = true } label: {
+                    Label("选参观日，算哪天约", systemImage: "calendar")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .accessibilityIdentifier("destination.calculate")
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, calculating || visit != nil || planned != nil ? 12 : 0)
+        .background(Color.canvas, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func adviceBlock(_ title: String, text: String) -> some View {
@@ -269,6 +304,10 @@ struct DestinationView: View {
 
     private var references: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let listing = place.listing {
+                Link("\(listing.grade) 景区名录 · \(listing.name) ↗", destination: store.city.sources.grades)
+                    .accessibilityIdentifier("destination.grade")
+            }
             if place.ticket?.url != nil || place.entry?.url != nil {
                 Link("查看地点出处 ↗", destination: place.source)
             }

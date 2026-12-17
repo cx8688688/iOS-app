@@ -80,7 +80,7 @@ struct CityDirectory: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("搜故宫、亲子、烤鸭…", text: $query)
+                TextField("搜故宫、5A、烤鸭…", text: $query)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .focused($editing).submitLabel(.search).onSubmit { editing = false }
                     .accessibilityIdentifier("city.query")
@@ -113,6 +113,10 @@ struct CityDirectory: View {
                                     .accessibilityIdentifier("guide.reset")
                             }
                         }
+                        if filters.contains("5A景区") || filters.contains("A级景区") {
+                            Text("按北京市文旅局等级景区名录整理，可再搜 4A、3A 等级。开放范围和门票另查。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Text(filters.contains("找一找") ? "先读现场问题，找到线索后展开答案。无需签到或开启定位。" : "「有攻略」含具体步骤和备选去处。免票地点也可能需预约，特展与体验另查。")
                             .font(.caption).foregroundStyle(.secondary)
                         if results.isEmpty {
@@ -125,7 +129,7 @@ struct CityDirectory: View {
                             }
                         }
                         ForEach(results) { place in
-                            DestinationRow(place: place)
+                            DestinationRow(place: place, questionFirst: filters.contains("找一找"))
                         }
                     }
                     .padding(.horizontal, 17).padding(.bottom, 25)
@@ -240,7 +244,7 @@ struct TicketGuide: View {
                 ForEach(store.city.bookingOrder) { place in
                     if let advice = place.ticket, let lead = advice.lead,
                        let date = CityTrip.calendar.date(byAdding: .day, value: -lead, to: day) {
-                        NavigationLink(value: Panel.destination(place.id)) {
+                        NavigationLink(value: Panel.destination(place.id, visit: day)) {
                             ticketRow(place, advice: advice, date: date)
                         }
                         .buttonStyle(.plain)
@@ -311,7 +315,8 @@ struct VisitorTips: View {
             }
             VStack(alignment: .leading, spacing: 16) {
                 Text("指南资料").font(.headline)
-                Link("北京市文化和旅游局 · 景区目录 ↗", destination: store.city.sources.scenic)
+                Link("北京市文旅局 · 等级景区名录 ↗", destination: store.city.sources.grades)
+                Link("北京旅游网 · 景点资料索引 ↗", destination: store.city.sources.scenic)
                 Link("北京市文物局 · 博物馆名录 ↗", destination: store.city.sources.museums)
                 Text("核对日期 \(store.city.checked)。名录收录不保证当天开放，图片为主题示意。地点与游玩时间由拾城编辑整理，实时交通和余票请另行确认。")
                     .foregroundStyle(.secondary)

@@ -90,6 +90,27 @@ struct CityTrip: Codable, Equatable, Sendable {
         append([id], to: otherDay)
     }
 
+    func replacements(for item: Destination, in book: CityGuide) -> [Destination] {
+        guard day(of: item.id) != nil else { return [] }
+        let options: [String]
+        if let advice = item.ticket {
+            options = [advice.alternative] + advice.nearby.filter { $0 != advice.alternative }
+        } else {
+            options = book.areas.first { $0.name == item.district }?.picks ?? []
+        }
+        return book.items(options.filter { day(of: $0) == nil })
+    }
+
+    @discardableResult
+    mutating func replace(_ id: String, with other: String, in book: CityGuide) -> Bool {
+        guard let item = book.place(id), let day = day(of: id),
+              let index = days[day]?.firstIndex(of: id),
+              replacements(for: item, in: book).contains(where: { $0.id == other }) else { return false }
+        days[day]?[index] = other
+        reviewed.remove(id)
+        return true
+    }
+
     mutating func shift(_ id: String, by step: Int) {
         guard step == 1 || step == -1, let index = currentIDs.firstIndex(of: id),
               currentIDs.indices.contains(index + step) else { return }
@@ -166,8 +187,18 @@ struct CityTrip: Codable, Equatable, Sendable {
         bookingCheck(item, on: day, now: now)?.message
     }
 
+    static func bookingNote(_ item: Destination, visit: Date, now: Date = Date()) -> String {
+        let date = calendar.startOfDay(for: visit)
+        guard date >= calendar.startOfDay(for: now) else { return "参观日已过，请重新选一天。" }
+        return check(item, date: date, day: 1, now: now)?.message ?? "请向场馆核实开放和预约要求。"
+    }
+
     private func bookingCheck(_ item: Destination, on day: Int, now: Date) -> BookingCheck? {
         guard let date = date(day) else { return nil }
+        return Self.check(item, date: date, day: day, now: now)
+    }
+
+    private static func check(_ item: Destination, date: Date, day: Int, now: Date) -> BookingCheck? {
         let calendar = Self.calendar
         let today = calendar.startOfDay(for: now)
         let weekday = calendar.component(.weekday, from: date)

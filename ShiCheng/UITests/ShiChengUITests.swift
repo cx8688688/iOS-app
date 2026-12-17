@@ -446,6 +446,9 @@ final class ShiChengUITests: XCTestCase {
         tap("guide.place.s2")
         XCTAssertTrue(element("destination.window").waitForExistence(timeout: 6))
         XCTAssertTrue(element("destination.window").label.contains("20:00"))
+        tap("destination.calculate")
+        XCTAssertTrue(element("destination.release").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("destination.release").label.contains("20:00"))
     }
 
     func testCityDistrictsAndOnSiteDiscovery() {
@@ -474,11 +477,51 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertFalse(answer.exists)
     }
 
+    func testFirstTimeVisitorCanChooseAndResetInterests() {
+        app.launch()
+        tap("guide.first")
+        tap("selection.choice.看古都")
+        XCTAssertTrue(element("selection.tip").label.contains("中轴"))
+        XCTAssertTrue(element("guide.place.s2").exists)
+        XCTAssertFalse(element("guide.place.s10").exists)
+        capture("初到北京")
+        tap("selection.all")
+        XCTAssertTrue(element("guide.place.s10").waitForExistence(timeout: 5))
+    }
+
+    func testReplaceWithoutLosingTheOtherStations() {
+        app.launch()
+        tap("guide.ideas")
+        tap("collection.故宫看尽屋脊")
+        tap("ideas.add")
+        tap("add.day.1")
+        tap("ideas.trip")
+        tap("trip.swap.s2")
+        XCTAssertTrue(element("replacement.choose.s19").waitForExistence(timeout: 6))
+        XCTAssertFalse(element("replacement.choose.s21").exists)
+        capture("换个去处")
+        tap("replacement.choose.s19")
+        let confirm = app.alerts.buttons["确认替换"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        confirm.tap()
+        XCTAssertTrue(element("trip.place.s19").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("trip.place.s21").exists)
+        XCTAssertFalse(element("trip.place.s2").exists)
+        app.terminate()
+        app.launch()
+        tap("guide.trip")
+        XCTAssertTrue(element("trip.place.s19").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("trip.place.b4").exists)
+    }
+
     func testCityBookingCalendarAndReadyMadeDay() {
         app.launch()
         tap("guide.tickets")
         XCTAssertTrue(element("tickets.search").waitForExistence(timeout: 6))
         capture("门票预约")
+        tap("ticket.s2")
+        XCTAssertTrue(element("destination.release").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("destination.release").label.contains("20:00"))
         tap("panel.done")
         tap("guide.ideas")
         XCTAssertTrue(element("collection.故宫看尽屋脊").waitForExistence(timeout: 6))
@@ -532,11 +575,14 @@ final class ShiChengUITests: XCTestCase {
                 item.tap()
                 return
             }
-            if exists && item.frame.midY < app.frame.minY + 70 {
-                app.swipeDown()
-            } else {
+            guard exists else {
                 app.swipeUp()
+                continue
             }
+            let above = item.frame.midY < app.frame.midY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: above ? 0.37 : 0.73))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: above ? 0.73 : 0.37))
+            start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.18)
         }
         XCTFail("无法点按 \(id)", file: file, line: line)
     }

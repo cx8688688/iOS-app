@@ -78,16 +78,37 @@ struct SelectionDetail: View {
     let plan: Bool
     @Environment(TravelStore.self) private var store
     @State private var choosing = false
+    @State private var selectedChoice: String?
+
+    private func choiceStrip(_ choices: [ThemeChoice]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ChoicePill(label: "全部", active: selectedChoice == nil) { selectedChoice = nil }
+                    .accessibilityIdentifier("selection.all")
+                ForEach(choices) { choice in
+                    ChoicePill(label: choice.title, active: selectedChoice == choice.id) {
+                        selectedChoice = selectedChoice == choice.id ? nil : choice.id
+                    }
+                    .accessibilityIdentifier("selection.choice." + choice.id)
+                }
+            }
+        }
+    }
 
     var body: some View {
         if let group = (plan ? store.city.plans : store.city.themes).first(where: { $0.id == id }) {
-            let stops = store.city.items(group.ids)
+            let choice = group.choices?.first { $0.id == selectedChoice }
+            let stops = store.city.items(choice?.ids ?? group.ids)
             let remaining = stops.filter { store.trip.day(of: $0.id) == nil }
             Screen {
                 Photo(group.image).frame(height: 170)
                     .clipShape(RoundedRectangle(cornerRadius: 26))
                 Text(group.title).font(.largeTitle.bold())
-                Text(group.summary).lineSpacing(5)
+                if !plan, let choices = group.choices {
+                    choiceStrip(choices)
+                }
+                Text(choice?.tip ?? group.summary).lineSpacing(5)
+                    .accessibilityIdentifier("selection.tip")
                 if plan {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(stops.count) 站 · 约 \(Destination.duration(stops.reduce(0) { $0 + $1.minutes }))")
@@ -144,6 +165,7 @@ struct CityTripView: View {
     @State private var editingDates = false
     @State private var showBookings = false
     @State private var pending: Destination?
+    @State private var replacing: Destination?
 
     private var trip: CityTrip { store.trip }
 
@@ -205,6 +227,7 @@ struct CityTripView: View {
         }
         .navigationTitle("我的行程")
         .sheet(isPresented: $editingDates) { StartPicker(current: trip.start) }
+        .sheet(item: $replacing) { ReplacementPicker(original: $0) }
         .alert("从行程移除地点？", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { place in
             Button("移除", role: .destructive) { store.updateTrip { $0.remove(place.id) } }
             Button("取消", role: .cancel) {}
@@ -224,7 +247,7 @@ struct CityTripView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Label("全程订票提醒 · \(checks.count)", systemImage: "ticket")
                                 .font(.headline)
-                            Text(conflicts > 0 ? "\(conflicts) 处可能闭馆，先核对出行日期" : "按参考放票日期查看待办")
+                            Text(conflicts > 0 ? "\(conflicts) 处需确认开放范围或日期" : "按参考放票日期查看待办")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(minHeight: 44)
@@ -344,6 +367,7 @@ struct CityTripView: View {
                             Button("第 \(day) 天") { store.updateTrip { $0.move(place.id, to: day) } }
                         }
                     }
+                    Button("换个去处", systemImage: "arrow.triangle.2.circlepath") { replacing = place }
                     Button("移出行程", systemImage: "trash", role: .destructive) { pending = place }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
@@ -360,6 +384,13 @@ struct CityTripView: View {
             if let note = trip.reminder(place, on: trip.current) {
                 Label(note, systemImage: "bell").font(.footnote.bold())
                     .accessibilityIdentifier("trip.notice." + place.id)
+            }
+            if !seen, place.has("需预约") {
+                Button { replacing = place } label: {
+                    Label("没约上？换个去处", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.bold()).frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("trip.swap." + place.id)
             }
             Divider()
             HStack {
@@ -390,6 +421,84 @@ struct CityTripView: View {
             NavigationLink("挑一套一日玩法", value: Panel.dayIdeas)
                 .font(.headline).frame(minHeight: 46)
                 .accessibilityIdentifier("trip.ideas")
+        }
+    }
+}
+
+private struct ReplacementPicker: View {
+    let original: Destination
+    @Environment(TravelStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var pending: Destination?
+
+    var body: some View {
+        let choices = store.trip.replacements(for: original, in: store.city)
+        NavigationStack {
+            Screen {
+                Text("替换「\(original.name)」").font(.title2.bold())
+                Text(original.ticket == nil ? "看看同区精选，注意两站间的车程。已在行程中的地点不会重复出现。" : "先看备选的开放和预约要求，再决定要不要换。已在行程中的地点不会重复出现。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if choices.isEmpty {
+                    ContentUnavailableView("备选已在行程中", systemImage: "calendar.badge.checkmark",
+                                           description: Text("可以返回行程移走这一站，再从景点大全挑一个新去处。"))
+                }
+                ForEach(choices) { place in
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            PlaceArtwork(place: place, size: 52)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(place.name).font(.headline)
+                                Text("\(place.district) · 约 \(place.duration)").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(place.idea).font(.subheadline).lineSpacing(3)
+                        Text(place.mode + " · " + (place.ticket?.price ?? "请核实开放和入场方式"))
+                            .font(.subheadline.weight(.medium))
+                        if let note = store.trip.reminder(place, on: store.trip.current) {
+                            Label(note, systemImage: "bell").font(.footnote.bold())
+                        }
+                        DisclosureGroup("先核对入场办法") {
+                            VStack(alignment: .leading, spacing: 9) {
+                                if let advice = place.ticket {
+                                    Text(advice.how)
+                                    Text(advice.tip)
+                                } else if let entry = place.entry {
+                                    Text(entry.note)
+                                } else if let unit = place.freeUnit {
+                                    Text("「\(unit.name)」列入免费名录，另查预约和特展。")
+                                }
+                                Link("查看参观资料 ↗", destination: place.ticket?.url ?? place.entry?.url ?? place.source)
+                                    .frame(minHeight: 44)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .font(.subheadline)
+                        .accessibilityIdentifier("replacement.detail." + place.id)
+                        Button { pending = place } label: {
+                            Text("换到这一站").font(.subheadline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(Color.canvas, in: Capsule())
+                        }
+                        .accessibilityIdentifier("replacement.choose." + place.id)
+                    }
+                    .padding(16).paperCard()
+                }
+            }
+            .navigationTitle("换个去处")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+        }
+        .alert("确认换站？", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { place in
+            Button("确认替换") {
+                let city = store.city
+                store.updateTrip { _ = $0.replace(original.id, with: place.id, in: city) }
+                dismiss()
+            }
+            Button("取消", role: .cancel) {}
+        } message: { place in
+            Text("用「\(place.name)」替换「\(original.name)」。保留其他站的顺序和核对标记。请重新确认交通，已订的票需自己退改。")
         }
     }
 }

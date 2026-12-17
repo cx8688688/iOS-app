@@ -112,6 +112,33 @@ final class PreviewScreenshotUITests: XCTestCase {
 
     #if targetEnvironment(simulator)
     @MainActor
+    func testAIEngineSwitchAndUnsavedProbeControlsNeverSendAutomatically() throws {
+        let app = launch()
+        tap(app.tabBars.firstMatch.buttons["自己"])
+        let entry = app.buttons["profile.ai"]
+        reveal(entry, in: app)
+        tap(entry)
+        XCTAssertTrue(app.navigationBars["AI 引擎设置"].waitForExistence(timeout: 6))
+        tap(app.segmentedControls.buttons["Apple 智能 · 本机"])
+        tap(app.buttons["ai.recheck"])
+        XCTAssertTrue(app.buttons["ai.test.text"].exists)
+        XCTAssertFalse(app.buttons["ai.test.vision"].exists)
+        capture(name: "13-apple-ai")
+        tap(app.segmentedControls.buttons["云端 API"])
+        let key = app.secureTextFields["ai.key"]
+        tap(key)
+        key.typeText("simulator-sample")
+        let text = app.buttons["ai.test.text"]
+        let photo = app.buttons["ai.test.vision"]
+        reveal(photo, in: app)
+        XCTAssertTrue(text.exists && text.isEnabled)
+        XCTAssertTrue(photo.exists && photo.isEnabled)
+        capture(name: "14-api")
+        tap(app.navigationBars["AI 引擎设置"].buttons["取消"])
+        XCTAssertTrue(app.navigationBars["自己"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testMindCheckInPersistsCanBeEditedAndDeletedWithoutHealthAccess() throws {
         let app = launch()
         reveal(app.buttons["wellbeing.mind"], in: app)

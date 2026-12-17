@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AISettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @EnvironmentObject private var aiConfig: AIConfigurationStore
     @State private var draft = AISettings()
     @State private var newKey = ""
@@ -10,6 +11,15 @@ struct AISettingsSheet: View {
     @State private var confirmDelete = false
     @State private var confirmDeleteLegacy = false
     @State private var errorMessage: String?
+    @State private var deviceStatus = DeviceAIStatus.current
+    @State private var checking: AIProbe?
+    @State private var probeTask: Task<Void, Never>?
+    @State private var feedback: [AIProbe: ProbeFeedback] = [:]
+
+    private struct ProbeFeedback {
+        let text: String
+        let success: Bool
+    }
 
     var body: some View {
         NavigationStack {
@@ -20,13 +30,28 @@ struct AISettingsSheet: View {
                             Text(mode.displayName).tag(mode)
                         }
                     }
-                    if draft.engineMode == .localOnDevice {
-                        Text("此版本暂未接入端侧模型。手动记录和本机健康分析仍可使用。")
-                            .font(.footnote)
-                    }
+                    .pickerStyle(.segmented)
                 }
-
-                if draft.engineMode == .cloudAPI {
+                if draft.engineMode == .localOnDevice {
+                    Section {
+                        Label(
+                            deviceStatus.message,
+                            systemImage: deviceStatus == .ready ? "checkmark.circle.fill" : "info.circle"
+                        )
+                        .foregroundStyle(deviceStatus == .ready ? WellbeingStyle.teal : .secondary)
+                        Button("重新检查本机状态") {
+                            resetTest()
+                            deviceStatus = .current
+                        }
+                        .accessibilityIdentifier("ai.recheck")
+                        .disabled(checking != nil)
+                    } header: {
+                        Text("Apple 智能")
+                    } footer: {
+                        Text("支持文字随手记、模板、周计划、餐食和提问，无需密钥。照片可在核对后单次使用云端。中国大陆版需支持 Apple 智能的设备、iOS 27.3 或更新版本，并以本机模型实际可用性为准。")
+                    }
+                    tests
+                } else {
                     Section("服务商") {
                         Picker("预设", selection: Binding(
                             get: { draft.preset },
@@ -54,6 +79,7 @@ struct AISettingsSheet: View {
                     Section {
                         SecureField(hasSavedKey ? "已有密钥，留空保持不变" : "填写 API Key", text: $newKey)
                             .accessibilityLabel("API Key")
+                            .accessibilityIdentifier("ai.key")
                             .onChange(of: newKey) { _, key in
                                 if !key.isEmpty { deleteKey = false }
                             }
@@ -78,17 +104,26 @@ struct AISettingsSheet: View {
                     Section {
                         TextField("文本模型 ID", text: $draft.textModel)
                         TextField("视觉模型 ID（可选）", text: $draft.visionModel)
+                        if !draft.preset.suggestedTextModel.isEmpty &&
+                            (draft.textModel != draft.preset.suggestedTextModel || draft.visionModel != draft.preset.suggestedVisionModel) {
+                            Button("填入当前预设模型") {
+                                draft.textModel = draft.preset.suggestedTextModel
+                                draft.visionModel = draft.preset.suggestedVisionModel
+                            }
+                        }
                     } header: {
                         Text("模型")
                     } footer: {
                         Text("请按服务商实际开放的模型填写。图片需使用视觉模型。苹果健康数据只在本机分析。")
                     }
+                    tests
                 }
 
                 if let message = errorMessage ?? aiConfig.keyAccessError {
                     Text(message).foregroundStyle(AppTheme.failureRed)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .navigationTitle("AI 引擎设置")
@@ -104,7 +139,7 @@ struct AISettingsSheet: View {
                             errorMessage = error.localizedDescription
                         }
                     }
-                    .disabled(draft.engineMode == .cloudAPI && draft.endpoint == nil)
+                    .disabled(checking != nil || (draft.engineMode == .cloudAPI && draft.endpoint == nil))
                 }
             }
             .onAppear {
@@ -112,6 +147,13 @@ struct AISettingsSheet: View {
                 draft = aiConfig.settings
                 hasSavedKey = aiConfig.hasKey
             }
+            .onDisappear { resetTest() }
+            .onChange(of: phase) { _, state in
+                if state == .active { deviceStatus = .current }
+            }
+            .onChange(of: draft) { _, _ in resetTest() }
+            .onChange(of: newKey) { _, _ in resetTest() }
+            .onChange(of: deleteKey) { _, _ in resetTest() }
             .onChange(of: draft.baseURL) { _, _ in
                 newKey = ""
                 deleteKey = false
@@ -139,6 +181,113 @@ struct AISettingsSheet: View {
             } message: {
                 Text("删除后无法恢复，不会影响已绑定地址的新密钥。")
             }
+        }
+    }
+
+    private var isLocal: Bool { draft.engineMode == .localOnDevice }
+
+    private var tests: some View {
+        Section {
+            if isLocal {
+                Text("仅在本机处理「\(AIProbe.text.prompt)」，不会调用云端。")
+            } else {
+                Text("点击即向上方地址发送一次测试，可能产生少量费用。使用当前填写的密钥，留空时只用该地址已保存的密钥。")
+                Text("文字发送「\(AIProbe.text.prompt)」。图片发送应用生成的蓝色方块，询问主要颜色。")
+                if deleteKey || (newKey.isEmpty && !hasSavedKey) {
+                    Text("填写当前地址的密钥即可测试，无需先保存。")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            testRow(.text)
+            if !isLocal { testRow(.vision) }
+            if checking != nil {
+                Button("取消测试") { resetTest() }
+            }
+        } header: {
+            Text("快速测试")
+        } footer: {
+            Text("测试不读取个人照片、健康或训练数据，不保存配置。测试后点右上角「保存」才会应用。")
+        }
+        .font(.subheadline)
+    }
+
+    private func testRow(_ kind: AIProbe) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                runTest(kind)
+            } label: {
+                HStack {
+                    Label(
+                        isLocal ? "测试本机文字" : (kind == .text ? "测试文本模型" : "测试视觉模型"),
+                        systemImage: kind == .text ? "text.bubble" : "photo"
+                    )
+                    Spacer()
+                    if checking == kind { ProgressView() }
+                }
+                .frame(minHeight: 34)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("ai.test.\(kind.rawValue)")
+            .disabled(checking != nil || !canTest(kind))
+            if let result = feedback[kind] {
+                Label(result.text, systemImage: result.success ? "checkmark.circle.fill" : "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(result.success ? WellbeingStyle.teal : AppTheme.failureRed)
+            }
+        }
+    }
+
+    private func canTest(_ kind: AIProbe) -> Bool {
+        if isLocal { return deviceStatus == .ready }
+        let model = kind == .text ? draft.textModel : draft.visionModel
+        return !deleteKey && draft.endpoint != nil && (!newKey.isEmpty || hasSavedKey) &&
+            !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func resetTest() {
+        probeTask?.cancel()
+        probeTask = nil
+        checking = nil
+        feedback = [:]
+    }
+
+    @MainActor
+    private func runTest(_ kind: AIProbe) {
+        guard checking == nil, canTest(kind) else { return }
+        checking = kind
+        feedback[kind] = nil
+        let configuration = draft
+        let key = newKey
+        let removing = deleteKey
+        probeTask = Task { @MainActor in
+            let start = Date()
+            let result: ProbeFeedback
+            do {
+                try Task.checkCancellation()
+                let matched: Bool
+                if configuration.engineMode == .localOnDevice {
+                    matched = try await LocalAIProvider().probe()
+                } else {
+                    let provider = try AIConfigurationStore.cloudProvider(
+                        for: configuration, enteredKey: key, deletingKey: removing
+                    )
+                    matched = try await provider.probe(kind)
+                }
+                let elapsed = String(format: "%.1f", Date().timeIntervalSince(start))
+                let label = kind == .text ? "文字回复正常" : "已识别测试色块"
+                result = ProbeFeedback(
+                    text: matched ? "\(label) · \(elapsed) 秒" : "已收到回复，但内容与预期不符。请核对模型能力。",
+                    success: matched
+                )
+            } catch {
+                result = ProbeFeedback(text: error.localizedDescription, success: false)
+            }
+            guard !Task.isCancelled else { return }
+            feedback[kind] = result
+            checking = nil
+            probeTask = nil
+            if configuration.engineMode == .localOnDevice { deviceStatus = .current }
         }
     }
 }

@@ -8,8 +8,8 @@ enum AIEngineMode: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .cloudAPI: return "云端 API（推荐）"
-        case .localOnDevice: return "手机端侧模型（预留接口）"
+        case .cloudAPI: return "云端 API"
+        case .localOnDevice: return "Apple 智能 · 本机"
         }
     }
 }
@@ -48,10 +48,10 @@ enum AIProviderPreset: String, CaseIterable, Identifiable {
 
     var suggestedTextModel: String {
         switch self {
-        case .siliconflow: return "Qwen/Qwen2.5-7B-Instruct"
+        case .siliconflow: return "Qwen/Qwen3-8B"
         case .qwen: return "qwen-plus"
         case .doubao: return ""
-        case .deepseek: return "deepseek-chat"
+        case .deepseek: return "deepseek-flash"
         case .openai: return "gpt-4o-mini"
         case .custom: return ""
         }
@@ -59,10 +59,10 @@ enum AIProviderPreset: String, CaseIterable, Identifiable {
 
     var suggestedVisionModel: String {
         switch self {
-        case .siliconflow: return "Qwen/Qwen2.5-VL-72B-Instruct"
-        case .qwen: return "qwen-vl-max"
+        case .siliconflow: return "Qwen/Qwen3-VL-8B-Instruct"
+        case .qwen: return "qwen3-vl-plus"
         case .doubao: return ""
-        case .deepseek: return ""
+        case .deepseek: return "deepseek-flash"
         case .openai: return "gpt-4o-mini"
         case .custom: return ""
         }
@@ -77,6 +77,8 @@ enum AIError: LocalizedError, Equatable {
     case missingTextModel
     case missingVisionModel
     case localModelUnavailable
+    case localImageUnsupported
+    case localGeneration(String)
     case emptyInput
     case httpError(statusCode: Int, message: String)
     case invalidResponse(String)
@@ -97,11 +99,18 @@ enum AIError: LocalizedError, Equatable {
         case .missingVisionModel:
             return "请在 AI 设置中填写支持图片的视觉模型 ID，或改用文字。"
         case .localModelUnavailable:
-            return "此版本暂未接入端侧模型。你可以手动记录或配置云端 API。"
+            return DeviceAIStatus.current.message
+        case .localImageUnsupported:
+            return "本版 Apple 智能仅处理文字。可移除图片，或核对地址后仅本次使用云端视觉模型。"
+        case let .localGeneration(reason):
+            return reason
         case .emptyInput:
             return "请先输入文字或选择照片。"
         case let .httpError(code, msg):
             if code == 401 { return "API Key 无效或已过期（HTTP 401）。" }
+            if code == 402 { return "服务商提示余额不足，请检查账户与额度（HTTP 402）。" }
+            if code == 403 { return "没有调用权限，请检查模型开通状态和密钥的适用范围（HTTP 403）。" }
+            if code == 404 { return "未找到接口或模型，请检查地址和模型 ID（HTTP 404）。" }
             if code == 429 { return "请求过于频繁或额度不足（HTTP 429）。" }
             return "接口请求失败（HTTP \(code)）：\(msg)"
         case let .invalidResponse(reason):
@@ -350,20 +359,21 @@ final class AIConfigurationStore: ObservableObject {
         (!settings.textModel.isEmpty || !settings.visionModel.isEmpty)
     }
 
-    func makeProvider() throws -> AIProvider {
-        switch settings.engineMode {
-        case .cloudAPI:
-            let endpoint = try AIEndpoint(settings.baseURL)
-            let key = try KeychainService.read(for: endpoint.keychainAccount)
-            guard !key.isEmpty else { throw AIError.missingAPIKey }
-            return OpenAICompatibleProvider(
-                baseURL: settings.baseURL,
-                apiKey: key,
-                textModel: settings.textModel,
-                visionModel: settings.visionModel
-            )
-        case .localOnDevice:
-            return LocalAIProvider()
-        }
+    func makeProvider(cloudForThisRequest: Bool = false) throws -> AIProvider {
+        if settings.engineMode == .localOnDevice && !cloudForThisRequest { return LocalAIProvider() }
+        return try Self.cloudProvider(for: settings)
+    }
+
+    static func cloudProvider(
+        for draft: AISettings, enteredKey: String = "", deletingKey: Bool = false,
+        readKey: (String) throws -> String = KeychainService.read(for:)
+    ) throws -> OpenAICompatibleProvider {
+        let endpoint = try AIEndpoint(draft.baseURL)
+        guard !deletingKey else { throw AIError.missingAPIKey }
+        let key = enteredKey.isEmpty ? try readKey(endpoint.keychainAccount) : enteredKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.contains(where: \.isWhitespace) else { throw AIError.missingAPIKey }
+        return OpenAICompatibleProvider(
+            baseURL: endpoint.url.absoluteString, apiKey: key, textModel: draft.textModel, visionModel: draft.visionModel
+        )
     }
 }

@@ -18,10 +18,126 @@ final class AIFlowTests: XCTestCase {
         }
         var settings = AISettings()
         settings.applyPreset(.deepseek)
-        XCTAssertTrue(settings.visionModel.isEmpty)
+        XCTAssertEqual(settings.textModel, "deepseek-flash")
+        XCTAssertEqual(settings.visionModel, "deepseek-flash")
         settings.applyPreset(.custom)
         XCTAssertNil(settings.endpoint)
         XCTAssertTrue(settings.textModel.isEmpty)
+    }
+
+    func testProbeUsesDraftKeyOrOnlyTheMatchingSavedKey() throws {
+        var draft = AISettings()
+        draft.baseURL = "https://example.invalid/current"
+        let expected = try AIEndpoint(draft.baseURL).keychainAccount
+        var lookups: [String] = []
+        func read(_ account: String) -> String {
+            lookups.append(account)
+            return account == expected ? "saved" : ""
+        }
+        _ = try AIConfigurationStore.cloudProvider(for: draft, enteredKey: " new-key ", readKey: read)
+        XCTAssertThrowsError(try AIConfigurationStore.cloudProvider(for: draft, enteredKey: "bad key", readKey: read))
+        XCTAssertThrowsError(try AIConfigurationStore.cloudProvider(for: draft, deletingKey: true, readKey: read))
+        XCTAssertTrue(lookups.isEmpty)
+        _ = try AIConfigurationStore.cloudProvider(for: draft, readKey: read)
+        XCTAssertEqual(lookups, [expected])
+        draft.baseURL = "https://example.invalid/other"
+        XCTAssertThrowsError(try AIConfigurationStore.cloudProvider(for: draft, readKey: read))
+        XCTAssertEqual(lookups.last, try AIEndpoint(draft.baseURL).keychainAccount)
+        draft.baseURL = "http://example.invalid/other"
+        XCTAssertThrowsError(try AIConfigurationStore.cloudProvider(for: draft, enteredKey: "new", readKey: read))
+        XCTAssertEqual(lookups.count, 2)
+    }
+
+    func testCloudProbesUseOnlyTestContentAndCheckReply() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PreviewProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        func provider(_ model: String) -> OpenAICompatibleProvider {
+            OpenAICompatibleProvider(
+                baseURL: "https://example.invalid/v1", apiKey: "test-only",
+                textModel: model, visionModel: "check-picture", urlSession: session
+            )
+        }
+        let text = try await provider("check-text").probe(.text)
+        let image = try await provider("check-text").probe(.vision)
+        let unrelated = try await provider("check-unexpected").probe(.text)
+        XCTAssertTrue(text)
+        XCTAssertTrue(image)
+        XCTAssertFalse(unrelated)
+        for (model, expected) in [
+            ("check-auth", AIError.httpError(statusCode: 401, message: "请检查模型 ID 和接口配置。")),
+            ("check-timeout", .requestTimedOut), ("", .missingTextModel)
+        ] {
+            do {
+                _ = try await provider(model).probe(.text)
+                XCTFail("Unexpected probe success")
+            } catch let error as AIError {
+                XCTAssertEqual(error, expected)
+                XCTAssertFalse(error.localizedDescription.contains("test-only"))
+            }
+        }
+    }
+
+    func testOnDeviceTextPathsValidateDraftsAndNeverPassImages() async throws {
+        let input = WeeklyPlanInput(daysPerWeek: 2, scene: .home, goal: .maintain, extraNotes: "周三休息")
+        var visited = [LocalAIProvider.Request]()
+        let local = LocalAIProvider { request, text in
+            visited.append(request)
+            switch request {
+            case .workout:
+                XCTAssertEqual(text, "深蹲 8 次")
+                return #"{"title":"训练","exercises":[{"name":"深蹲","sets":[{"reps":8}]}]}"#
+            case .template:
+                XCTAssertEqual(text, "居家")
+                return #"{"name":"居家","exercises":[{"name":"深蹲","sets":[{"reps":8}]}]}"#
+            case .week:
+                XCTAssertEqual(text, input.userText)
+                return PreviewProtocol.validPlan
+            case .meal:
+                XCTAssertEqual(text, "米饭")
+                return #"{"meal_type":"lunch","items":[{"name":"米饭","kcal":150}]}"#
+            case .advice: return text
+            case .probe:
+                XCTAssertEqual(text, "请只回复 OK")
+                return "OK。"
+            }
+        }
+        let workout = try await local.parseWorkout(text: " 深蹲 8 次 ")
+        let template = try await local.generateTemplate(prompt: "居家")
+        let week = try await local.generateWeeklyPlan(input)
+        let meal = try await local.estimateMeal(text: "米饭", imageJPEGData: nil)
+        let advice = try await local.generatePersonalAdvice(text: "自主提问")
+        let probe = try await local.probe()
+        XCTAssertEqual(workout.exercises.first?.sets.first?.reps, 8)
+        XCTAssertEqual(template.name, "居家")
+        XCTAssertEqual(week.days.count, 7)
+        XCTAssertEqual(meal.totalKcal, 150)
+        XCTAssertEqual(advice, "自主提问")
+        XCTAssertTrue(probe)
+        do {
+            _ = try await local.estimateMeal(text: "米饭", imageJPEGData: Data([1]))
+            XCTFail("Photo should require explicit cloud selection")
+        } catch let error as AIError { XCTAssertEqual(error, .localImageUnsupported) }
+        do {
+            _ = try await local.importTemplateFromImage(text: nil, imageJPEGData: Data([1]))
+            XCTFail("Photo should require explicit cloud selection")
+        } catch let error as AIError { XCTAssertEqual(error, .localImageUnsupported) }
+        XCTAssertEqual(visited, [.workout, .template, .week, .meal, .advice, .probe])
+    }
+
+    func testOnDeviceRefusesInvalidDraftAndEmptyInput() async throws {
+        let local = LocalAIProvider { _, _ in #"{"days":[]}"# }
+        do {
+            _ = try await local.generateWeeklyPlan(WeeklyPlanInput(daysPerWeek: 4, scene: .home, goal: .maintain, extraNotes: ""))
+            XCTFail("Empty week cannot become a valid draft")
+        } catch let error as AIError {
+            guard case .invalidResponse = error else { return XCTFail("Expected validation failure") }
+        }
+        do {
+            _ = try await local.parseWorkout(text: "\n  ")
+            XCTFail("Expected empty input")
+        } catch let error as AIError { XCTAssertEqual(error, .emptyInput) }
     }
 
     func testWeeklyInputAndAdviceSendOnlyReviewedFields() async throws {
@@ -486,13 +602,32 @@ private final class PreviewProtocol: URLProtocol {
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-only")
             let model = try XCTUnwrap(body["model"] as? String)
             let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
-            XCTAssertEqual(messages.count, 2)
-            XCTAssertEqual(messages.first?["role"] as? String, "system")
+            if model.hasPrefix("check-") {
+                XCTAssertEqual(messages.count, 1)
+                XCTAssertEqual(request.timeoutInterval, 15)
+            } else {
+                XCTAssertEqual(messages.count, 2)
+                XCTAssertEqual(messages.first?["role"] as? String, "system")
+            }
             XCTAssertEqual(messages.last?["role"] as? String, "user")
             for message in messages { XCTAssertEqual(Set(message.keys), ["role", "content"]) }
             let answer: String
             var status = 200
-            if model == "vision-unit-test" || model == "plan-image" {
+            if model == "check-picture" {
+                let parts = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
+                XCTAssertEqual(parts.count, 2)
+                XCTAssertEqual(parts[0]["text"] as? String, "请用一个词回答图片的主要颜色。")
+                let uri = try XCTUnwrap((parts[1]["image_url"] as? [String: String])?["url"])
+                let bytes = try XCTUnwrap(Data(base64Encoded: String(uri.dropFirst("data:image/jpeg;base64,".count))))
+                let image = try XCTUnwrap(UIImage(data: bytes))
+                XCTAssertEqual(image.size, CGSize(width: 224, height: 224))
+                answer = "蓝色。"
+            } else if model.hasPrefix("check-") {
+                XCTAssertEqual(messages.last?["content"] as? String, "请只回复 OK")
+                if model == "check-timeout" { throw URLError(.timedOut) }
+                if model == "check-auth" { status = 401 }
+                answer = model == "check-text" ? " OK " : "unexpected test-only"
+            } else if model == "vision-unit-test" || model == "plan-image" {
                 let parts = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
                 XCTAssertEqual(parts.count, 2)
                 XCTAssertEqual(parts.first?["type"] as? String, "text")

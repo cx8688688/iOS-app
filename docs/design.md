@@ -8,13 +8,13 @@
 | --- | --- | --- |
 | 交互 | [RootTabView](../ios/TrainLog/Views/RootTabView.swift) 与 [Views](../ios/TrainLog/Views) | 主页、计划、记录、自己四个入口。视图持有可取消的表单，提交时交给服务层 |
 | 数据 | [TrainLogApp](../ios/TrainLog/TrainLogApp.swift)、[Models](../ios/TrainLog/Models)、[RecordStore](../ios/TrainLog/Services/RecordStore.swift) | 管理 SwiftData 对象及其关联。提交前校验，已有未保存更改先单独保存，当前事务失败时回滚并保留表单 |
-| AI | [AIProvider](../ios/TrainLog/Services/AIProvider.swift)、[OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)、[AIDraftParser](../ios/TrainLog/Services/AIDraftParser.swift) | 只接收当前任务所需输入，返回草稿或单独的文字答复。端侧模型为预留接口 |
+| AI | [AIProvider](../ios/TrainLog/Services/AIProvider.swift)、[OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)、[AIDraftParser](../ios/TrainLog/Services/AIDraftParser.swift) | 只接收当前任务所需输入，返回草稿或单独的文字答复。[本机生成](../ios/TrainLog/Services/LocalAIProvider.swift)只处理当前文字，不能自动切换云端 |
 | 本机分析 | [HealthKitService](../ios/TrainLog/Services/HealthKitService.swift)、[NutritionCalculator](../ios/TrainLog/Services/NutritionCalculator.swift)、[PersonalAssessmentEngine](../ios/TrainLog/Services/PersonalAssessmentEngine.swift) | 获取系统中可读的样本，按日期汇总，生成热量估值和本机训练参考 |
 | 训练和设备 | [WorkoutEngine](../ios/TrainLog/Services/WorkoutEngine.swift)、[WatchSyncManager](../ios/TrainLog/Services/WatchSyncManager.swift)、[WatchWorkoutManager](../ios/TrainLogWatch/WatchWorkoutManager.swift) | 模板复制、逐组修改、按 UUID 合并、完练回执和重试 |
 
 ## 云端边界
 
-所有 App 内 AI 功能都经 [AIRequestButton](../ios/TrainLog/Views/Components/AIRequestButton.swift) 预览、确认。请求还包含所选模型、任务指令和协议所需的认证信息。连接使用 HTTPS，禁用自动重定向，按规范化接口地址从 Keychain 取 Key。错误展示不回显原始服务端响应。用户自行决定发送什么文字和图片，服务商仍能看到这些内容。
+除设置中的[固定内容测试](m2-spec.md#入口和配置)外，所有 AI 生成任务都经 [AIRequestButton](../ios/TrainLog/Views/Components/AIRequestButton.swift) 预览、确认。Apple 智能通过系统本机模型逐次处理，不访问第三方服务。用户选择云端时，请求还包含所选模型、任务指令和协议所需的认证信息。连接使用 HTTPS，禁用自动重定向，按规范化接口地址从 Keychain 取 Key。错误展示不回显原始服务端响应。用户自行决定发送什么文字和图片，服务商仍能看到这些内容。
 
 | 功能 | 用户确认发送的内容 | 留在本机的内容 |
 | --- | --- | --- |

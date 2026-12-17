@@ -89,10 +89,12 @@ struct ProfileView: View {
                                 icon: "sparkles",
                                 iconColor: AppTheme.dropsetPurple,
                                 title: "AI 引擎与视觉模型",
-                                trailing: aiConfig.isCloudConfigured ? aiConfig.settings.preset.displayName : "未配置"
+                                trailing: aiConfig.settings.engineMode == .localOnDevice ? "Apple 智能" :
+                                    (aiConfig.isCloudConfigured ? aiConfig.settings.preset.displayName : "未配置")
                             ) {
                                 showAISettings = true
                             }
+                            .accessibilityIdentifier("profile.ai")
                             Divider().padding(.leading, 48)
                             settingsRow(
                                 icon: "heart.fill",

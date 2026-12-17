@@ -172,7 +172,7 @@ final class M2CoreTests: XCTestCase {
     }
 
     func testLocalAIProviderReturnsUnavailableError() async {
-        let local = LocalAIProvider()
+        let local = LocalAIProvider { _, _ in throw AIError.localModelUnavailable }
         do {
             _ = try await local.parseWorkout(text: "卧推60公斤8次")
             XCTFail("Expected localModelUnavailable")

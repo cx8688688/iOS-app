@@ -21,7 +21,7 @@ struct AIThinkingCard: View {
         HStack(spacing: 14) {
             ProgressView()
             VStack(alignment: .leading, spacing: 5) {
-                Text("等待 AI 服务商返回结果").font(.subheadline.bold())
+                Text("正在生成 AI 草稿…").font(.subheadline.bold())
                 Text(scene.hint).font(.footnote).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)

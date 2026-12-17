@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 final class OpenAICompatibleProvider: AIProvider {
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
@@ -197,23 +198,66 @@ final class OpenAICompatibleProvider: AIProvider {
         return try await sendChatCompletion(model: textModel, messages: messages)
     }
 
-    private func sendChatCompletion(model: String, messages: [[String: Any]]) async throws -> String {
+    func probe(_ kind: AIProbe) async throws -> Bool {
+        let message: Any
+        let model: String
+        switch kind {
+        case .text:
+            guard !textModel.isEmpty else { throw AIError.missingTextModel }
+            model = textModel
+            message = kind.prompt
+        case .vision:
+            guard !visionModel.isEmpty else { throw AIError.missingVisionModel }
+            model = visionModel
+            let size = CGSize(width: 224, height: 224)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let tile = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { context in
+                context.cgContext.setFillColor(UIColor.blue.cgColor)
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+            let parts: [[String: Any]] = [
+                ["type": "text", "text": kind.prompt],
+                ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + tile.base64EncodedString()]]
+            ]
+            message = parts
+        }
+        let answer = try await sendChatCompletion(
+            model: model, messages: [["role": "user", "content": message]], testing: true
+        )
+        return kind.matches(answer)
+    }
+
+    private func sendChatCompletion(
+        model: String, messages: [[String: Any]], testing: Bool = false
+    ) async throws -> String {
         guard !apiKey.isEmpty else { throw AIError.missingAPIKey }
         let url = try AIEndpoint(baseURL).url
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 60
+        request.timeoutInterval = testing ? 15 : 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
 
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             "temperature": 0,
             "stream": false,
             "messages": messages
         ]
+        if url.host == "api.deepseek.com" && ["deepseek-flash", "deepseek-v4-pro"].contains(model) {
+            body["thinking"] = ["type": "disabled"]
+        }
+        if url.host == "api.siliconflow.cn" && model == "Qwen/Qwen3-8B" {
+            body["enable_thinking"] = false
+        }
+        if testing && ["api.deepseek.com", "api.siliconflow.cn", "dashscope.aliyuncs.com"].contains(url.host ?? "") {
+            body["max_tokens"] = 64
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        try Task.checkCancellation()
 
         let data: Data
         let response: URLResponse
@@ -263,28 +307,15 @@ final class OpenAICompatibleProvider: AIProvider {
     }
 }
 
-final class LocalAIProvider: AIProvider {
-    func parseWorkout(text: String) async throws -> WorkoutDraft {
-        throw AIError.localModelUnavailable
+enum AIProbe: String {
+    case text, vision
+
+    var prompt: String {
+        self == .text ? "请只回复 OK" : "请用一个词回答图片的主要颜色。"
     }
 
-    func generateTemplate(prompt: String) async throws -> TemplateDraft {
-        throw AIError.localModelUnavailable
-    }
-
-    func importTemplateFromImage(text: String?, imageJPEGData: Data) async throws -> TemplateDraft {
-        throw AIError.localModelUnavailable
-    }
-
-    func generateWeeklyPlan(_ input: WeeklyPlanInput) async throws -> WeeklyPlanDraft {
-        throw AIError.localModelUnavailable
-    }
-
-    func estimateMeal(text: String?, imageJPEGData: Data?) async throws -> MealDraft {
-        throw AIError.localModelUnavailable
-    }
-
-    func generatePersonalAdvice(text: String) async throws -> String {
-        throw AIError.localModelUnavailable
+    func matches(_ response: String) -> Bool {
+        let result = response.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
+        return self == .text ? result == "ok" : ["蓝", "蓝色", "blue", "纯蓝色", "深蓝色"].contains(result)
     }
 }

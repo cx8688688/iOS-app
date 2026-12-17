@@ -130,6 +130,30 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile"):
             verify_bundle(self.app, "iphonesimulator", ["arm64"], expected_profile=b"issued")
 
+    def test_only_simulator_may_embed_the_hosted_unit_tests(self):
+        plugins = self.app / "PlugIns"
+        tests = plugins / "ShiChengTests.xctest"
+        tests.mkdir(parents=True)
+        info = tests / "Info.plist"
+        info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.chenghao.shicheng.tests"}))
+        with self.assertRaisesRegex(ValueError, "extension"):
+            verify_bundle(self.app, "iphoneos", ["arm64"])
+        self.info["DTPlatformName"] = "iphonesimulator"
+        self.save()
+        self.assertEqual(verify_bundle(self.app, "iphonesimulator", ["arm64"])["platform"], "iphonesimulator")
+        unexpected = plugins / "Extra.appex"
+        unexpected.mkdir()
+        with self.assertRaisesRegex(ValueError, "extension"):
+            verify_bundle(self.app, "iphonesimulator", ["arm64"])
+        unexpected.rmdir()
+        info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "wrong.app"}))
+        with self.assertRaisesRegex(ValueError, "extension"):
+            verify_bundle(self.app, "iphonesimulator", ["arm64"])
+        shutil.rmtree(plugins)
+        (self.app / "Watch").mkdir()
+        with self.assertRaisesRegex(ValueError, "companion"):
+            verify_bundle(self.app, "iphonesimulator", ["arm64"])
+
     def test_mismatched_resources(self):
         (self.app / "Guidebook.json").write_text("{}", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Guidebook"):

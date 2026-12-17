@@ -64,8 +64,16 @@ def verify_bundle(app, platform, architectures, *, expected_profile=None):
     for filename in ("Assets.car", "ShiCheng"):
         if not (app / filename).is_file() or not (app / filename).stat().st_size:
             raise ValueError(f"Missing {filename}")
-    if (app / "Watch").exists() or (app / "PlugIns").exists():
-        raise ValueError("Unexpected embedded companion or extension")
+    if (app / "Watch").exists():
+        raise ValueError("Unexpected embedded companion")
+    plugins = app / "PlugIns"
+    if plugins.exists():
+        tests = plugins / "ShiChengTests.xctest"
+        if (platform != "iphonesimulator" or plugins.is_symlink() or not plugins.is_dir()
+                or list(plugins.iterdir()) != [tests] or tests.is_symlink() or not tests.is_dir()
+                or plistlib.loads((tests / "Info.plist").read_bytes()).get("CFBundleIdentifier")
+                != "com.chenghao.shicheng.tests"):
+            raise ValueError("Unexpected embedded extension")
     embedded = app / "embedded.mobileprovision"
     if expected_profile is None:
         if embedded.exists():

@@ -1,4 +1,4 @@
-# 拾城原生验证与分发签名
+# 拾城原生验证、分发签名与内部测试
 
 ## 普通构建
 
@@ -11,11 +11,11 @@
 
 ## 独立签名验证
 
-[签名工作流](https://github.com/cx8688688/iOS-app/blob/codex/shicheng-ios/.github/workflows/shicheng-signing.yml)只监听拾城分支上的请求文件、签名脚本、对应测试及该工作流。常态为 [`verify`](request.txt)。Linux 先运行回归测试，再按 [signing.py](signing.py) 检查事件与提交，普通校验不接触签名材料。
+[签名工作流](https://github.com/cx8688688/iOS-app/blob/codex/shicheng-ios/.github/workflows/shicheng-signing.yml)只监听拾城分支上的请求文件、签名和内测脚本、对应测试及该工作流。常态为 [`verify`](request.txt)。Linux 先运行回归测试，再按 [signing.py](signing.py) 检查事件与提交，普通校验不接触签名材料。
 
 1. **单独授权签名。** 先审查当前分支代码及工作流。仅限仓库所有者在 `codex/shicheng-ios` 推送一个新提交，只把 `ShiCheng/Release/request.txt` 从 `verify` 改为 `sign`。合并、强推、多提交推送、混有其他文件或重新运行旧任务都不能触发该签名步骤。
 2. **核验归档。** 专用环境 `shicheng-signing` 的三项机密只注入签名步骤。远程 Mac 临时导入证书和描述文件，核对团队、有效期、分发类型、套装 ID 与证书，然后手动签名生成 Release 归档。
-3. **核验导出。** 使用 `app-store-connect`、`destination=export` 与 `testFlightInternalTestingOnly=true` 导出。对归档和解包后的 IPA 分别验证代码签名、签发证书、权限、描述文件原文、架构、版本、隐私声明和路线。验收需同时看到归档通过、IPA 通过、清理完成三项记录以及任务成功状态。该工作流不上传 Apple，也不发布 IPA 作为 GitHub 附件。
+3. **核验导出。** 使用 `app-store-connect`、`destination=export` 与 `testFlightInternalTestingOnly=true` 导出。对归档和解包后的 IPA 分别验证代码签名、签发证书、权限、描述文件原文、架构、版本、隐私声明和路线。验收需同时看到归档通过、IPA 通过、清理完成三项记录以及任务成功状态。`sign` 模式不上传 Apple。工作流不发布 IPA 附件。
 4. **恢复校验。** 单独将请求文件改回 `verify` 并推送。核对 `verify` 成功、`signed` 跳过。若签名失败，先恢复校验并修复问题。确需再次签名时按授权发起新请求。
 
 ### Windows 侧材料核对
@@ -32,9 +32,26 @@
 
 三个值分别写入。若中途失败，先检查环境和已写入的名称，不要发起签名。确认原因后再次配置会更新同名项。本机校验不查询在线吊销状态。密钥名称齐全仅说明配置存在，实际签名和导出仍需远程 Mac 验证。
 
+## TestFlight 内部构建
+
+[发布脚本](testflight.py)和[工作流](https://github.com/cx8688688/iOS-app/blob/codex/shicheng-ios/.github/workflows/shicheng-signing.yml)使用同一套所有者和单提交检查。每次请求须由 `verify` 单独切换，执行后单独恢复 `verify`。不支持从查询直接切换到上传，也不接受对旧任务的重跑。
+
+| 请求 | 允许的操作 |
+| --- | --- |
+| `verify` | 运行回归测试和请求检查。签名、查询和上传任务均跳过 |
+| `sign` | 仅签名与验证临时 IPA，具体步骤见上文 |
+| `status` | 只向 Apple 发出 GET 请求。对照应用名称、套装 ID、内部群组、自动接收人、指定构建及其处理状态。只读步骤不注入分发签名材料 |
+| `upload-internal` | 单独授权后，签名并校验内部测试包。上传前再次检查自动分发和构建号。只允许一次 Xcode 内部上传，随后查询 Apple 的处理结果 |
+
+上传用的团队密钥、密钥 ID 与签发者 ID 分别经 GitHub CLI 加密写入环境机密 `SHICHENG_ASC_PRIVATE_KEY_BASE64`、`SHICHENG_ASC_KEY_ID`、`SHICHENG_ASC_ISSUER_ID`。本机签名准备脚本只更新前文的三项分发签名材料。团队密钥在 Apple 端的权限适用于团队内所有 App。此流程固定查询拾城的精确套装 ID，验证名称后使用返回的应用记录。私钥、认证令牌、测试员身份和原始诊断不得用于输出或附件。
+
+- 发现自动接收新构建的内部测试员、群组信息不完整、应用不匹配或构建号已占用时停止。工作流不管理测试员、不创建群组、不提交审核。
+- 上传前用 `altool --validate-app` 验证 IPA。Xcode 保留工程的版本与构建号，并强制 `testFlightInternalTestingOnly=true`。Apple 处理、分发范围和内部状态都要单独核对。仅上传成功不能证明已经可以安装。
+- 上传开始后若回执缺失、处理超时或状态不明，先恢复 `verify`，再使用 `status` 或进入 App Store Connect 查看。不要重新上传。新版本先核对可用构建号，同步检查 [project.yml](../project.yml)、[工程](../ShiCheng.xcodeproj/project.pbxproj) 和发布脚本的版本约束，另行取得上传授权。
+
 ## 本机回归
 
-从 Windows 仓库根目录使用项目虚拟环境运行下列命令。[构建检查](test_ci.py)与[签名检查](test_signing.py)使用临时数据。[Windows 检查](TestSetupSigning.ps1)使用内存生成的证书和模拟的 GitHub 接口，不打开密码框、不读取真实 P12，也不联网。
+从 Windows 仓库根目录使用项目虚拟环境运行下列命令。[构建检查](test_ci.py)、[签名检查](test_signing.py)及[内测检查](test_testflight.py)使用临时数据与模拟响应。[Windows 检查](TestSetupSigning.ps1)使用内存生成的证书和模拟的 GitHub 接口，不打开密码框、不读取真实 P12，也不联网。
 
 ```powershell
 . .\.venv\Scripts\Activate.ps1

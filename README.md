@@ -3,7 +3,7 @@
 [本分支](https://github.com/cx8688688/iOS-app/tree/codex/shicheng-ios/ShiCheng)用于独立 iPhone 应用拾城。先从泉州古城的一次散步开始，按手上的时间挑路线，沿途看街景、找线索、记下喜欢的小吃。走完全线后可点亮徽章、制作纪念票。
 
 - 在 Mac 上打开 [ShiCheng.xcodeproj](ShiCheng/ShiCheng.xcodeproj)，选择 `ShiCheng` 方案与 iPhone 模拟器。支持 iOS 17 及以上。按 ⌘R 运行，按 ⌘U 测试。工程使用系统框架，不需要服务端密钥。
-- 在 Windows 上可查看[远程验证说明](ShiCheng/Release/README.md)和[开发进度](ShiCheng/progress.md)。[普通构建](.github/workflows/shicheng-ios.yml)执行测试和无签名归档。[分发签名](.github/workflows/shicheng-signing.yml)仅按独立请求验证签名与临时 IPA 导出，不上传 Apple。
+- 在 Windows 上可查看[远程验证说明](ShiCheng/Release/README.md)和[开发进度](ShiCheng/progress.md)。[普通构建](.github/workflows/shicheng-ios.yml)执行测试和无签名归档。[内测工作流](.github/workflows/shicheng-signing.yml)默认只校验。签名、只读查询和内部上传都需要独立请求。
 - [工程与玩法](ShiCheng/README.md) · [浏览器体验版构建](ShiCheng/Preview/README.md) · [内测准备](ShiCheng/TestFlight.md) · [真机清单](ShiCheng/UITests/README.md)
 
 三款应用分别在独立分支维护。训练应用见 [Vigor](https://github.com/cx8688688/iOS-app/tree/native/ios-app)，饮食与体重记录见 [Poise](https://github.com/cx8688688/iOS-app/tree/codex/lightday-ios/LightDay)。下方保留本分支基线的训练工程说明。

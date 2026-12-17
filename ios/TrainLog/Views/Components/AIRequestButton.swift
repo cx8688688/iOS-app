@@ -15,7 +15,7 @@ struct AIRequestButton: View {
     @State private var reviewing = false
     @State private var showingSettings = false
     @State private var cloudOnce = false
-    @State private var deviceStatus = DeviceAIStatus.current
+    @State private var device: DeviceAIStatus.Capabilities?
 
     private var usesDevice: Bool { config.settings.engineMode == .localOnDevice && !cloudOnce }
     @State private var request: Task<Void, Never>?
@@ -28,8 +28,8 @@ struct AIRequestButton: View {
         Button {
             beforeReview()
             cloudOnce = false
-            deviceStatus = .current
-            config.refreshKeyStatus()
+            device = nil
+            if config.settings.engineMode == .cloudAPI { config.refreshKeyStatus() }
             reviewing = true
         } label: {
             Label(isLoading ? "等待 AI 回复…" : title, systemImage: "sparkles")
@@ -56,7 +56,11 @@ struct AIRequestButton: View {
                             Text("模型 · \(model.isEmpty ? "未设置" : model)")
                         }
                         if let problem = configurationProblem {
-                            Text(problem).foregroundStyle(AppTheme.failureRed)
+                            if usesDevice && device == nil {
+                                ProgressView(problem)
+                            } else {
+                                Text(problem).foregroundStyle(AppTheme.failureRed)
+                            }
                         }
                         if config.settings.engineMode == .localOnDevice {
                             if usesDevice && (configurationProblem != nil || errorMessage != nil) {
@@ -110,10 +114,15 @@ struct AIRequestButton: View {
                     }
                 }
                 .sheet(isPresented: $showingSettings, onDismiss: {
-                    deviceStatus = .current
-                    config.refreshKeyStatus()
+                    if config.settings.engineMode == .cloudAPI { config.refreshKeyStatus() }
                     cloudOnce = false
                 }) { AISettingsSheet() }
+                .task(id: usesDevice && !showingSettings) {
+                    device = nil
+                    guard usesDevice && !showingSettings else { return }
+                    let current = await DeviceAIStatus.check()
+                    if !Task.isCancelled { device = current }
+                }
             }
         }
         .onDisappear { request?.cancel() }
@@ -127,8 +136,9 @@ struct AIRequestButton: View {
 
     private var configurationProblem: String? {
         if usesDevice {
-            if deviceStatus != .ready { return deviceStatus.message }
-            return imageData != nil && !deviceStatus.supportsImages ? AIError.localImageUnsupported.localizedDescription : nil
+            guard let device else { return "正在检查本机模型…" }
+            if device.status != .ready { return device.status.message }
+            return imageData != nil && !device.images ? AIError.localImageUnsupported.localizedDescription : nil
         }
         if config.settings.endpoint == nil { return AIError.invalidBaseURL.localizedDescription }
         if let keyError = config.keyAccessError { return keyError }

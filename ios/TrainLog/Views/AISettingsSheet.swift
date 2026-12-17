@@ -11,10 +11,14 @@ struct AISettingsSheet: View {
     @State private var confirmDelete = false
     @State private var confirmDeleteLegacy = false
     @State private var errorMessage: String?
-    @State private var deviceStatus = DeviceAIStatus.current
+    @State private var device: DeviceAIStatus.Capabilities?
+    @State private var refresh = 0
     @State private var checking: AIProbe?
     @State private var probeTask: Task<Void, Never>?
     @State private var feedback: [AIProbe: ProbeFeedback] = [:]
+    @FocusState private var focus: Field?
+
+    private enum Field: Hashable { case address, key, textModel, visionModel }
 
     private struct ProbeFeedback {
         let text: String
@@ -34,24 +38,28 @@ struct AISettingsSheet: View {
                 }
                 if draft.engineMode == .localOnDevice {
                     Section {
-                        Label(
-                            deviceStatus.message,
-                            systemImage: deviceStatus == .ready ? "checkmark.circle.fill" : "info.circle"
-                        )
-                        .foregroundStyle(deviceStatus == .ready ? WellbeingStyle.teal : .secondary)
-                        if deviceStatus == .ready {
+                        if let device {
                             Label(
-                                deviceStatus.supportsImages ? "可在本机识别餐食与训练图片" : "当前仅支持本机文字，图片需 iOS 27 及可用视觉模型",
-                                systemImage: deviceStatus.supportsImages ? "photo" : "photo.badge.exclamationmark"
+                                device.status.message,
+                                systemImage: device.status == .ready ? "checkmark.circle.fill" : "info.circle"
                             )
-                            .font(.subheadline)
+                            .foregroundStyle(device.status == .ready ? WellbeingStyle.teal : .secondary)
+                            if device.status == .ready {
+                                Label(
+                                    device.images ? "可在本机识别餐食与训练图片" : "当前仅支持本机文字，图片需 iOS 27 及可用视觉模型",
+                                    systemImage: device.images ? "photo" : "photo.badge.exclamationmark"
+                                )
+                                .font(.subheadline)
+                            }
+                        } else {
+                            ProgressView("正在检查本机模型…")
                         }
                         Button("重新检查本机状态") {
                             resetTest()
-                            deviceStatus = .current
+                            refresh += 1
                         }
                         .accessibilityIdentifier("ai.recheck")
-                        .disabled(checking != nil)
+                        .disabled(checking != nil || device == nil)
                     } header: {
                         Text("Apple 智能")
                     } footer: {
@@ -69,6 +77,7 @@ struct AISettingsSheet: View {
                             }
                         }
                         TextField("HTTPS 接口地址", text: $draft.baseURL)
+                            .focused($focus, equals: .address)
                             .keyboardType(.URL)
                             .accessibilityLabel("API 地址")
                         if let endpoint = draft.endpoint {
@@ -85,6 +94,7 @@ struct AISettingsSheet: View {
 
                     Section {
                         SecureField(hasSavedKey ? "已有密钥，留空保持不变" : "填写 API Key", text: $newKey)
+                            .focused($focus, equals: .key)
                             .accessibilityLabel("API Key")
                             .accessibilityIdentifier("ai.key")
                             .onChange(of: newKey) { _, key in
@@ -110,7 +120,9 @@ struct AISettingsSheet: View {
 
                     Section {
                         TextField("文本模型 ID", text: $draft.textModel)
+                            .focused($focus, equals: .textModel)
                         TextField("视觉模型 ID（可选）", text: $draft.visionModel)
+                            .focused($focus, equals: .visionModel)
                         if !draft.preset.suggestedTextModel.isEmpty &&
                             (draft.textModel != draft.preset.suggestedTextModel || draft.visionModel != draft.preset.suggestedVisionModel) {
                             Button("填入当前预设模型") {
@@ -130,12 +142,16 @@ struct AISettingsSheet: View {
                     Text(message).foregroundStyle(AppTheme.failureRed)
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .navigationTitle("AI 引擎设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("收起键盘") { focus = nil }
+                }
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
@@ -155,8 +171,11 @@ struct AISettingsSheet: View {
                 hasSavedKey = aiConfig.hasKey
             }
             .onDisappear { resetTest() }
-            .onChange(of: phase) { _, state in
-                if state == .active { deviceStatus = .current }
+            .task(id: isLocal && phase == .active ? refresh : nil) {
+                device = nil
+                guard isLocal && phase == .active else { return }
+                let current = await DeviceAIStatus.check()
+                if !Task.isCancelled { device = current }
             }
             .onChange(of: draft) { _, _ in resetTest() }
             .onChange(of: newKey) { _, _ in resetTest() }
@@ -247,7 +266,7 @@ struct AISettingsSheet: View {
     }
 
     private func canTest(_ kind: AIProbe) -> Bool {
-        if isLocal { return kind == .text ? deviceStatus == .ready : deviceStatus.supportsImages }
+        if isLocal { return kind == .text ? device?.status == .ready : device?.images == true }
         let model = kind == .text ? draft.textModel : draft.visionModel
         return !deleteKey && draft.endpoint != nil && (!newKey.isEmpty || hasSavedKey) &&
             !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -295,7 +314,7 @@ struct AISettingsSheet: View {
             feedback[kind] = result
             checking = nil
             probeTask = nil
-            if configuration.engineMode == .localOnDevice { deviceStatus = .current }
+            if configuration.engineMode == .localOnDevice { refresh += 1 }
         }
     }
 }

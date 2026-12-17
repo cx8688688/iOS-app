@@ -112,7 +112,7 @@ enum AIError: LocalizedError, Equatable {
         case .missingVisionModel:
             return "请在 AI 设置中填写支持图片的视觉模型 ID，或改用文字。"
         case .localModelUnavailable:
-            return DeviceAIStatus.current.message
+            return DeviceAIStatus.requiresUpdate.message
         case .localImageUnsupported:
             return "当前本机模型无法处理图片。请检查 iOS 27 或更新系统和本机模型支持，也可移除图片或仅本次选择云端。"
         case let .localGeneration(reason):

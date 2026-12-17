@@ -141,7 +141,11 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(entry)
         XCTAssertTrue(app.navigationBars["AI 引擎设置"].waitForExistence(timeout: 6))
         tap(app.segmentedControls.buttons["Apple 智能 · 本机"])
-        tap(app.buttons["ai.recheck"])
+        let recheck = app.buttons["ai.recheck"]
+        let ready = NSPredicate(format: "exists == true AND enabled == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: recheck)], timeout: 45), .completed)
+        tap(recheck)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: recheck)], timeout: 45), .completed)
         XCTAssertTrue(app.buttons["ai.test.text"].exists)
         XCTAssertTrue(app.buttons["ai.test.vision"].exists)
         XCTAssertEqual(app.buttons["ai.test.vision"].label, "测试本机图片")
@@ -150,12 +154,16 @@ final class PreviewScreenshotUITests: XCTestCase {
         let key = app.secureTextFields["ai.key"]
         tap(key)
         key.typeText("simulator-sample")
+        tap(app.buttons["收起键盘"])
         let text = app.buttons["ai.test.text"]
         let photo = app.buttons["ai.test.vision"]
         reveal(photo, in: app)
-        XCTAssertTrue(text.exists && text.isEnabled)
-        XCTAssertTrue(photo.exists && photo.isEnabled)
         capture(name: "14-api")
+        for button in [text, photo] {
+            XCTAssertTrue(button.waitForExistence(timeout: 8))
+            XCTAssertTrue(button.isHittable)
+            XCTAssertTrue(button.isEnabled)
+        }
         tap(app.navigationBars["AI 引擎设置"].buttons["取消"])
         XCTAssertTrue(app.navigationBars["自己"].waitForExistence(timeout: 5))
     }
@@ -191,11 +199,14 @@ final class PreviewScreenshotUITests: XCTestCase {
         let chosen = app.buttons["mind.心情.5"]
         XCTAssertTrue(chosen.waitForExistence(timeout: 5))
         XCTAssertTrue(chosen.isSelected)
-        app.swipeUp()
-        tap(app.segmentedControls.buttons["28 天"])
-        tap(app.segmentedControls.buttons["压力"])
+        let month = app.segmentedControls.buttons["28 天"]
+        let stress = app.segmentedControls.buttons["压力"]
+        scrollContent(in: app, by: 0.40)
+        tap(month)
+        tap(stress)
+        XCTAssertTrue(month.isSelected && stress.isSelected)
         capture(name: "10-trend")
-        if !app.buttons["mind.delete"].isHittable { app.swipeDown() }
+        if !app.buttons["mind.delete"].isHittable { scrollContent(in: app, by: -0.40) }
         tap(app.buttons["mind.delete"])
         tap(app.alerts.buttons["取消"])
         tap(app.buttons["mind.delete"])
@@ -250,23 +261,31 @@ final class PreviewScreenshotUITests: XCTestCase {
         let save = app.buttons["fitness.save"]
         reveal(save, in: app)
         capture(name: "11-fitness-input")
+        XCTAssertTrue(save.isEnabled, "十项数据和问卷均已完成，应可保存")
         tap(save)
-        XCTAssertTrue(app.buttons["fitness.edit"].waitForExistence(timeout: 6))
+        guard app.buttons["fitness.edit"].waitForExistence(timeout: 25) else {
+            capture(name: "00-after-save")
+            XCTFail("保存后没有打开结果页。弹窗 \(app.alerts.count)，仍在编辑 \(save.exists)")
+            return
+        }
         XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["fitness.result"].isHittable)
         let firstLabel = app.staticTexts["fitness.result"].label
         XCTAssertTrue(firstLabel.contains("23.4"), "构造档案 25 岁，十项贡献合计 −1.6 岁")
         capture(name: "12-fitness-age")
-        app.swipeUp()
+        scrollContent(in: app, by: 0.54)
+        XCTAssertTrue(app.staticTexts["影响因素"].isHittable)
         capture(name: "15-factors")
-        app.swipeUp()
+        scrollContent(in: app, by: 0.43)
+        scrollContent(in: app, by: 0.43)
+        XCTAssertTrue(app.staticTexts["身体年龄周趋势"].isHittable)
         capture(name: "16-trend")
         app.terminate()
         app.launch()
         waitForHome(app)
         reveal(app.buttons["wellbeing.fitness"], in: app)
         tap(app.buttons["wellbeing.fitness"])
-        XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.staticTexts["fitness.result"].label, firstLabel)
         tap(app.buttons["fitness.edit"])
         XCTAssertTrue(waist.waitForExistence(timeout: 6))
@@ -278,6 +297,14 @@ final class PreviewScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["wellbeing.fitness"].waitForExistence(timeout: 6))
     }
     #endif
+
+    @MainActor
+    private func scrollContent(in app: XCUIApplication, by fraction: CGFloat) {
+        let y: CGFloat = fraction > 0 ? 0.77 : 0.26
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y - fraction))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
 
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {

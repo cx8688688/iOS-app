@@ -4,8 +4,20 @@ import ImageIO
 import FoundationModels
 #endif
 
-enum DeviceAIStatus: Equatable {
+enum DeviceAIStatus: Equatable, Sendable {
     case ready, requiresUpdate, unsupportedDevice, disabled, preparing, unsupportedLanguage, unavailable
+
+    struct Capabilities: Sendable {
+        let status: DeviceAIStatus
+        let images: Bool
+    }
+
+    static func check() async -> Capabilities {
+        await Task.detached(priority: .userInitiated) {
+            let status = DeviceAIStatus.current
+            return Capabilities(status: status, images: status.supportsImages)
+        }.value
+    }
 
     static var current: Self {
         #if canImport(FoundationModels)
@@ -77,10 +89,12 @@ struct LocalAIProvider: AIProvider {
     }
 
     private static func run(_ request: Request, _ input: String, _ image: Data?) async throws -> String {
-        guard DeviceAIStatus.current == .ready else { throw AIError.localModelUnavailable }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
-            return try await DeviceGeneration.respond(request, input, image)
+            let device = await DeviceAIStatus.check()
+            try Task.checkCancellation()
+            guard device.status == .ready else { throw AIError.localGeneration(device.status.message) }
+            return try await DeviceGeneration.respond(request, input, image, supportsImages: device.images)
         }
         #endif
         throw AIError.localModelUnavailable
@@ -226,8 +240,10 @@ enum DeviceGeneration {
         throw AIError.localImageUnsupported
     }
 
-    static func respond(_ request: LocalAIProvider.Request, _ input: String, _ image: Data?) async throws -> String {
-        let content = try prompt(input, image: image, supportsImages: image != nil && DeviceAIStatus.current.supportsImages)
+    static func respond(
+        _ request: LocalAIProvider.Request, _ input: String, _ image: Data?, supportsImages: Bool
+    ) async throws -> String {
+        let content = try prompt(input, image: image, supportsImages: supportsImages)
         let session = LanguageModelSession(model: .default, instructions: request.instructions)
         func structured<T: Generable & Encodable>(_ type: T.Type) async throws -> String {
             let reply = try await session.respond(to: content, generating: type)

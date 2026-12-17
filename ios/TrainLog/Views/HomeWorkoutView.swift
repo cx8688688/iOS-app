@@ -49,7 +49,7 @@ struct HomeWorkoutView: View {
                 AppTheme.background
 
                 ScrollView {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 12) {
                         if let current = activeInProgressSession {
                             inProgressBanner(current)
                         }
@@ -69,7 +69,7 @@ struct HomeWorkoutView: View {
                         WellbeingShortcuts(profile: $profile)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 10)
                 }
             }
             .navigationTitle("主页")
@@ -164,7 +164,7 @@ struct HomeWorkoutView: View {
                 }
             }
             .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 158, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 134, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(AppTheme.stickyNoteYellow)
@@ -188,16 +188,16 @@ struct HomeWorkoutView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 5)
                     .background(AppTheme.failureRed)
 
-                VStack(spacing: 4) {
+                VStack(spacing: 3) {
                     Text(weekdayText)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(AppTheme.warmupAmber)
 
                     Text(dayText)
-                        .font(.system(size: 42, weight: .black, design: .rounded).monospacedDigit())
+                        .font(.system(size: 36, weight: .black, design: .rounded).monospacedDigit())
                         .foregroundStyle(AppTheme.textPrimary)
 
                     HStack(spacing: 5) {
@@ -216,11 +216,11 @@ struct HomeWorkoutView: View {
                         .foregroundStyle(AppTheme.textSecondary)
                         .padding(.top, 2)
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .background(Color.white)
             }
-            .frame(maxWidth: .infinity, minHeight: 158)
+            .frame(maxWidth: .infinity, minHeight: 134, alignment: .top)
+            .background(Color.white)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
         }
@@ -267,7 +267,7 @@ struct HomeWorkoutView: View {
                         .clipShape(Capsule())
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 174, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
             .glassCard(padding: 14)
         }
         .buttonStyle(.plain)
@@ -297,7 +297,7 @@ struct HomeWorkoutView: View {
                         VStack(spacing: 4) {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(match != nil ? AppTheme.neonLime : Color.white.opacity(0.15))
-                                .frame(height: max(18, CGFloat(pct) * 0.62))
+                                .frame(height: max(18, CGFloat(pct) * 0.46))
                             Text(group.shortLabel)
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.85))
@@ -321,7 +321,7 @@ struct HomeWorkoutView: View {
     }
 
     private var quickActionsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("快捷开始")
                 .font(.headline)
                 .foregroundStyle(AppTheme.textPrimary)
@@ -348,7 +348,7 @@ struct HomeWorkoutView: View {
                 }
             }
         }
-        .glassCard()
+        .glassCard(padding: 14)
     }
 
     private func quickPill(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -362,7 +362,7 @@ struct HomeWorkoutView: View {
                     .foregroundStyle(AppTheme.textPrimary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .background(AppTheme.elevatedSurface)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }

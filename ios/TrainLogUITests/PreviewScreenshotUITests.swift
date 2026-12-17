@@ -20,6 +20,15 @@ final class PreviewScreenshotUITests: XCTestCase {
         for (title, name) in [("主页", "01-home"), ("计划", "02-plan"), ("记录", "03-records"), ("自己", "04-profile")] {
             tap(app.tabBars.firstMatch.buttons[title])
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+            if title == "主页", app.frame.width >= 390, app.frame.height >= 844 {
+                let tabTop = app.tabBars.firstMatch.buttons[title].frame.minY
+                for name in ["wellbeing.mind", "wellbeing.fitness"] {
+                    let shortcut = app.buttons[name]
+                    XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
+                    XCTAssertTrue(shortcut.isHittable)
+                    XCTAssertLessThan(shortcut.frame.maxY, tabTop, "首页身心卡片应在底栏上方完整显示")
+                }
+            }
             capture(name: name)
         }
     }
@@ -116,6 +125,8 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(app.buttons["mind.压力.2"])
         XCTAssertFalse(save.isEnabled)
         tap(app.buttons["mind.精力.5"])
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
         capture(name: "09-mind")
         tap(save)
         XCTAssertTrue(app.buttons["mind.delete"].waitForExistence(timeout: 5))

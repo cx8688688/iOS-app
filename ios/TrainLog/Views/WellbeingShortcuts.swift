@@ -78,7 +78,7 @@ struct WellbeingShortcuts: View {
             }
             .multilineTextAlignment(.leading)
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
             .background(background, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .contentShape(Rectangle())
         }

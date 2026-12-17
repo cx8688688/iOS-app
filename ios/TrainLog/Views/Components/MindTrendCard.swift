@@ -31,7 +31,7 @@ struct MindTrendCard: View {
                 Text("近 \(days) 天还没有自评。选好上面三项并保存，就能在这里查看每日变化。")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            Text("分值从 1 到 5，越高表示\(feeling == .stress ? "压力越大" : feeling == .mood ? "心情越好" : "精力越充沛")。未记录的天数留空。")
+            Text("分值从 1 到 5，越高表示\(feeling == .stress ? "压力越大" : feeling == .mood ? "心情越好" : "精力越充沛")。未记录的日期留空。")
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("训练日与其他日").font(.headline)
@@ -99,7 +99,11 @@ struct MindTrendCard: View {
             HStack {
                 if let first = trend.days.first { Text(LocalDay(first.date).shortLabel) }
                 Spacer()
-                Text("●  有训练记录").foregroundStyle(WellbeingStyle.teal)
+                if trend.days.contains(where: { $0.trained }) {
+                    Text("●  有训练记录").foregroundStyle(WellbeingStyle.teal)
+                } else {
+                    Text("点图查看当天记录")
+                }
                 Spacer()
                 Text("今天")
             }

@@ -15,10 +15,10 @@ jobs:
       github.ref == 'refs/heads/codex/lightday-ios' &&
       github.actor == 'cx8688688' && github.triggering_actor == 'cx8688688' &&
       github.run_attempt == 1 && !github.event.forced &&
-      github.event.before == '3c1a669f1dd4836fd2a6d18a0c0cc24f9b37c7af'
+      github.event.before == '417f79ec358283cc960814aec8f39d35468e2887'
     environment: poise-testflight
     concurrency: poise-testflight
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803

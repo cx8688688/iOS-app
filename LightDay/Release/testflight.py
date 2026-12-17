@@ -14,6 +14,8 @@ from pathlib import Path
 from uuid import UUID
 from xml.parsers.expat import ExpatError
 
+import store_status
+
 
 BUNDLE = "com.chenghao.lightday"
 HEALTHKIT = "com.apple.developer.healthkit"
@@ -140,6 +142,27 @@ def export_options(mode, team, profile, identity):
     }
 
 
+def upload_error(output):
+    cases = (
+        ("duplicate build", r"redundant binary|previously uploaded|already been used|bundle version must be higher"),
+        ("Apple agreements", r"agreement|license|contract"),
+        ("API authentication", r"authentication credentials|authenticate|unauthorized|invalid issuer|invalid token|401\b"),
+        ("API permission", r"not permitted|not authorized|forbidden|permission|403\b"),
+        ("app record", r"no suitable application|app record|application record|bundle identifier.*not found"),
+        ("Apple account or team", r"no accounts|could not find.*team|account.*required|app store connect access"),
+        ("provisioning", r"provisioning profile|signing certificate|distribution certificate|requires a profile"),
+        ("icon or assets", r"app icon|appicon|missing.*icon|alpha channel"),
+        ("bundle metadata", r"info\.plist|cfbundle|invalid bundle|missing purpose string"),
+        ("toolchain", r"sdk version|built with|unsupported xcode"),
+        ("network", r"timed out|connection.*lost|not connected|network|service unavailable"),
+        ("validation", r"validation.*failed|validation error"),
+    )
+    message = output.decode("utf-8", errors="replace")
+    codes = sorted(set(re.findall(r"\bITMS-[0-9]{5}\b", message)))[:4]
+    categories = [name for name, pattern in cases if re.search(pattern, message, re.I)]
+    return "Upload failed. " + ", ".join(codes + categories or ["No recognized Apple error code"])
+
+
 def export_archive(archive, options, values):
     folder = archive.parent
     output = folder / "export"
@@ -155,14 +178,23 @@ def export_archive(archive, options, values):
     require(options["destination"] == "upload" and options["testFlightInternalTestingOnly"], "Internal uploads only")
     key_id = values["ASC_KEY_ID"].strip()
     require(re.fullmatch("[A-Z0-9]{10}", key_id), "Invalid ASC_KEY_ID")
-    issuer = str(UUID(values["ASC_ISSUER_ID"].strip()))
+    try:
+        issuer = str(UUID(values["ASC_ISSUER_ID"].strip()))
+    except ValueError:
+        raise SystemExit("Invalid ASC_ISSUER_ID") from None
     key = folder / f"AuthKey_{key_id}.p8"
     key.write_bytes(decode(values, "ASC_PRIVATE_KEY_BASE64"))
     require(key.read_bytes().startswith(b"-----BEGIN " + b"PRIVATE KEY-----"), "Invalid ASC_PRIVATE_KEY_BASE64")
-    private_run("Upload failed. Check App Store Connect processing, app record, agreements and API team key before retrying.",
-                *command, "-allowProvisioningUpdates", "-authenticationKeyPath", key,
-                "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer)
-    print("Uploaded for TestFlight internal testing. Check processing in App Store Connect.")
+    build = os.environ["GITHUB_RUN_NUMBER"]
+    status = store_status.check_before_upload(BUNDLE, build, key, key_id, issuer)
+    print("Poise upload preflight passed.", flush=True)
+    result = subprocess.run([*command, "-allowProvisioningUpdates", "-authenticationKeyPath", key,
+                             "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer], capture_output=True)
+    if result.returncode:
+        store_status.report(status, attempts=1)
+        raise SystemExit(upload_error(result.stdout + b"\n" + result.stderr))
+    print("Uploaded for TestFlight internal testing. Check processing in App Store Connect.", flush=True)
+    store_status.report(status)
 
 
 def check_app(info, privacy, build):

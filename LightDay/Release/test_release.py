@@ -1,11 +1,18 @@
 import hashlib
+import io
+import json
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import testflight as release
+import store_status
 
 
 class ReleaseTests(unittest.TestCase):
@@ -125,6 +132,97 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, message):
                     release.build_app("sign", Path("."), stack)
                 export.assert_not_called()
+
+    @patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "9"}, clear=True)
+    @patch.object(store_status, "check_before_upload", return_value=("status", "redacted"))
+    @patch.object(store_status, "report")
+    def test_failed_upload_shows_safe_reason_only(self, report, check):
+        key_id = "A123456789"
+        values = {"ASC_KEY_ID": key_id, "ASC_ISSUER_ID": self.profile["UUID"],
+                  "ASC_PRIVATE_KEY_BASE64": release.base64.b64encode(b"-----BEGIN " + b"PRIVATE KEY-----\nsynthetic").decode()}
+        options = release.export_options("upload-internal", self.team, self.profile["UUID"], "test")
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, patch.object(release.subprocess, "run") as run, redirect_stdout(output):
+            run.return_value = subprocess.CompletedProcess([], 1, b"", b"Asset validation failed ITMS-90717 private_example")
+            with self.assertRaises(SystemExit) as failure:
+                release.export_archive(Path(folder) / "Poise.xcarchive", options, values)
+        self.assertIn("ITMS-90717", str(failure.exception))
+        check.assert_called_once()
+        report.assert_called_once_with(("status", "redacted"), attempts=1)
+        run.assert_called_once()
+        for secret in (key_id, self.profile["UUID"], "private_example", values["ASC_PRIVATE_KEY_BASE64"]):
+            self.assertNotIn(secret, str(failure.exception) + output.getvalue())
+
+    @patch.object(store_status, "token", return_value="redacted")
+    @patch.object(store_status, "read")
+    def test_upload_checks_only_poise_and_current_number(self, read, token):
+        apps = {"data": [{"id": "123", "attributes": {"bundleId": release.BUNDLE}}]}
+        args = (release.BUNDLE, "9", None, None, None)
+        read.side_effect = [apps, {"data": []}]
+        path, _ = store_status.check_before_upload(*args)
+        self.assertIn("filter[bundleId]=" + release.BUNDLE, read.call_args_list[0].args[0])
+        self.assertIn("filter[app]=123&filter[version]=9", path)
+        self.assertEqual([c.args[3] for c in token.call_args_list], [c.args[0] for c in read.call_args_list])
+        read.side_effect = [apps, {"data": [{"id": "1234"}]}]
+        with self.assertRaisesRegex(SystemExit, "already exists"):
+            store_status.check_before_upload(*args)
+        for result in [[], [{"id": "123", "attributes": {"bundleId": "com.example.other"}}]]:
+            read.side_effect = [{"data": result}]
+            with self.assertRaisesRegex(SystemExit, "matching Poise"):
+                store_status.check_before_upload(*args)
+
+    @patch.object(store_status.time, "sleep")
+    @patch.object(store_status, "read")
+    def test_processing_status_is_filtered_and_does_not_resubmit(self, read, sleep):
+        output = io.StringIO()
+        read.side_effect = [{"data": []}, {"data": [{"attributes": {"processingState": "PROCESSING"}}]},
+                            {"data": [{"attributes": {"processingState": "VALID", "buildAudienceType": "INTERNAL_ONLY"}}],
+                             "included": [{"attributes": {"internalBuildState": "MISSING_EXPORT_COMPLIANCE"}}]},
+                            SystemExit("private_example")]
+        with redirect_stdout(output):
+            store_status.report(("url", "redacted"), attempts=3)
+            store_status.report(("url", "redacted"), attempts=1)
+        self.assertEqual(sleep.call_count, 2)
+        for expected in ("VALID", "INTERNAL_ONLY", "MISSING_EXPORT_COMPLIANCE", "not confirmed"):
+            self.assertIn(expected, output.getvalue())
+        self.assertNotIn("private_example", output.getvalue())
+        read.side_effect = [{"data": [{"attributes": {"processingState": "INVALID"}}]}]
+        with redirect_stdout(output), self.assertRaisesRegex(SystemExit, "Apple processing failed"):
+            store_status.report(("url", "redacted"))
+
+    @patch.object(store_status.http.client, "HTTPSConnection")
+    def test_api_redirects_and_errors_do_not_forward_credentials(self, connection):
+        for code in (302, 401, 403, 429, 500):
+            client = connection.return_value
+            client.reset_mock()
+            client.getresponse.return_value.status = code
+            with self.assertRaisesRegex(SystemExit, f"HTTP {code}$"):
+                store_status.read("/v1/apps?filter[bundleId]=" + release.BUNDLE, "redacted")
+            self.assertEqual(connection.call_args.args[0], "api.appstoreconnect.apple.com")
+            client.request.assert_called_once()
+            self.assertEqual(client.request.call_args.args[0], "GET")
+            client.close.assert_called_once()
+
+    @patch.object(store_status.subprocess, "run")
+    def test_apple_token_scope_only_allows_its_query(self, run):
+        path = "/v1/apps?filter[bundleId]=" + release.BUNDLE
+        run.return_value = subprocess.CompletedProcess([], 0, b"s" * 64, b"")
+        with patch.object(Path, "read_bytes", return_value=b"synthetic-private"):
+            token = store_status.token(Path("fake"), "A123456789", self.profile["UUID"], path)
+        claims = json.loads(release.base64.urlsafe_b64decode(token.split(".")[1] + "=="))
+        self.assertEqual(claims["scope"], ["GET " + path])
+        self.assertEqual(claims["aud"], "appstoreconnect-v1")
+        self.assertLessEqual(claims["exp"] - claims["iat"], 1200)
+        self.assertNotIn("synthetic-private", str(run.call_args.args))
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Xcode CryptoKit")
+    def test_apple_token_with_ephemeral_p256_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            key = Path(directory) / "test.p8"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+                            "-out", key], capture_output=True, check=True)
+            token = store_status.token(key, "A123456789", self.profile["UUID"], "/v1/apps?filter[bundleId]=" + release.BUNDLE)
+            self.assertEqual(len(token.split(".")[2]), 86)
 
     def test_archive_identity_and_privacy(self):
         info = {

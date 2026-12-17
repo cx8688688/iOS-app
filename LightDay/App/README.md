@@ -4,6 +4,8 @@ SwiftUI 入口位于 LightDayApp.swift，页面共用本机日记。系统相机
 
 RootView.swift 将当前减重计划放在日期选择器之前。TodayView.swift 展示计划进度和每日摘要，PlanView.swift 提供详情与调整入口。CheckInView.swift 按所选日期分别记录心情和身体评估，TrendsView.swift 的逐日列表可回到原日期。心肺体能使用手动输入，不申请额外权限。
 
+RecognitionView.swift 负责本机食物表、Apple 智能和用户自选接口的切换。AppleMealService.swift 检查系统模型与简体中文能力，使用结构化生成整理食物。AISettingsView.swift 支持本机与 API 的独立文字和图片测试。图片样例只从应用资源读取，正式识别的照片由 AIImagePreparation.swift 缩小并转码。KeychainService.swift 按规范化后的完整地址保存密钥。使用方法见[识别设置](../README.md#选择估算方式)。
+
 ## 素材
 
 图标和主卡插图由内置 imagegen 生成，存放在 [AppIcon.appiconset](Assets.xcassets/AppIcon.appiconset/LightDay.png) 和 [Bowl.imageset](Assets.xcassets/Bowl.imageset/Bowl.png) 中。图标为不透明 1024 像素 PNG。餐碗保留透明背景，按 1×、2×、3× 提供 220、440、660 像素图像。装饰图不代表用户的实际饮食。

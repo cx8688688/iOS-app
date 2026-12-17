@@ -8,12 +8,12 @@ iPhone 桌面与应用内名称为 **Poise**。工程、目录与 scheme 沿用 
 
 ## 先体验
 
-在电脑上用浏览器打开 `Preview/index.html`，保留相邻目录。单文件版 `Poise-Preview.html` 可单独复制。两者均使用虚构数据，刷新即重置。预览设置里可以切换到空白日记。请勿在预览中填写真实健康资料。
+在电脑上用浏览器打开 `Preview/index.html`，保留相邻目录。单文件版 `Poise-Preview.html` 可单独复制。两者均使用虚构数据，刷新即重置。预览设置里可以切换到空白日记。请勿在预览中填写真实健康资料。网页里的接口测试只演示流程，不提供真实密钥输入框。
 
 | 页面 | 使用方法 |
 | --- | --- |
-| 今天 | 顶部制定或查看当前计划。点日期切换日记，点心情、身体评估、体重或饮水卡记录。点热量标题查看明细，底部加号可以快速记餐。 |
-| 饮食 | 按早餐、午餐、晚餐、加餐管理记录。手动填写、按克数查食物或复用最近整餐。可将常吃的组合安排进每周餐单。 |
+| 今天 | 顶部制定或查看当前计划。点日期切换日记，点心情、身体评估、体重或饮水卡记录。点热量标题查看明细，右上角「智能记餐」可从文字、克数或照片生成草稿。 |
+| 饮食 | 按早餐、午餐、晚餐、加餐管理记录。手动填写、按克数查食物或复用最近整餐。空餐次可点「同上次」复用最近一天同餐次的一条记录。当天已有餐单时优先显示「按餐单记」。 |
 | 趋势 | 按 7、30、90 天查看体重或摄入，点按图表查看日期。均值只统计实际记录日。相邻两段 7 天各有至少两天称重才比较均重。 |
 | 计划 | 自选目标、复盘周期和习惯。达到目标或周期结束后暂停热量缺口。调整计划从当天生效，保留以前日期的数据。 |
 
@@ -27,9 +27,11 @@ iPhone 桌面与应用内名称为 **Poise**。工程、目录与 scheme 沿用 
 
 **试一次餐单。** 打开「饮食 → 每周餐单」，选今天的星期和一个还没记的餐次，加入食物并保存。回到日记，点「按餐单记」，核对份量后确认。只排进餐单的食物不计入摄入。后来修改餐单也不会改写历史。
 
+**先试一餐。** 在「今天 → 智能记餐」核对日期和餐次，选「本机 → 填入示例」。熟米饭 150 克和鸡蛋 50 克的估算合计为 243.5 千卡，界面取整为 244 千卡。点「加入用餐草稿」，可分别核对名称、份量、热量和营养素。返回或放弃草稿不会记账。「同上次」也需要确认保存，只复制食物和份量相关的数值，采用所选日期和新的时间，不复制备注、识别原文或餐单关联。
+
 ## 在 Mac 上启动原生应用
 
-使用安装了 iOS SDK 和 iPhone 模拟器的 Xcode。建议用 Xcode 26 或更新版本，以便在 iOS 26 上检查系统 [Liquid Glass 控件](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)。较早系统使用系统材质，开启降低透明度后改用实色。应用只依赖系统框架。
+使用安装了 iOS SDK 和 iPhone 模拟器的 Xcode。当前验证使用 Xcode 27.2。完整的本机图像估算需要 iOS 27 SDK 和支持图像的系统模型。可在 iOS 26 及以上检查系统 [Liquid Glass 控件](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)。较早系统使用系统材质，开启降低透明度后改用实色。应用只依赖系统框架。
 
 **使用交付包**　把 `Poise-iOS.zip` 解压到「下载」目录。随包工程已包含共享的 `LightDay` scheme，可直接打开。
 
@@ -52,11 +54,11 @@ Poise 只面向 iPhone。`project.yml` 在应用目标上显式指定 `TARGETED_
 
 ## 自动化验证
 
-[Poise 模拟器测试](https://github.com/cx8688688/iOS-app/blob/codex/lightday-ios/.github/workflows/poise-ci.yml) 仅在 `codex/lightday-ios` 分支的原生代码、测试、工程配置或该工作流变动后触发。云端通过 XcodeGen 生成工程，编译 iPhone 模拟器版本，核对 Poise 显示名、应用标识、权限说明与隐私清单，再运行单元和界面测试。流程不使用 Apple 证书，不上传 TestFlight。只修改预览或 Markdown 不触发原生测试。
+[Poise 模拟器测试](https://github.com/cx8688688/iOS-app/blob/codex/lightday-ios/.github/workflows/poise-ci.yml) 仅在 `codex/lightday-ios` 分支的原生代码、测试、工程配置或该工作流变动后触发。云端通过 XcodeGen 生成工程，运行独立 Swift 包的 Debug 与 Release 测试，编译 iPhone 模拟器版本，核对 Poise 显示名、应用标识、权限说明与隐私清单，再运行单元和界面测试。流程不使用 Apple 证书，不上传 TestFlight。只修改预览或 Markdown 不触发原生测试。
 
 [Poise Release](https://github.com/cx8688688/iOS-app/blob/codex/lightday-ios/.github/workflows/poise-testflight.yml) 单独处理 `LightDay/Release` 工具、工程配置及发布工作流的变化，跳过 Markdown。默认执行无签名的 iPhone Release 归档，核对 arm64、设备类型、应用标识、版本、权限说明和隐私清单。签名和内部上传由独立请求控制，详见 [Windows 与 TestFlight](TestFlight.md)。
 
-在 `LightDay` 目录，使用 Swift 5.9 或更高版本验证 [Core](Core/README.md)。`Package.swift` 只编译 Foundation 代码。
+进入 `LightDay` 目录后，在 macOS 13 及以上使用 Swift 5.9 或更高版本验证 [Core](Core/README.md)。`Package.swift` 只编译 Foundation 代码。
 
 ```bash
 swift test
@@ -79,8 +81,19 @@ test -n "$SIM_ID" && xcodebuild test -project LightDay.xcodeproj -scheme LightDa
 - 应用没有 Vigor 数据迁移、训练课程、手表伴随端或自建云同步。饮水目标和服务配置放在应用偏好中。API 密钥按完整服务地址分开存入设备钥匙串。代码和预览不内置任何凭据。
 - 心情和身体评估按日分开保存，旧日记可以直接读取。精力、恢复感及 VO₂max 均可留空。自评不会写入苹果健康、参与热量计算或发送给饮食识别服务。
 - 「设置 → 连接苹果健康」使用 [HealthKit 读取授权](https://developer.apple.com/documentation/healthkit/authorizing-access-to-health-data)，仅查询所选日期的活动能量。无可用数据时使用计划的基础值。不会写入健康，返回的活动能量只在内存使用。
-- 「设置 → 饮食识别设置」可自行配置兼容 Chat Completions 的 HTTPS 地址、文本或视觉模型 ID 和密钥。基础地址自动补齐 `/chat/completions`。相机和系统照片选择器仅在点按后启用。照片在本机重新编码为最长边不超过 1600 像素、文件不超过 2 MB 的 JPEG。
-- 发送前显示实际服务地址、模型、描述和所选照片。确认后仅向所选服务发送本次输入和估算指令，服务商可能收费。身体档案、日记和苹果健康数据不随请求发送。估算结果先进入可编辑草稿，确认保存后才入账。原图不写入日记。已发送内容的处理由所选服务商决定。
+- 相机和系统照片选择器仅在点按后启用。所选照片在本机缩小并重新编码为最长边不超过 1600 像素、文件不超过 2 MB 的 JPEG。原图不写入日记。手动输入、食物表和餐单都可以离线使用。
+
+### 选择估算方式
+
+1. **食物表。** 本机输入中的每项都能匹配食物名和克数时，直接按可食重量换算。支持正反顺序以及「克」和 g。可从「从食物表选名称和克数」逐项添加。部分匹配时不丢弃无法识别的食物，不把局部结果当成整餐。
+2. **Apple 智能。** 用 [Foundation Models](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models) 检查设备模型和简体中文支持。使用设备端模型，文字需要 iOS 26 及以上，[图片输入](https://developer.apple.com/documentation/FoundationModels/analyzing-images-with-multimodal-prompting)还需要 iOS 27 及以上。在中国大陆，按 [Apple 智能的系统要求](https://support.apple.com/zh-cn/127035)检查支持的机型、iOS 27.3 或更新版本、储存空间和语言。请在系统设置中开启 Apple 智能，等模型下载完成后回到 Poise，以识别设置页的实际可用状态为准。模型不可用时可继续用食物表，应用不会自动转给其他服务。
+3. **自己的 API。** 在「设置 → 饮食识别与 API 测试」选择服务示例，或手动填写兼容 Chat Completions 的 HTTPS 地址、文本或视觉模型 ID 及对应密钥。基础地址自动补齐 `/chat/completions`。可以只配一种模型。示例见[阿里云百炼北京](https://help.aliyun.com/zh/model-studio/base-url)和 [DeepSeek 图像接口](https://api-docs.deepseek.com/zh-cn/guides/vision/)。模型名称可以编辑，需与账户地区和权限匹配。
+
+**快速测试。** 保存前后均可单独测试文字和图片。填完密钥后可点键盘上的「前往快速测试」，核对目标地址，再点「测试文字」或「测试图片」。跳转到测试区不会发出请求。文字使用「熟米饭 100 克」，图片使用应用自带餐碗图，均无须开放相机、照片或健康权限。第三方测试会把固定样例、估算指令和所选模型发送到界面列出的地址，使用密钥认证，可能收费。测试不保存设置，不读取用餐草稿或日记。测试通过表示收到了结构有效且有正热量条目的回复，不评价营养准确性。模型可能低估用油，确认前请对照包装或实际份量。
+
+**更换服务。** 改地址会清空未保存的密钥，其他地址的密钥不会随之发送。新填的密钥优先用于测试，点「保存」后才写入钥匙串。编辑配置后原测试结果会清空。认证失败先核对地址与密钥，模型无权限检查服务地区与授权，限流或余额不足请检查账户。若已连通但模型未完整回答，先核对模型或缩短输入。若回复无法解析，请检查模型是否支持当前输入和 JSON 回复。可以取消测试或请求。已经发送的内容无法撤回。
+
+**正式识别。** 发送前显示实际服务地址、模型、描述和所选照片。确认后仅向所选服务发送本次输入和估算指令，服务商可能收费。身体档案、日记和苹果健康数据不随请求发送。估算结果先进入可编辑草稿，确认保存后才入账。已发送内容的处理由所选服务商决定。
 
 ## 估算依据与边界
 

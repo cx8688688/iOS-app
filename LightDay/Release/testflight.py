@@ -156,11 +156,52 @@ def upload_error(output):
         ("toolchain", r"sdk version|built with|unsupported xcode"),
         ("network", r"timed out|connection.*lost|not connected|network|service unavailable"),
         ("validation", r"validation.*failed|validation error"),
+        ("missing value", r"missing|must include|must contain|not specified"),
+        ("invalid value", r"invalid value|invalid bundle|not valid for|incorrect value"),
+        ("orientation", r"orientation|multitasking|full screen"),
+        ("entitlements", r"entitlement|capabilit"),
+        ("extension", r"extension|embedded binary|nested bundle"),
+        ("privacy", r"privacy|purpose string|usage description"),
+        ("launch screen", r"launch screen|storyboard"),
+        ("executable", r"executable|mach-o|architecture|unsupported framework"),
+        ("invalid tool options", r"unknown option|unrecognized option|invalid option|option requires"),
     )
     message = output.decode("utf-8", errors="replace")
-    codes = sorted(set(re.findall(r"\bITMS-[0-9]{5}\b", message)))[:4]
+    codes = sorted(set(re.findall(r'\b(ITMS-9[0-9]{4})\b', message)))
+    codes += sorted(set(re.findall(r'(?i)\b(?:code|error|itms)[":= \t(-]{1,12}(9[0-9]{4})\b', message)))
+    fields = (
+        "CFBundleIconName", "CFBundleIcons", "CFBundleIconFiles", "CFBundleName", "CFBundleShortVersionString",
+        "CFBundleDisplayName", "CFBundleVersion", "CFBundleIdentifier", "CFBundleExecutable", "CFBundleURLTypes",
+        "CFBundleSupportedPlatforms", "CFBundleDevelopmentRegion", "CFBundlePackageType", "CFBundleLocalizations",
+        "MinimumOSVersion", "UIDeviceFamily", "UIRequiredDeviceCapabilities", "UISupportedInterfaceOrientations",
+        "UIApplicationSceneManifest", "UIRequiresFullScreen", "UILaunchScreen", "UILaunchStoryboardName",
+        "NSPhotoLibraryUsageDescription", "NSPhotoLibraryAddUsageDescription", "NSCameraUsageDescription",
+        "NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription", "NSMicrophoneUsageDescription",
+        "NSLocationWhenInUseUsageDescription", "NSPrivacyAccessedAPITypes", "PrivacyInfo.xcprivacy",
+        "ITSAppUsesNonExemptEncryption", "LSApplicationQueriesSchemes", "LSMinimumSystemVersion",
+        "NSAppTransportSecurity", "UIBackgroundModes", "com.apple.developer.healthkit",
+    )
+    keys = [field for field in fields if field in message]
     categories = [name for name, pattern in cases if re.search(pattern, message, re.I)]
-    return "Upload failed. " + ", ".join(codes + categories or ["No recognized Apple error code"])
+    return "Upload failed. " + ", ".join(codes[:4] + keys + categories or ["No recognized Apple error code"])
+
+
+def validate_ipa(archive, options, key_id, issuer):
+    folder = archive.parent
+    output = folder / "validation"
+    settings = folder / "ValidateOptions.plist"
+    settings.write_bytes(plistlib.dumps({**options, "destination": "export"}))
+    private_run("Poise validation export failed.", "xcodebuild", "-exportArchive", "-archivePath", archive,
+                "-exportPath", output, "-exportOptionsPlist", settings)
+    packages = list(output.glob("*.ipa"))
+    require(len(packages) == 1, "Expected one Poise validation IPA")
+    print("Validating the internal IPA before upload.", flush=True)
+    result = subprocess.run(["xcrun", "altool", "--validate-app", "-f", packages[0], "-t", "ios",
+                             "--apiKey", key_id, "--apiIssuer", issuer, "--output-format", "json"],
+                            env={**os.environ, "API_PRIVATE_KEYS_DIR": str(folder)}, capture_output=True)
+    if result.returncode:
+        raise SystemExit("IPA validation stopped submission. " + upload_error(result.stdout + b"\n" + result.stderr))
+    print("Apple IPA validation succeeded.", flush=True)
 
 
 def export_archive(archive, options, values):
@@ -188,6 +229,7 @@ def export_archive(archive, options, values):
     build = os.environ["GITHUB_RUN_NUMBER"]
     status = store_status.check_before_upload(BUNDLE, build, key, key_id, issuer)
     print("Poise upload preflight passed.", flush=True)
+    validate_ipa(archive, options, key_id, issuer)
     result = subprocess.run([*command, "-allowProvisioningUpdates", "-authenticationKeyPath", key,
                              "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer], capture_output=True)
     if result.returncode:
@@ -220,6 +262,10 @@ def check_archive(archive, build):
     privacy = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())
     print(f"Archived UIDeviceFamily = {info.get('UIDeviceFamily')}")
     check_app(info, privacy, build)
+    icons = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})
+    print("Poise icon metadata:", "present" if icons.get("CFBundleIconName") and icons.get("CFBundleIconFiles") else "missing")
+    orientations = info.get("UISupportedInterfaceOrientations~iphone", info.get("UISupportedInterfaceOrientations"))
+    print("Poise portrait orientation:", "present" if orientations == ["UIInterfaceOrientationPortrait"] else "other")
     archs = private_run("Cannot inspect the iOS binary", "xcrun", "lipo", "-archs", app / "LightDay")
     require(b"arm64" in archs.split(), "Missing arm64")
     print(f"Poise {info['CFBundleShortVersionString']} ({build}) | {BUNDLE} | iPhoneOS arm64 | privacy checks passed")

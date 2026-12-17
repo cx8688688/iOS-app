@@ -136,7 +136,8 @@ class ReleaseTests(unittest.TestCase):
     @patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "9"}, clear=True)
     @patch.object(store_status, "check_before_upload", return_value=("status", "redacted"))
     @patch.object(store_status, "report")
-    def test_failed_upload_shows_safe_reason_only(self, report, check):
+    @patch.object(release, "validate_ipa")
+    def test_failed_upload_shows_safe_reason_only(self, validate, report, check):
         key_id = "A123456789"
         values = {"ASC_KEY_ID": key_id, "ASC_ISSUER_ID": self.profile["UUID"],
                   "ASC_PRIVATE_KEY_BASE64": release.base64.b64encode(b"-----BEGIN " + b"PRIVATE KEY-----\nsynthetic").decode()}
@@ -148,10 +149,47 @@ class ReleaseTests(unittest.TestCase):
                 release.export_archive(Path(folder) / "Poise.xcarchive", options, values)
         self.assertIn("ITMS-90717", str(failure.exception))
         check.assert_called_once()
+        validate.assert_called_once()
         report.assert_called_once_with(("status", "redacted"), attempts=1)
         run.assert_called_once()
         for secret in (key_id, self.profile["UUID"], "private_example", values["ASC_PRIVATE_KEY_BASE64"]):
             self.assertNotIn(secret, str(failure.exception) + output.getvalue())
+
+    def test_validation_identifies_bundle_fields_without_response_text(self):
+        message = b"Asset validation failed: Missing Info.plist value. CFBundleIconName private_example (code: 90713)"
+        issue = release.upload_error(message)
+        self.assertIn("CFBundleIconName", issue)
+        self.assertIn("90713", issue)
+        self.assertNotIn("private_example", issue)
+        self.assertNotIn("91234", release.upload_error(b"synthetic value 91234"))
+        self.assertNotIn("private_example", release.upload_error(b"unexpected private_example"))
+
+    @patch.object(release.subprocess, "run")
+    def test_validation_uses_local_export_and_cannot_upload(self, run):
+        options = release.export_options("upload-internal", self.team, self.profile["UUID"], "test")
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            root = Path(directory)
+            archive = root / "Poise.xcarchive"
+            def simulate(command, **kwargs):
+                if command[0] == "xcodebuild":
+                    plist = command[command.index("-exportOptionsPlist") + 1]
+                    export = release.plistlib.loads(plist.read_bytes())
+                    self.assertEqual(export["destination"], "export")
+                    self.assertTrue(export["testFlightInternalTestingOnly"])
+                    output = command[command.index("-exportPath") + 1]
+                    output.mkdir()
+                    (output / "test.ipa").touch()
+                    return subprocess.CompletedProcess([], 0, b"", b"")
+                self.assertIn("--validate-app", command)
+                self.assertNotIn("--upload-app", command)
+                self.assertEqual(kwargs["env"]["API_PRIVATE_KEYS_DIR"], str(root))
+                return subprocess.CompletedProcess([], 1, b"", b"ITMS-90717 invalid icon example_private")
+            run.side_effect = simulate
+            with self.assertRaisesRegex(SystemExit, "ITMS-90717") as failure:
+                release.validate_ipa(archive, options, "A123456789", self.profile["UUID"])
+            self.assertEqual(run.call_count, 2)
+            self.assertNotIn("example_private", str(failure.exception))
+            self.assertEqual(options["destination"], "upload")
 
     @patch.object(store_status, "token", return_value="redacted")
     @patch.object(store_status, "read")

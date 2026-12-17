@@ -10,18 +10,39 @@ final class PreviewScreenshotUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        waitForHome(app)
         return app
+    }
+
+    @MainActor
+    private func waitForHome(_ app: XCUIApplication) {
+        guard app.buttons["home.meal"].waitForExistence(timeout: 25) else {
+            capture(name: "00-startup")
+            let loading = app.staticTexts["正在打开本机记录…"].exists
+            let failed = app.staticTexts["无法打开本机记录"].exists
+            XCTFail("未能进入首页。正在加载 \(loading)，存储错误 \(failed)，弹窗 \(app.alerts.count)")
+            return
+        }
+    }
+
+    @MainActor
+    private func tab(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let buttons = app.buttons.matching(identifier: title)
+        if buttons.count == 1 { return buttons.firstMatch }
+        let matches = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR identifier == %@", title, title))
+            .allElementsBoundByIndex.filter { $0.isHittable }
+        return matches.max(by: { $0.frame.midY < $1.frame.midY }) ?? buttons.firstMatch
     }
 
     @MainActor
     func testCaptureMainTabScreenshots() {
         let app = launch()
         for (title, name) in [("主页", "01-home"), ("计划", "02-plan"), ("记录", "03-records"), ("自己", "04-profile")] {
-            tap(app.tabBars.firstMatch.buttons[title])
+            if title != "主页" { tap(tab(title, in: app)) }
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
             if title == "主页", app.frame.width >= 390, app.frame.height >= 844 {
-                let tabTop = app.tabBars.firstMatch.buttons[title].frame.minY
+                let tabTop = tab(title, in: app).frame.minY
                 for name in ["wellbeing.mind", "wellbeing.fitness"] {
                     let shortcut = app.buttons[name]
                     XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
@@ -36,7 +57,7 @@ final class PreviewScreenshotUITests: XCTestCase {
     @MainActor
     func testReviewWeeklyPlanAndCancelBeforeSending() {
         let app = launch()
-        tap(app.tabBars.firstMatch.buttons["计划"])
+        tap(tab("计划", in: app))
         tap(app.buttons["plan.add"])
         tap(app.buttons["让 AI 帮我排一周训练"])
         XCTAssertTrue(app.navigationBars["AI 周计划"].waitForExistence(timeout: 5))
@@ -54,7 +75,7 @@ final class PreviewScreenshotUITests: XCTestCase {
     @MainActor
     func testTemplateInputRequiresConfirmationToDiscard() throws {
         let app = launch()
-        tap(app.tabBars.firstMatch.buttons["计划"])
+        tap(tab("计划", in: app))
         tap(app.buttons["plan.add"])
         tap(app.buttons["语音 / 文字让 AI 做模板"])
         let generate = app.buttons["AI 生成模板"]
@@ -114,7 +135,7 @@ final class PreviewScreenshotUITests: XCTestCase {
     @MainActor
     func testAIEngineSwitchAndUnsavedProbeControlsNeverSendAutomatically() throws {
         let app = launch()
-        tap(app.tabBars.firstMatch.buttons["自己"])
+        tap(tab("自己", in: app))
         let entry = app.buttons["profile.ai"]
         reveal(entry, in: app)
         tap(entry)
@@ -164,7 +185,7 @@ final class PreviewScreenshotUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 5), .completed)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        waitForHome(app)
         reveal(app.buttons["wellbeing.mind"], in: app)
         tap(app.buttons["wellbeing.mind"])
         let chosen = app.buttons["mind.心情.5"]
@@ -234,7 +255,7 @@ final class PreviewScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["fitness.result"].isHittable)
         let firstLabel = app.staticTexts["fitness.result"].label
-        XCTAssertTrue(firstLabel.contains("."))
+        XCTAssertTrue(firstLabel.contains("23.4"), "构造档案 25 岁，十项贡献合计 −1.6 岁")
         capture(name: "12-fitness-age")
         app.swipeUp()
         capture(name: "15-factors")
@@ -242,7 +263,7 @@ final class PreviewScreenshotUITests: XCTestCase {
         capture(name: "16-trend")
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        waitForHome(app)
         reveal(app.buttons["wellbeing.fitness"], in: app)
         tap(app.buttons["wellbeing.fitness"])
         XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 6))

@@ -17,6 +17,7 @@ enum LifestyleSummary {
         let strength: Bool
         var pauses: [DateInterval] = []
         var readings: [Beat] = []
+        var zoneTimes: (low: TimeInterval, high: TimeInterval)?
     }
 
     static func nights(
@@ -67,6 +68,17 @@ enum LifestyleSummary {
         return DateInterval(start: start, end: end)
     }
 
+    static func recordedZones(
+        _ seconds: [TimeInterval], for workout: Workout, in week: DateInterval, overlapping: Bool
+    ) -> (low: TimeInterval, high: TimeInterval)? {
+        guard !workout.strength, !overlapping, week.start <= workout.window.start, workout.window.end <= week.end,
+              seconds.count == 5, seconds.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
+        let total = seconds.reduce(0, +)
+        let available = active(workout, in: week).reduce(0.0) { $0 + $1.duration }
+        guard total > 0, total <= available + 0.001 else { return nil }
+        return (seconds.prefix(3).reduce(0, +), seconds.suffix(2).reduce(0, +))
+    }
+
     static func training(
         workouts: [Workout], localStrength: [DateInterval], age: Int, in week: DateInterval, on day: LocalDay
     ) -> [LifestyleMetric: LifestyleReading] {
@@ -84,8 +96,15 @@ enum LifestyleSummary {
 
         guard FitnessCheck.ages.contains(age) else { return result }
         let boundary = 0.8 * (208 - 0.7 * Double(age))
+        var low = 0.0
+        var high = 0.0
         var segments = [(interval: DateInterval, high: Bool)]()
         for workout in workouts where !workout.strength {
+            if let recorded = workout.zoneTimes {
+                low += recorded.low
+                high += recorded.high
+                continue
+            }
             let windows = active(workout, in: week).flatMap { subtract(strength, from: $0) }
             let beats = workout.readings.sorted { $0.date < $1.date }
             for beat in beats where (25...250).contains(beat.bpm) {
@@ -104,9 +123,8 @@ enum LifestyleSummary {
                 segments.append((DateInterval(start: current.date, end: next.date), current.bpm >= boundary))
             }
         }
+        let usesRecorded = low + high > 0
         var end = week.start
-        var low = 0.0
-        var high = 0.0
         for part in segments.sorted(by: { a, b in
             a.interval.start == b.interval.start ? a.interval.end < b.interval.end : a.interval.start < b.interval.start
         }) where part.interval.end > end {
@@ -115,8 +133,10 @@ enum LifestyleSummary {
             end = part.interval.end
         }
         if low + high >= 60 {
-            result[.lowZone] = LifestyleReading(value: rounded(low / 60), source: .health, date: day)
-            result[.highZone] = LifestyleReading(value: rounded(high / 60), source: .health, date: day)
+            let source: LifestyleReading.Source = usesRecorded
+                ? (segments.isEmpty ? .recordedZones : .mixedZones) : .estimatedZones
+            result[.lowZone] = LifestyleReading(value: rounded(low / 60), source: source, date: day)
+            result[.highZone] = LifestyleReading(value: rounded(high / 60), source: source, date: day)
         }
         return result
     }

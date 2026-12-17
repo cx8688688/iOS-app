@@ -58,7 +58,7 @@ struct AIPhotoInput: View {
             if let message {
                 Text(verbatim: message).font(.footnote).foregroundStyle(AppTheme.failureRed)
             }
-            Text("图片在本机缩小并重新编码。确认发送前不会上传，记录中不保存原图。")
+            Text("图片在本机缩小并重新编码。本机识别不上传，选择云端并确认后才会发送。原图不随记录保存。")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: selection) { _, item in

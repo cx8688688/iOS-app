@@ -32,7 +32,7 @@ struct WellbeingShortcuts: View {
             let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             let today = LocalDay(recordDay)
             let checked = store.journal.checkIns.contains { $0.day == today }
-            let entry = store.journal.lifestyleChecks.first
+            let entry = store.journal.lifestyleChecks.first { $0.day <= today }
             layout {
                 tile(
                     .mind, title: "心理状态", icon: "face.smiling.fill",

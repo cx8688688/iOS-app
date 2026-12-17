@@ -183,6 +183,37 @@ final class LifestyleAgeTests: XCTestCase {
         XCTAssertEqual(overlap[.highZone]?.value, 1)
     }
 
+    func testRecordedFiveZoneDurationsTakePriorityAndSeparateMixedWeeks() throws {
+        let week = try XCTUnwrap(LifestyleSummary.week(before: start(10), calendar: calendar))
+        func span(_ a: Double, _ b: Double) -> DateInterval {
+            DateInterval(start: week.start.addingTimeInterval(a), end: week.start.addingTimeInterval(b))
+        }
+        var run = LifestyleSummary.Workout(window: span(0, 660), strength: false, pauses: [span(60, 120)])
+        let seconds = [60.0, 120, 180, 150, 90]
+        let zones = try XCTUnwrap(LifestyleSummary.recordedZones(seconds, for: run, in: week, overlapping: false))
+        XCTAssertEqual(zones.low, 360)
+        XCTAssertEqual(zones.high, 240)
+        XCTAssertNil(LifestyleSummary.recordedZones(seconds, for: run, in: week, overlapping: true))
+        XCTAssertNil(LifestyleSummary.recordedZones(seconds, for: run, in: span(5, 660), overlapping: false))
+        for invalid in [[0.0, 0, 0, 0, 0], [0, 1, 2], [0, -1, 3, 2, 0], [601, 0, 0, 0, 0], [.infinity, 0, 0, 1, 0]] {
+            XCTAssertNil(LifestyleSummary.recordedZones(invalid, for: run, in: week, overlapping: false))
+        }
+        run.zoneTimes = zones
+        run.readings = [.init(date: week.start, bpm: 170, end: span(0, 60).end)]
+        let recorded = LifestyleSummary.training(workouts: [run], localStrength: [], age: 40, in: week, on: day(10))
+        XCTAssertEqual(recorded[.lowZone]?.value, 6)
+        XCTAssertEqual(recorded[.highZone]?.value, 4)
+        XCTAssertEqual(recorded[.lowZone]?.source, .recordedZones)
+        let cycle = LifestyleSummary.Workout(
+            window: span(700, 820), strength: false,
+            readings: [.init(date: span(700, 820).start, bpm: 110, end: span(700, 820).end)]
+        )
+        let mixed = LifestyleSummary.training(workouts: [cycle, run], localStrength: [], age: 40, in: week, on: day(10))
+        XCTAssertEqual(mixed[.lowZone]?.value, 8)
+        XCTAssertEqual(mixed[.highZone]?.value, 4)
+        XCTAssertEqual(mixed[.highZone]?.source, .mixedZones)
+    }
+
     func testCondensedHeartRateUsesRecordedIntervalsWithoutFillingTheGaps() throws {
         let week = try XCTUnwrap(LifestyleSummary.week(before: start(10), calendar: calendar))
         func time(_ offset: Double) -> Date { week.start.addingTimeInterval(offset) }
@@ -203,6 +234,7 @@ final class LifestyleAgeTests: XCTestCase {
         XCTAssertEqual(result[.lowZone]?.value, 1)
         XCTAssertEqual(result[.highZone]?.value, 1)
         XCTAssertNil(result[.strength])
+        XCTAssertEqual(result[.highZone]?.source, .estimatedZones)
     }
 
     func testWeeklyTrendCrossesYearWithoutFillingGapsOrCountingFutureRecords() throws {

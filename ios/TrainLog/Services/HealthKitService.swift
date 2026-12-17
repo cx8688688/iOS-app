@@ -237,7 +237,7 @@ extension HealthKitService {
                 }
             }
         }
-        let workouts = extended ? await workoutDetails(in: week) : []
+        let workouts = extended ? await workoutDetails(in: week, localStrength: localStrength) : []
         guard !Task.isCancelled else { return [:] }
         let training = LifestyleSummary.training(
             workouts: workouts, localStrength: localStrength, age: age, in: week, on: day
@@ -245,7 +245,7 @@ extension HealthKitService {
         return result.merging(training) { _, fresh in fresh }
     }
 
-    private func workoutDetails(in week: DateInterval) async -> [LifestyleSummary.Workout] {
+    private func workoutDetails(in week: DateInterval, localStrength: [DateInterval]) async -> [LifestyleSummary.Workout] {
         let range = HKQuery.predicateForSamples(withStart: week.start, end: week.end, options: [])
         let workouts: [HKWorkout] = await lifestyleSamples(HKObjectType.workoutType(), predicate: range)
         var results = [LifestyleSummary.Workout]()
@@ -273,6 +273,21 @@ extension HealthKitService {
                 item.pauses.append(DateInterval(start: start, end: workout.endDate))
             }
             if !strength, let type = HKQuantityType.quantityType(forIdentifier: .heartRate) {
+                #if compiler(>=6.4)
+                if #available(iOS 27.0, *), let group = workout.zoneGroupsByType?[type] {
+                    let overlaps = workouts.contains {
+                        $0.uuid != workout.uuid && $0.startDate < workout.endDate && workout.startDate < $0.endDate
+                    } || localStrength.contains { $0.start < workout.endDate && workout.startDate < $0.end }
+                    item.zoneTimes = LifestyleSummary.recordedZones(
+                        group.zoneDurations.sorted { $0.zone.index < $1.zone.index }.map(\.duration),
+                        for: item, in: week, overlapping: overlaps
+                    )
+                    if item.zoneTimes != nil {
+                        results.append(item)
+                        continue
+                    }
+                }
+                #endif
                 let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
                     range, HKQuery.predicateForObjects(from: workout)
                 ])

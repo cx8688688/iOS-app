@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 import ImageIO
 import SwiftData
 import UIKit
@@ -182,6 +185,23 @@ final class AIFlowTests: XCTestCase {
                 XCTAssertThrowsError(try DeviceGeneration.prompt("", image: Data([1]), supportsImages: true)) {
                     XCTAssertTrue($0 is AIImagePreparation.ImageError)
                 }
+            }
+            #endif
+        }
+        #endif
+    }
+
+    func testOnDeviceErrorsAvoidEchoingUnderlyingData() {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let error = NSError(domain: "example", code: 1, userInfo: [NSLocalizedDescriptionKey: "sensitive-input"])
+            let message = DeviceGeneration.userError(error).localizedDescription
+            XCTAssertFalse(message.contains("sensitive-input"))
+            XCTAssertTrue(message.contains("输入已保留"))
+            #if compiler(>=6.4)
+            if #available(iOS 27.0, *) {
+                let busy = DeviceGeneration.userError(LanguageModelSession.Error.concurrentRequests)
+                XCTAssertTrue(busy.localizedDescription.contains("正在忙"))
             }
             #endif
         }

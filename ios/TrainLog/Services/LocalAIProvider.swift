@@ -245,24 +245,48 @@ enum DeviceGeneration {
             }
         } catch is CancellationError {
             throw CancellationError()
-        } catch let error as LanguageModelSession.GenerationError {
-            switch error {
-            case .exceededContextWindowSize:
-                throw AIError.localGeneration("本机模型的上下文不足，请精简文字或减少每次训练的动作数量。")
-            case .guardrailViolation, .refusal:
-                throw AIError.localGeneration("Apple 智能无法完成这次请求。请改用一般运动或饮食问题，也可以手动记录。")
-            case .unsupportedLanguageOrLocale:
-                throw AIError.localGeneration(DeviceAIStatus.unsupportedLanguage.message)
-            case .assetsUnavailable:
-                throw AIError.localGeneration(DeviceAIStatus.preparing.message)
-            case .rateLimited, .concurrentRequests:
-                throw AIError.localGeneration("本机模型正在忙，请稍后再试。")
-            default:
-                throw AIError.localGeneration("本机模型未能生成可用结果。输入已保留，可修改后重试。")
-            }
         } catch {
-            throw AIError.localGeneration("本机生成未完成。请检查 Apple 智能状态，或手动记录。")
+            throw userError(error)
         }
+    }
+
+    static func userError(_ error: Error) -> AIError {
+        let context = AIError.localGeneration("本机模型的上下文不足，请精简文字、裁剪图片或减少动作数量。")
+        let declined = AIError.localGeneration("Apple 智能无法完成这次请求。请改用一般运动或饮食问题，也可以手动记录。")
+        let busy = AIError.localGeneration("本机模型正在忙，请稍后再试。")
+        let language = AIError.localGeneration(DeviceAIStatus.unsupportedLanguage.message)
+        let unavailable = AIError.localGeneration(DeviceAIStatus.preparing.message)
+        let other = AIError.localGeneration("本机生成未完成。输入已保留，请检查 Apple 智能状态或手动记录。")
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            if let model = error as? LanguageModelError {
+                switch model {
+                case .contextSizeExceeded: return context
+                case .guardrailViolation, .refusal: return declined
+                case .unsupportedLanguageOrLocale: return language
+                case .rateLimited: return busy
+                case .timeout: return .localGeneration("本机模型响应超时，输入已保留。请稍后再试。")
+                case .unsupportedCapability, .unsupportedTranscriptContent:
+                    return .localGeneration("当前本机模型不支持这项输入。可尝试只用文字，或手动记录。")
+                default: return other
+                }
+            }
+            if let model = error as? SystemLanguageModel.Error, case .assetsUnavailable = model { return unavailable }
+            if let session = error as? LanguageModelSession.Error, case .concurrentRequests = session { return busy }
+            return other
+        }
+        #endif
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .exceededContextWindowSize: return context
+            case .guardrailViolation, .refusal: return declined
+            case .unsupportedLanguageOrLocale: return language
+            case .assetsUnavailable: return unavailable
+            case .rateLimited, .concurrentRequests: return busy
+            default: return other
+            }
+        }
+        return other
     }
 }
 #endif

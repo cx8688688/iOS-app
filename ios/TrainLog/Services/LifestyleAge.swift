@@ -82,13 +82,16 @@ enum LifestyleMetric: String, Codable, CaseIterable, Identifiable {
 
 struct LifestyleReading: Codable, Equatable {
     enum Source: String, Codable {
-        case manual, health, vigor, combined
+        case manual, health, vigor, combined, recordedZones, estimatedZones, mixedZones
         var label: String {
             switch self {
             case .manual: return "手填"
             case .health: return "苹果健康"
             case .vigor: return "Vigor"
             case .combined: return "苹果健康与 Vigor"
+            case .recordedZones: return "苹果健康 · 系统分区"
+            case .estimatedZones: return "苹果健康 · 估算分区"
+            case .mixedZones: return "苹果健康 · 系统分区和估算"
             }
         }
     }

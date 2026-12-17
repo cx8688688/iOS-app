@@ -44,8 +44,9 @@ jobs:
           for runtime, devices in sorted(data.items(), reverse=True):
               if "iOS" not in runtime:
                   continue
-              for d in devices:
+              for d in sorted(devices, key=lambda device: device.get("name") != "iPhone 17"):
                   if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(runtime, d["name"], file=sys.stderr)
                       print(d["udid"])
                       sys.exit(0)
           sys.exit(1)

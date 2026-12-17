@@ -78,6 +78,9 @@ Assert-SetupBlocked { $ref = 'refs/tags/codex/shicheng-ios'; Assert-ShiChengEnvi
 Assert-SetupBlocked { $rule = @{name = '*'; type = 'branch'}; Assert-ShiChengEnvironment }
 Assert-SetupBlocked { $rule = @{name = $branch; type = 'tag'}; Assert-ShiChengEnvironment }
 Assert-SetupBlocked { $inputs = @('OTHER'); Assert-ShiChengEnvironment }
+$uploadKeys = @('SHICHENG_ASC_PRIVATE_KEY_BASE64', 'SHICHENG_ASC_KEY_ID', 'SHICHENG_ASC_ISSUER_ID')
+Assert-SetupBlocked { $inputs = $uploadKeys; Assert-ShiChengEnvironment -Complete }
+& { $inputs = $names + $uploadKeys; Assert-ShiChengEnvironment -Complete }
 Assert-SetupBlocked { $testPassword = ''; Set-ShiChengSigningMaterial $fixture $testProfile 'synthetic' }
 if ($inputs.Count -ne 0) { throw 'Setup proceeded after cancellation.' }
 Set-ShiChengSigningMaterial $fixture $testProfile 'synthetic' 6>$null

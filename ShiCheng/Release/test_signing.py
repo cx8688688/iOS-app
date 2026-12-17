@@ -66,8 +66,28 @@ class RequestTests(unittest.TestCase):
         self.commit("sign ")
         self.assertEqual(signing.requested_mode(), "verify")
 
-    def test_no_upload_command_or_implicit_signing(self):
-        for bad in ("upload", "upload-internal", "", "verify\nsign"):
+    def test_explicit_status_and_internal_upload_require_separate_requests(self):
+        self.commit("verify")
+        self.commit("status")
+        self.assertEqual(signing.requested_mode(), "status")
+        self.commit("upload-internal")
+        self.assertEqual(signing.requested_mode(), "verify")
+        self.commit("verify")
+        Path("extra").write_text("unrelated")
+        self.commit("upload-internal")
+        self.assertEqual(signing.requested_mode(), "verify")
+        self.commit("verify")
+        self.commit("upload-internal")
+        self.assertEqual(signing.requested_mode(), "upload-internal")
+        for key, value in (("GITHUB_RUN_ATTEMPT", "2"), ("GITHUB_ACTOR", "other"),
+                           ("FORCED_PUSH", "true"), ("GITHUB_EVENT_NAME", "pull_request")):
+            with patch.dict(os.environ, {key: value}):
+                self.assertEqual(signing.requested_mode(), "verify")
+        self.request.write_text("sign")
+        self.assertEqual(signing.requested_mode(), "verify")
+
+    def test_no_public_upload_or_implicit_signing(self):
+        for bad in ("upload", "upload-public", "", "verify\nsign"):
             self.request.write_text(bad)
             with self.assertRaises(SystemExit):
                 signing.requested_mode()

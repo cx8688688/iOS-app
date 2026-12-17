@@ -154,10 +154,11 @@ function Assert-ShiChengEnvironment([switch]$Complete) {
     }
     $metadata = Invoke-ShiChengGitHub @('api', "$route/secrets?per_page=100")
     $keys = @($metadata.secrets | ForEach-Object { $_.name })
-    if ($metadata.total_count -ne $keys.Count -or ($keys | Where-Object { $_ -cnotin $names })) {
+    $allowed = $names + @('SHICHENG_ASC_PRIVATE_KEY_BASE64', 'SHICHENG_ASC_KEY_ID', 'SHICHENG_ASC_ISSUER_ID')
+    if ($metadata.total_count -ne $keys.Count -or ($keys | Where-Object { $_ -cnotin $allowed })) {
         throw 'Unexpected secrets in environment.'
     }
-    if ($Complete -and $keys.Count -ne $names.Count) { throw 'Environment incomplete.' }
+    if ($Complete -and ($names | Where-Object { $_ -cnotin $keys })) { throw 'Environment incomplete.' }
 }
 
 function Show-ShiChengPassword([string]$FileName, [bool]$Retry) {

@@ -29,7 +29,7 @@ def requested_mode():
     request = Path("Release/request.txt")
     require(request.is_file() and not request.is_symlink(), "Missing signing request")
     mode = request.read_text(encoding="utf-8").strip()
-    require(mode in ("verify", "sign"), "Only verify and sign are supported")
+    require(mode in ("verify", "sign", "status", "upload-internal"), "Unknown ShiCheng request")
     required = {
         "GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": "cx8688688/iOS-app",
         "GITHUB_REF": "refs/heads/codex/shicheng-ios", "GITHUB_ACTOR": "cx8688688",
@@ -45,7 +45,7 @@ def requested_mode():
         return "verify"
     previous = subprocess.check_output(["git", "show", "HEAD^:" + REQUEST]).strip()
     current = subprocess.check_output(["git", "show", "HEAD:" + REQUEST]).strip()
-    return "sign" if previous == b"verify" and current == b"sign" else "verify"
+    return mode if previous == b"verify" and current == mode.encode() else "verify"
 
 
 def private_run(message, *args):
@@ -156,6 +156,10 @@ def inspect_app(directory, team, identity, profile):
 def sign(folder, cleanup):
     values = {key: os.environ.pop(key, "") for key in SECRET_NAMES}
     require(requested_mode() == "sign", "An explicit owner request is required")
+    make_archive(folder, cleanup, values)
+
+
+def make_archive(folder, cleanup, values):
     require(all(values.values()), "Signing environment is incomplete")
     profile = decoded(values, "IOS_PROFILE_BASE64")
     team, identifier, allowed = install_profile(profile, folder, cleanup)
@@ -172,7 +176,8 @@ def sign(folder, cleanup):
     result = inspect_app(archive / "Products/Applications", team, identity, profile)
     print("Archive signature, certificate, entitlements and resources verified.", flush=True)
     options = folder / "ExportOptions.plist"
-    options.write_bytes(plistlib.dumps(export_options(team, identifier, identity)))
+    settings = export_options(team, identifier, identity)
+    options.write_bytes(plistlib.dumps(settings))
     output = folder / "export"
     private_run("App Store Connect export failed", "xcodebuild", "-exportArchive",
                 "-archivePath", archive, "-exportPath", output, "-exportOptionsPlist", options)
@@ -182,7 +187,8 @@ def sign(folder, cleanup):
     private_run("Unable to open exported IPA", "ditto", "-x", "-k", files[0], unpacked)
     final = inspect_app(unpacked / "Payload", team, identity, profile)
     require(result == final, "Export changed app metadata")
-    print(f"IPA verified: {BUNDLE} {final['version']} ({final['build']}), iPhoneOS arm64, {final['routes']} routes.")
+    print(f"IPA verified: {BUNDLE} {final['version']} ({final['build']}), iPhoneOS arm64, {final['routes']} routes.", flush=True)
+    return archive, files[0], settings, final
 
 
 if __name__ == "__main__":

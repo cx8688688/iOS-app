@@ -12,9 +12,9 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-15
+    runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
     steps:
       - name: Checkout repository
@@ -24,6 +24,7 @@ jobs:
         run: |
           sw_vers
           xcodebuild -version
+          xcrun swiftc --version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk watchos --show-sdk-version
 

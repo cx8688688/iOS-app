@@ -82,7 +82,8 @@ final class AIFlowTests: XCTestCase {
     func testOnDeviceTextPathsValidateDraftsAndNeverPassImages() async throws {
         let input = WeeklyPlanInput(daysPerWeek: 2, scene: .home, goal: .maintain, extraNotes: "周三休息")
         var visited = [LocalAIProvider.Request]()
-        let local = LocalAIProvider { request, text in
+        let local = LocalAIProvider { request, text, image in
+            XCTAssertNil(image)
             visited.append(request)
             switch request {
             case .workout:
@@ -91,6 +92,9 @@ final class AIFlowTests: XCTestCase {
             case .template:
                 XCTAssertEqual(text, "居家")
                 return #"{"name":"居家","exercises":[{"name":"深蹲","sets":[{"reps":8}]}]}"#
+            case .templatePhoto:
+                XCTFail("Text-only request must not use image extraction")
+                throw AIError.localImageUnsupported
             case .week:
                 XCTAssertEqual(text, input.userText)
                 return PreviewProtocol.validPlan
@@ -108,26 +112,84 @@ final class AIFlowTests: XCTestCase {
         let week = try await local.generateWeeklyPlan(input)
         let meal = try await local.estimateMeal(text: "米饭", imageJPEGData: nil)
         let advice = try await local.generatePersonalAdvice(text: "自主提问")
-        let probe = try await local.probe()
+        let probe = try await local.probe(.text)
         XCTAssertEqual(workout.exercises.first?.sets.first?.reps, 8)
         XCTAssertEqual(template.name, "居家")
         XCTAssertEqual(week.days.count, 7)
         XCTAssertEqual(meal.totalKcal, 150)
         XCTAssertEqual(advice, "自主提问")
         XCTAssertTrue(probe)
-        do {
-            _ = try await local.estimateMeal(text: "米饭", imageJPEGData: Data([1]))
-            XCTFail("Photo should require explicit cloud selection")
-        } catch let error as AIError { XCTAssertEqual(error, .localImageUnsupported) }
-        do {
-            _ = try await local.importTemplateFromImage(text: nil, imageJPEGData: Data([1]))
-            XCTFail("Photo should require explicit cloud selection")
-        } catch let error as AIError { XCTAssertEqual(error, .localImageUnsupported) }
         XCTAssertEqual(visited, [.workout, .template, .week, .meal, .advice, .probe])
     }
 
+    func testOnDeviceVisionUsesOnlyReviewedImageAndTextAndChecksDrafts() async throws {
+        let tile = AIImagePreparation.testTile()
+        var visited = [LocalAIProvider.Request]()
+        let local = LocalAIProvider { request, text, image in
+            visited.append(request)
+            XCTAssertEqual(image, tile)
+            switch request {
+            case .probe:
+                XCTAssertEqual(text, AIProbe.vision.prompt)
+                return "蓝色。"
+            case .meal:
+                XCTAssertEqual(text, "半碗")
+                return #"{"meal_type":"lunch","items":[{"name":"米饭","kcal":90}]}"#
+            case .templatePhoto:
+                XCTAssertTrue(text.isEmpty)
+                return #"{"name":"截图","exercises":[{"name":"卧推","sets":[{"reps":6}]}]}"#
+            default:
+                XCTFail("Unexpected request")
+                throw AIError.localImageUnsupported
+            }
+        }
+        let result = try await local.probe(.vision)
+        XCTAssertTrue(result)
+        let meal = try await local.estimateMeal(text: " 半碗 ", imageJPEGData: tile)
+        XCTAssertEqual(meal.totalKcal, 90)
+        XCTAssertEqual(meal.rawInput, "半碗")
+        let template = try await local.importTemplateFromImage(text: nil, imageJPEGData: tile)
+        XCTAssertEqual(template.exercises.first?.sets.first?.reps, 6)
+        XCTAssertNil(template.exercises.first?.sets.first?.weightKg)
+        XCTAssertEqual(template.rawInput, "图片导入计划")
+        do {
+            _ = try await local.estimateMeal(text: "半碗", imageJPEGData: Data())
+            XCTFail("Do not silently drop the photo")
+        } catch let error as AIError { XCTAssertEqual(error, .emptyInput) }
+        XCTAssertEqual(visited, [.probe, .meal, .templatePhoto])
+        let invalid = LocalAIProvider { _, _, _ in #"{"meal_type":"lunch","items":[]}"# }
+        do {
+            _ = try await invalid.estimateMeal(text: nil, imageJPEGData: tile)
+            XCTFail("An empty meal cannot be saved")
+        } catch let error as AIError {
+            guard case .invalidResponse = error else { return XCTFail("Expected validation failure") }
+        }
+    }
+
+    func testFoundationModelsPromptRejectsUnsupportedOrDamagedPhotos() throws {
+        XCTAssertFalse(DeviceAIStatus.disabled.supportsImages)
+        XCTAssertFalse(DeviceAIStatus.unavailable.supportsImages)
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let tile = AIImagePreparation.testTile()
+            XCTAssertNoThrow(try DeviceGeneration.prompt("文字", image: nil, supportsImages: false))
+            XCTAssertThrowsError(try DeviceGeneration.prompt("图片", image: tile, supportsImages: false)) {
+                XCTAssertEqual($0 as? AIError, .localImageUnsupported)
+            }
+            #if compiler(>=6.4)
+            if #available(iOS 27.0, *) {
+                XCTAssertNoThrow(try DeviceGeneration.prompt("", image: tile, supportsImages: true))
+                XCTAssertThrowsError(try DeviceGeneration.prompt("", image: Data([1]), supportsImages: true)) {
+                    XCTAssertTrue($0 is AIImagePreparation.ImageError)
+                }
+            }
+            #endif
+        }
+        #endif
+    }
+
     func testOnDeviceRefusesInvalidDraftAndEmptyInput() async throws {
-        let local = LocalAIProvider { _, _ in #"{"days":[]}"# }
+        let local = LocalAIProvider { _, _, _ in #"{"days":[]}"# }
         do {
             _ = try await local.generateWeeklyPlan(WeeklyPlanInput(daysPerWeek: 4, scene: .home, goal: .maintain, extraNotes: ""))
             XCTFail("Empty week cannot become a valid draft")

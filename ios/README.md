@@ -15,7 +15,7 @@
 
 ## 在 Mac 上启动与复现测试
 
-需要已安装 iOS 和 watchOS 模拟器运行时的 Xcode。GitHub 工作流通过 `DEVELOPER_DIR` 选用 Xcode 26.3。本机可在 Xcode 的 Locations 中选择对应命令行工具。若需要通过 TestFlight 安装，还需核对 [Apple 的构建工具与 SDK 要求](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a)。以下命令从仓库根目录运行，首次缺少 XcodeGen 时可用 `brew install xcodegen`。
+需要已安装 iOS 和 watchOS 模拟器运行时的 Xcode。GitHub 工作流通过 `DEVELOPER_DIR` 在 [xcode-27 运行机](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)上选用 Xcode 27.2。最低系统版本仍为 iOS 17 和 watchOS 10。本机可在 Xcode 的 Locations 中选择对应命令行工具。若需要通过 TestFlight 安装，还需核对 [Apple 的构建工具与 SDK 要求](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a)。以下命令从仓库根目录运行，首次缺少 XcodeGen 时可用 `brew install xcodegen`。
 
 ```bash
 git status -sb
@@ -68,7 +68,7 @@ RUNNER_TEMP="${TMPDIR:-/tmp}" GITHUB_RUN_NUMBER=1 python3 -B ci_scripts/testflig
 1. 「自己」→「AI 引擎与视觉模型」，选择「云端 API」和服务商，或输入兼容地址。可填写 HTTPS 基础路径，或以 `/chat/completions` 结尾的完整路径。不要把 Key 放在地址里。
 2. 输入服务商分配的文本模型 ID。拍照估算和图片导入需要可接收图片的视觉模型 ID。预设仅用作起点，实际可用范围取决于账号与模型。
 3. 在本机输入 Key，先分别点「测试文本模型」「测试视觉模型」，核对结果后保存。测试会向所示地址发送固定短句或应用生成的色块，每次点按可能消耗服务商额度。已有配置的旧模型可点「填入当前预设模型」再测试。凭据按规范化接口地址分别保存，切换地址后检查密钥状态。旧版通用 Key 需重新输入，可单独清除。手动记录与本机健康分析无需 Key。
-4. 在「Apple 智能 · 本机」检查模型是否就绪，点「测试本机文字」并保存。系统框架从 iOS 26 起可用，[中国大陆版要求](https://support.apple.com/zh-cn/127035)还包括兼容设备、iOS 27.3 或更新版本与支持的语言。实际以系统返回的[可用性](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)为准。本机模式不需要 API Key，遇到图片或不可用时可核对后仅本次改用云端。每次生成前检查处理方式、地址、内容和图片。使用系统相机、听写、苹果健康时按提示单独授权。食物识别结果是估算，修改份量描述时需同时核对数值。
+4. 在「Apple 智能 · 本机」检查模型是否就绪，分别点「测试本机文字」和「测试本机图片」并保存。系统框架从 iOS 26 起可用，[中国大陆版要求](https://support.apple.com/zh-cn/127035)还包括兼容设备、iOS 27.3 或更新版本与支持的语言。实际以系统返回的[可用性](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)为准。本机模式不需要 API Key。本机图片需要 iOS 27 及系统模型支持视觉输入。能力不满足时，用户可核对后仅本次改用云端。每次生成前检查处理方式、地址、内容和图片。使用系统相机、听写、苹果健康时按提示单独授权。食物识别结果是估算，修改份量描述时需同时核对数值。
 5. [心理自评](../docs/m3-spec.md#心理状态)沿用已有授权。[身体年龄](../docs/m3-spec.md#身体年龄)可离线手填，也可在表单点「从苹果健康自动填入」另行申请读取。保存前核对日期、来源和单位，补充缺项。点开影响因素可看换算规则，心肺对照与旧版记录另列。模拟器用构造数据测试，请使用空白设备。
 
 [当前进度](../docs/progress.md) · [架构边界](../docs/design.md) · [设备安装与验收](../docs/testflight-setup.md)

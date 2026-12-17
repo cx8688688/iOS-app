@@ -59,7 +59,7 @@ struct AIRequestButton: View {
                             Text(problem).foregroundStyle(AppTheme.failureRed)
                         }
                         if config.settings.engineMode == .localOnDevice {
-                            if usesDevice && configurationProblem != nil {
+                            if usesDevice && (configurationProblem != nil || errorMessage != nil) {
                                 Button("仅这次改用云端，先检查发送内容") {
                                     config.refreshKeyStatus()
                                     cloudOnce = true
@@ -77,7 +77,7 @@ struct AIRequestButton: View {
                                 .resizable()
                                 .scaledToFit()
                                 .frame(maxWidth: .infinity, maxHeight: 220)
-                                .accessibilityLabel("将发送的照片")
+                                .accessibilityLabel(usesDevice ? "将由本机处理的照片" : "将发送的照片")
                         }
                         if !userText.isEmpty {
                             Text(verbatim: userText).textSelection(.enabled)
@@ -98,7 +98,7 @@ struct AIRequestButton: View {
                             .disabled(configurationProblem != nil || isLoading)
                     } footer: {
                         Text(usesDevice
-                            ? "仅使用上方文字和任务指令，处理失败不会转发到云端。苹果健康、评分和历史记录不会附加。"
+                            ? "仅在本机处理上方内容和任务指令，处理失败不会转发到云端。苹果健康、评分和历史记录不会附加。"
                             : "仅将上方内容和任务指令交给所选服务商。不会自动附加苹果健康数据、评分或历史记录。请检查照片和文字中的个人信息。")
                     }
                 }
@@ -127,8 +127,8 @@ struct AIRequestButton: View {
 
     private var configurationProblem: String? {
         if usesDevice {
-            if imageData != nil { return AIError.localImageUnsupported.localizedDescription }
-            return deviceStatus == .ready ? nil : deviceStatus.message
+            if deviceStatus != .ready { return deviceStatus.message }
+            return imageData != nil && !deviceStatus.supportsImages ? AIError.localImageUnsupported.localizedDescription : nil
         }
         if config.settings.endpoint == nil { return AIError.invalidBaseURL.localizedDescription }
         if let keyError = config.keyAccessError { return keyError }

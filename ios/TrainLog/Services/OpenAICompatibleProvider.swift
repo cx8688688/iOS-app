@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 final class OpenAICompatibleProvider: AIProvider {
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
@@ -209,14 +208,7 @@ final class OpenAICompatibleProvider: AIProvider {
         case .vision:
             guard !visionModel.isEmpty else { throw AIError.missingVisionModel }
             model = visionModel
-            let size = CGSize(width: 224, height: 224)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            format.opaque = true
-            let tile = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { context in
-                context.cgContext.setFillColor(UIColor.blue.cgColor)
-                context.fill(CGRect(origin: .zero, size: size))
-            }
+            let tile = AIImagePreparation.testTile()
             let parts: [[String: Any]] = [
                 ["type": "text", "text": kind.prompt],
                 ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + tile.base64EncodedString()]]
@@ -304,18 +296,5 @@ final class OpenAICompatibleProvider: AIProvider {
         }
 
         return content.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
-enum AIProbe: String {
-    case text, vision
-
-    var prompt: String {
-        self == .text ? "请只回复 OK" : "请用一个词回答图片的主要颜色。"
-    }
-
-    func matches(_ response: String) -> Bool {
-        let result = response.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
-        return self == .text ? result == "ok" : ["蓝", "蓝色", "blue", "纯蓝色", "深蓝色"].contains(result)
     }
 }

@@ -1,10 +1,22 @@
 import Foundation
 import ImageIO
+import UIKit
 import UniformTypeIdentifiers
 
 enum AIImagePreparation {
     static let maximumSide = 1600
     static let maximumBytes = 2_000_000
+
+    static func testTile() -> Data {
+        let size = CGSize(width: 224, height: 224)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { context in
+            context.cgContext.setFillColor(UIColor.blue.cgColor)
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+    }
 
     enum ImageError: LocalizedError {
         case unreadable

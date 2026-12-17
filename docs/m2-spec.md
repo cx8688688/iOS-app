@@ -6,8 +6,8 @@
 - 「自己」中的「AI 引擎设置」支持预设或自定义的 HTTPS Chat Completions 接口。文字和视觉模型分别配置。无视觉模型时可用文字，未配置服务仍能手工记录。
 - [AIProvider](../ios/TrainLog/Services/AIProvider.swift) 定义训练整理、单模板生成、图片导入、周计划、餐食估算、文字问答。当前云端实现为 [OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)，[Apple 智能](../ios/TrainLog/Services/LocalAIProvider.swift)通过系统 Foundation Models 在手机上生成文字和结构化草稿，继续走同一套草稿校验。应用在运行时检查系统版本、设备、模型和中文支持。设备或语言不支持时仍能手工记录。
 - Key 保存在 [Keychain](../ios/TrainLog/Services/KeychainService.swift)，按最终接口地址隔离。切换地址不会携带未保存的密钥。旧版通用 Key 需要重新填写，可单独清除。
-- 切到 Apple 智能不移除已保存的云端配置。仅支持本机文字任务。遇到图片或本机不可用，可主动选择单次云端，仍须在预览中核对地址、模型、内容并再次确认。失败不会触发云端重试。
-- 「快速测试」按当前配置发送固定短句，图片测试使用应用绘制的 224 × 224 蓝色色块和颜色问题。每次点按只测试一个模型。判断响应格式与预期内容，区分已收到其他答案和调用失败。云端测试的请求超时为 15 秒，可能计费。没有用户记录、照片、密钥回显、自动发送或自动保存。测试中可取消，改动输入后丢弃旧结果。
+- 切到 Apple 智能不移除已保存的云端配置。文字使用系统模型。iOS 27 起，确认系统模型支持[图片输入](https://developer.apple.com/documentation/foundationmodels/analyzing-images-with-multimodal-prompting)后可在本机识别餐食和训练模板，使用同一份重编码的图片。模型不可用、缺少视觉能力或调用失败时，可主动选择单次云端，仍须在预览中核对地址、模型、内容并再次确认。失败不会触发云端重试。
+- 「快速测试」按所选的本机或云端模式单独测试文字和图片。文字使用固定短句，图片测试使用应用绘制的 224 × 224 蓝色色块和颜色问题。每次点按只测试一个模型。判断响应格式与预期内容，区分已收到其他答案和调用失败。云端测试的请求超时为 15 秒，可能计费。没有用户记录、照片、密钥回显、自动发送或自动保存。测试中可取消，改动输入后丢弃旧结果。
 - 新预设参考[硅基流动模型列表](https://cloud.siliconflow.cn/open/models?types=chat)、[百炼视觉接口](https://help.aliyun.com/zh/model-studio/qwen-vl-compatible-with-openai)、[DeepSeek 图像理解](https://api-docs.deepseek.com/zh-cn/guides/vision/)。已填配置不自动替换，服务商模型与账号权限仍需实测。
 - [发送前确认](../ios/TrainLog/Views/Components/AIRequestButton.swift)展示地址、模型、文本和选中的图片。用户确认后才请求。详细字段见[云端边界](design.md)。超时、服务拒绝、限流或格式错误均提示，用户决定是否重试。
 

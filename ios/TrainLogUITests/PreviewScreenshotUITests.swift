@@ -122,7 +122,8 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(app.segmentedControls.buttons["Apple 智能 · 本机"])
         tap(app.buttons["ai.recheck"])
         XCTAssertTrue(app.buttons["ai.test.text"].exists)
-        XCTAssertFalse(app.buttons["ai.test.vision"].exists)
+        XCTAssertTrue(app.buttons["ai.test.vision"].exists)
+        XCTAssertEqual(app.buttons["ai.test.vision"].label, "测试本机图片")
         capture(name: "13-apple-ai")
         tap(app.segmentedControls.buttons["云端 API"])
         let key = app.secureTextFields["ai.key"]

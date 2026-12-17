@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 交互 | [RootTabView](../ios/TrainLog/Views/RootTabView.swift) 与 [Views](../ios/TrainLog/Views) | 主页、计划、记录、自己四个入口。视图持有可取消的表单，提交时交给服务层 |
 | 数据 | [TrainLogApp](../ios/TrainLog/TrainLogApp.swift)、[Models](../ios/TrainLog/Models)、[RecordStore](../ios/TrainLog/Services/RecordStore.swift) | 管理 SwiftData 对象及其关联。提交前校验，已有未保存更改先单独保存，当前事务失败时回滚并保留表单 |
-| AI | [AIProvider](../ios/TrainLog/Services/AIProvider.swift)、[OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)、[AIDraftParser](../ios/TrainLog/Services/AIDraftParser.swift) | 只接收当前任务所需输入，返回草稿或单独的文字答复。[本机生成](../ios/TrainLog/Services/LocalAIProvider.swift)只处理当前文字，不能自动切换云端 |
+| AI | [AIProvider](../ios/TrainLog/Services/AIProvider.swift)、[OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)、[AIDraftParser](../ios/TrainLog/Services/AIDraftParser.swift) | 只接收当前任务所需输入，返回草稿或单独的文字答复。[本机生成](../ios/TrainLog/Services/LocalAIProvider.swift)按系统能力处理用户确认的文字和图片，不能自动切换云端 |
 | 本机分析 | [HealthKitService](../ios/TrainLog/Services/HealthKitService.swift)、[NutritionCalculator](../ios/TrainLog/Services/NutritionCalculator.swift)、[PersonalAssessmentEngine](../ios/TrainLog/Services/PersonalAssessmentEngine.swift) | 获取系统中可读的样本，按日期汇总，生成热量估值和本机训练参考 |
 | 训练和设备 | [WorkoutEngine](../ios/TrainLog/Services/WorkoutEngine.swift)、[WatchSyncManager](../ios/TrainLog/Services/WatchSyncManager.swift)、[WatchWorkoutManager](../ios/TrainLogWatch/WatchWorkoutManager.swift) | 模板复制、逐组修改、按 UUID 合并、完练回执和重试 |
 
@@ -22,14 +22,14 @@
 | 减重向导 | 训练条件、周期和运动基础。饮食建议单独发送训练天数及填写的饮食习惯 | 当前体重、目标体重、本机估计的热量差和预算 |
 | 识别饮食或导入计划图片 | 当前描述和用户确认的缩小版 JPEG | 相册其他项目、原图和原始元数据 |
 | 训练随手记、制作单个模板 | 确认的文字，包括用户选择保留的听写文本 | 原始音频不发给配置的 AI。系统听写有独立的权限与处理流程 |
-| 健康页提问 | 用户在问题框内输入的文字 | 上方健康读数、睡眠、静息心率和本地计算结果 |
+| 今日状态或身体年龄页提问 | 用户在问题框内输入的文字 | 上方健康读数、睡眠、静息心率和本地计算结果 |
 
 用户自行把个人信息写入问题或拍入画面时，服务商同样会收到这些内容。图片经 [AIImagePreparation](../ios/TrainLog/Services/AIImagePreparation.swift) 纠正方向、缩小并重新编码。相机和相册的识别输入不保存到 SwiftData。手表协议传训练字段，不带苹果健康的心率或能量样本。
 
 ## 数据关系和失败处理
 
-- 主页和今日状态共用[身心记录入口](../ios/TrainLog/Views/WellbeingShortcuts.swift)。[本机记录](../ios/TrainLog/Services/WellbeingStore.swift)按公历年月日保存自评和体能评估，在应用支持目录内启用[完整文件保护](https://developer.apple.com/documentation/foundation/nsdata/writingoptions/completefileprotection)，每次保存都标记目录[排除备份](https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup)。系统最终决定备份和恢复行为。先校验再原子写入，成功后才更新界面。读取失败或版本不兼容时禁止覆盖，原有 SwiftData 库仍可使用。
-- [自评趋势](../ios/TrainLog/Models/Wellbeing.swift)按需查询已授权的睡眠区间，仅在内存中与训练日期对照。[体能年龄](../ios/TrainLog/Services/FitnessAge.swift)只保留用户确认时的输入，重算结果不修改档案。苹果健康原始样本不写入该文件。自评与评估均不进入 AI 请求、手表消息或苹果健康写入。[方法与限制](m3-spec.md#身体年龄)按数据来源分别列出。
+- 主页和今日状态共用[身心记录入口](../ios/TrainLog/Views/WellbeingShortcuts.swift)。[本机记录](../ios/TrainLog/Services/WellbeingStore.swift)按公历年月日保存自评、旧版体能评估与生活方式记录，在应用支持目录内启用[完整文件保护](https://developer.apple.com/documentation/foundation/nsdata/writingoptions/completefileprotection)，每次保存都标记目录[排除备份](https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup)。系统最终决定备份和恢复行为。先校验再原子写入，成功后才更新界面。读取失败或版本不兼容时禁止覆盖，原有 SwiftData 库仍可使用。
+- [自评趋势](../ios/TrainLog/Models/Wellbeing.swift)按需查询已授权的睡眠区间，仅在内存中与训练日期对照。[生活方式统计](../ios/TrainLog/Services/LifestyleSummary.swift)在内存中处理授权数据，按指标填入[可编辑草稿](../ios/TrainLog/Services/FitnessAge.swift)。[生活方式参考年龄](../ios/TrainLog/Services/LifestyleAge.swift)仅在用户确认时保存计算版本、档案快照、指标值和来源。首次保存新评估时本机文件从 v1 升至 v2，旧版心肺记录与自评原样保留。苹果健康原始样本不写入该文件。自评与评估均不进入 AI 请求、手表消息或苹果健康写入。[方法与限制](m3-spec.md#身体年龄)按数据来源分别列出。
 
 - 启动时 [RecordStore.open](../ios/TrainLog/Services/RecordStore.swift) 先准备本机存储目录，再打开已有 SwiftData 数据库。打开失败时显示错误代码和重试按钮，保留原文件。成功后才进入四个标签页。
 - `WeeklyPlan` 包含七个 `WeeklyPlanItem`。每个训练日通过 `templateId` 指向独立的 `WorkoutTemplate`。更换计划先确认，按星期原位更新已有日程，保留旧模板和历史。删除模板时解除日程引用。来源和饮食建议使用可选字段，旧版数据升级需要实机复核。

@@ -39,6 +39,13 @@ struct AISettingsSheet: View {
                             systemImage: deviceStatus == .ready ? "checkmark.circle.fill" : "info.circle"
                         )
                         .foregroundStyle(deviceStatus == .ready ? WellbeingStyle.teal : .secondary)
+                        if deviceStatus == .ready {
+                            Label(
+                                deviceStatus.supportsImages ? "可在本机识别餐食与训练图片" : "当前仅支持本机文字，图片需 iOS 27 及可用视觉模型",
+                                systemImage: deviceStatus.supportsImages ? "photo" : "photo.badge.exclamationmark"
+                            )
+                            .font(.subheadline)
+                        }
                         Button("重新检查本机状态") {
                             resetTest()
                             deviceStatus = .current
@@ -48,7 +55,7 @@ struct AISettingsSheet: View {
                     } header: {
                         Text("Apple 智能")
                     } footer: {
-                        Text("支持文字随手记、模板、周计划、餐食和提问，无需密钥。照片可在核对后单次使用云端。中国大陆版需支持 Apple 智能的设备、iOS 27.3 或更新版本，并以本机模型实际可用性为准。")
+                        Text("文字随手记、模板、周计划、餐食和提问无需密钥。本机图片识别取决于系统模型。中国大陆需兼容 Apple 智能的设备及 iOS 27.3 或更新版本，实际可用性以设备检测为准。")
                     }
                     tests
                 } else {
@@ -189,7 +196,7 @@ struct AISettingsSheet: View {
     private var tests: some View {
         Section {
             if isLocal {
-                Text("仅在本机处理「\(AIProbe.text.prompt)」，不会调用云端。")
+                Text("仅在本机测试。文字使用「\(AIProbe.text.prompt)」，图片使用应用生成的蓝色方块。")
             } else {
                 Text("点击即向上方地址发送一次测试，可能产生少量费用。使用当前填写的密钥，留空时只用该地址已保存的密钥。")
                 Text("文字发送「\(AIProbe.text.prompt)」。图片发送应用生成的蓝色方块，询问主要颜色。")
@@ -199,7 +206,7 @@ struct AISettingsSheet: View {
                 }
             }
             testRow(.text)
-            if !isLocal { testRow(.vision) }
+            testRow(.vision)
             if checking != nil {
                 Button("取消测试") { resetTest() }
             }
@@ -218,7 +225,8 @@ struct AISettingsSheet: View {
             } label: {
                 HStack {
                     Label(
-                        isLocal ? "测试本机文字" : (kind == .text ? "测试文本模型" : "测试视觉模型"),
+                        isLocal ? (kind == .text ? "测试本机文字" : "测试本机图片") :
+                            (kind == .text ? "测试文本模型" : "测试视觉模型"),
                         systemImage: kind == .text ? "text.bubble" : "photo"
                     )
                     Spacer()
@@ -239,7 +247,7 @@ struct AISettingsSheet: View {
     }
 
     private func canTest(_ kind: AIProbe) -> Bool {
-        if isLocal { return deviceStatus == .ready }
+        if isLocal { return kind == .text ? deviceStatus == .ready : deviceStatus.supportsImages }
         let model = kind == .text ? draft.textModel : draft.visionModel
         return !deleteKey && draft.endpoint != nil && (!newKey.isEmpty || hasSavedKey) &&
             !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -267,7 +275,7 @@ struct AISettingsSheet: View {
                 try Task.checkCancellation()
                 let matched: Bool
                 if configuration.engineMode == .localOnDevice {
-                    matched = try await LocalAIProvider().probe()
+                    matched = try await LocalAIProvider().probe(kind)
                 } else {
                     let provider = try AIConfigurationStore.cloudProvider(
                         for: configuration, enteredKey: key, deletingKey: removing

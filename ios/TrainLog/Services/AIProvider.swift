@@ -1,5 +1,18 @@
 import Foundation
 
+enum AIProbe: String {
+    case text, vision
+
+    var prompt: String {
+        self == .text ? "请只回复 OK" : "请用一个词回答图片的主要颜色。"
+    }
+
+    func matches(_ response: String) -> Bool {
+        let result = response.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
+        return self == .text ? result == "ok" : ["蓝", "蓝色", "blue", "纯蓝色", "深蓝色"].contains(result)
+    }
+}
+
 enum AIEngineMode: String, CaseIterable, Identifiable {
     case cloudAPI
     case localOnDevice
@@ -101,7 +114,7 @@ enum AIError: LocalizedError, Equatable {
         case .localModelUnavailable:
             return DeviceAIStatus.current.message
         case .localImageUnsupported:
-            return "本版 Apple 智能仅处理文字。可移除图片，或核对地址后仅本次使用云端视觉模型。"
+            return "当前本机模型无法处理图片。请检查 iOS 27 或更新系统和本机模型支持，也可移除图片或仅本次选择云端。"
         case let .localGeneration(reason):
             return reason
         case .emptyInput:

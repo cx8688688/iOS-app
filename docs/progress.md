@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-2026-12-17，[native/ios-app](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 分支。Apple 已处理完成 iPhone 和 Apple Watch 的 TestFlight 构建 `1.0.0 (14)`，确认仅供内部测试。本次上传未更改测试群组、邀请测试员或提交审核。下一步是个人装机和真机验收。按[研发计划](plan.md)保留个人 AI 配置，试用后再评估商业化投入。
+2026-12-17，[native/ios-app](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 分支。TestFlight 内部构建 `1.0.0 (14)` 已在 iPhone 真机安装并进入主页。下一步是验证 Apple Watch 安装、模板同步和训练回传。按[研发计划](plan.md)保留个人 AI 配置，试用后再评估商业化投入。
 
 ## 已完成
 
@@ -28,7 +28,7 @@
 
 ## 下一步
 
-- [ ] 在 [App Store Connect](https://appstoreconnect.apple.com/apps) 打开已有的内部测试组，若组内还没有第 14 号构建，先添加该版本。按[首次安装指南](testflight-setup.md#首次安装到自己的设备)仅邀请自己的账号。先在 iPhone 安装 Vigor，再通过 TestFlight 的 App 详情安装手表端。
-- [ ] 首次安装先验证训练和餐食能保存、手表完练能回传。持续试用时核对 AI 周计划、拍照估算、本机健康分析、锁屏和 AirPods 播报，优先修复丢记录、重复记录和数据误发问题。
+- [ ] 按[安装指南](testflight-setup.md#首次安装到自己的设备)在配对手表上打开 Vigor。手机「计划 → ＋ → 浏览 8 套场景模板库」导入一套模板，已有模板可直接使用。点「自己 → Apple Watch」，在手表上核对同名模板是否出现。
+- [ ] 按[真机验收清单](testflight-setup.md#五真机验收清单)核对餐食和训练保存、手表完练回传及重复记录。持续试用时核对 AI 周计划、拍照估算、本机健康分析、锁屏和 AirPods 播报，优先修复丢记录、重复记录和数据误发问题。
 
 [启动和复测命令](../ios/README.md) · [文档索引](README.md)

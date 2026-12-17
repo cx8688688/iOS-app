@@ -2,6 +2,8 @@
 
 先查看[当前进度](progress.md)。已上传的构建版本可从[第 5 步](#install)检查苹果处理状态及安装。首次配置从下面的应用标识开始。请勿在聊天、截图或代码中提供口令、密钥和签名文件。
 
+**已安装 Poise 时直接更新。** 在「TestFlight → Poise」核对构建号，点「更新」。请保留现有应用，卸载会移除本机日记。若尚未看到新版，按第 5 步检查该构建的出口合规状态和原内部群组的分发设置，不用重新申请证书或重复创建群组。参考 [TestFlight 更新说明](https://testflight.apple.com/)。
+
 ## 1　核对 Poise 的应用标识
 
 在 [Apple Developer](https://developer.apple.com/account/) 确认会员有效，打开 [Identifiers](https://developer.apple.com/account/resources/identifiers/list)，核对已注册的显式 App ID。首次配置时选择「＋ → App IDs → App」，启用 **HealthKit**，与 [工程设置](project.yml) 一致。

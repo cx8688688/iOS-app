@@ -310,7 +310,6 @@ final class LightDayUITests: XCTestCase {
         XCTAssertTrue(text.isEnabled)
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
         XCTAssertTrue(photo.isEnabled)
-        // Never press either service button or the save button in a UI test.
         tap(app.navigationBars["识别设置"].buttons["取消"], in: app)
         tap(app.buttons["settings.ai"], in: app)
         XCTAssertTrue(key.waitForExistence(timeout: 5))

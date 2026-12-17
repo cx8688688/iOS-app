@@ -60,6 +60,8 @@ enum MealAPI {
                 let result = try MealEstimate.parse(data)
                 if testing && !result.foods.contains(where: { $0.kcal > 0 }) { throw MealEstimate.invalid }
                 return result
+            } catch let error as InputError where error == MealEstimate.unfinished {
+                throw error
             } catch where testing {
                 throw InputError("已连通，但未返回可用的食物数据。请确认模型支持 Chat Completions 和 JSON 输出。")
             }

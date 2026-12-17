@@ -36,6 +36,7 @@ enum AIImagePreparation {
             kCGImageSourceShouldCacheImmediately: true
         ]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             throw ImageError.unreadable
         }

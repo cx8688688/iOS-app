@@ -157,8 +157,12 @@ struct MealEstimate: Equatable {
 
     private struct Envelope: Decodable {
         struct Choice: Decodable {
-            struct Message: Decodable { let content: String }
+            struct Message: Decodable {
+                let content: String?
+                let refusal: String?
+            }
             let message: Message
+            let finish_reason: String?
         }
         let choices: [Choice]
     }
@@ -177,6 +181,7 @@ struct MealEstimate: Equatable {
     }
 
     static let invalid = InputError("识别结果不完整或超出范围。请补充描述后重试，或手动填写。")
+    static let unfinished = InputError("已连通，但模型未完整回答。请检查模型设置或缩短描述，再试一次。")
     static let noFood = InputError("没找到可确认的食物。试试写明食物和份量，或换一张清晰的照片。")
 
     static func checked(_ foods: [Food], warnings: [String]) throws -> MealEstimate {
@@ -191,7 +196,10 @@ struct MealEstimate: Equatable {
         let decoder = JSONDecoder()
         guard data.count <= 1_000_000,
               let envelope = try? decoder.decode(Envelope.self, from: data),
-              var json = envelope.choices.first?.message.content.trimmed else { throw invalid }
+              let choice = envelope.choices.first else { throw invalid }
+        guard choice.finish_reason == nil || choice.finish_reason == "stop",
+              choice.message.refusal?.trimmed.isEmpty ?? true else { throw unfinished }
+        guard var json = choice.message.content?.trimmed else { throw invalid }
         if json.hasPrefix("```") && json.hasSuffix("```") {
             let lines = json.components(separatedBy: .newlines)
             json = lines.dropFirst().dropLast().joined(separator: "\n")

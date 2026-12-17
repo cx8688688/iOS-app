@@ -1,7 +1,6 @@
 import XCTest
 @testable import LightDay
 
-// Every request made by these tests is intercepted locally. No secrets, devices or service accounts.
 private final class MealFixtureProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -31,7 +30,11 @@ private final class MealFixtureProtocol: URLProtocol, @unchecked Sendable {
             case "zero": content = #"{"items":[{"name":"米饭","kcal":0}]}"#
             default: content = #"{"items":[{"name":"米饭","kcal":116}]}"#
             }
-            body = (try? JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": content]]]])) ?? Data()
+            var message = ["content": content]
+            if scenario == "refused" { message["refusal"] = "do-not-display" }
+            let reason = scenario == "short" ? "length" : "stop"
+            let choice: [String: Any] = ["message": message, "finish_reason": reason]
+            body = (try? JSONSerialization.data(withJSONObject: ["choices": [choice]])) ?? Data()
         }
         let destination = scenario == "redirected" ? url.appendingPathComponent("other") : url
         let headers = scenario == "oversize" ? ["Content-Length": "1000001"] : [:]
@@ -142,6 +145,7 @@ final class MealAPITests: XCTestCase {
 
     func testServerErrorsAreActionableAndNeverEchoResponseBodies() async throws {
         for (scenario, hint) in [("html", "已连通"), ("empty", "已连通"), ("zero", "已连通"),
+                                 ("short", "未完整回答"), ("refused", "未完整回答"),
                                  ("oversize", "过大"), ("stream", "过大"), ("denied", "401"),
                                  ("redirected", "原地址"), ("timeout", "超时")] {
             do {
@@ -153,6 +157,15 @@ final class MealAPITests: XCTestCase {
                 XCTAssertTrue(message.contains(hint), "\(scenario): \(message)")
                 XCTAssertFalse(message.contains("do-not-display"))
                 XCTAssertFalse(message.contains("fixture"))
+            }
+        }
+        for scenario in ["short", "refused"] {
+            let meal = try settings(scenario).request(text: "米饭", photo: nil)
+            do {
+                _ = try await MealAPI.estimate(meal, key: "fixture", configuration: isolatedSession())
+                XCTFail("A partial answer must not become a meal")
+            } catch {
+                XCTAssertEqual(error as? InputError, MealEstimate.unfinished)
             }
         }
     }

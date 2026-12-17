@@ -39,7 +39,7 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    Text("计划和日记保存在这台 iPhone 的应用目录。Poise 不访问 Vigor 的记录或密钥。卸载应用会移除本机日记。")
+                    Text("计划、心情和身体评估随日记保存在这台 iPhone 上。Poise 不会把这些记录发送给饮食识别服务，也不访问 Vigor 的记录或密钥。卸载应用会移除本机日记。")
                         .font(.footnote)
                 }
                 Section {

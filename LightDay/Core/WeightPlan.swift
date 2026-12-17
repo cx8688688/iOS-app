@@ -125,3 +125,27 @@ enum PlanState: Equatable {
         }
     }
 }
+
+struct PlanProgress {
+    let plan: WeightPlan
+    let schedule: Schedule
+    let state: PlanState
+    let current: Double
+    let dayNumber: Int
+
+    init?(_ diary: Diary, on day: Day) {
+        guard let schedule = diary.schedule(day), let plan = schedule.plan else { return nil }
+        self.plan = plan
+        self.schedule = schedule
+        self.state = diary.planState(day)
+        self.current = diary.latest(through: day).flatMap { $0.day >= schedule.start ? $0.kg : nil } ?? plan.startingKg
+        self.dayNumber = schedule.start.distance(to: day) + 1
+    }
+
+    var fraction: Double {
+        if state == .reached { return 1 }
+        return min(1, max(0, (plan.startingKg - current) / (plan.startingKg - plan.goalKg)))
+    }
+
+    var percent: Int { state == .reached ? 100 : min(99, Int((fraction * 100).rounded())) }
+}

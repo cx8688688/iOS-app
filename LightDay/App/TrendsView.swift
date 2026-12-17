@@ -178,7 +178,16 @@ struct TrendsView: View {
                             model.tab = .today
                         } label: {
                             HStack(spacing: 8) {
-                                Text(day.day.label)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(day.day.label)
+                                    let mood = model.diary.mood(day.day)?.rawValue
+                                    let body = model.diary.bodyCheck(day.day) == nil ? nil : "身体评估"
+                                    if mood != nil || body != nil {
+                                        Text([mood, body].compactMap { $0 }.joined(separator: " · "))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 6)
                                 Spacer()
                                 Text(day.kg.map { "\($0.oneDecimal) kg" } ?? "—")
                                 Text(day.kcal.map { "\($0) 千卡" } ?? "—")

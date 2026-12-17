@@ -25,6 +25,8 @@ struct Diary: Equatable, Codable {
     private(set) var schedules = [Schedule]()
     private(set) var checks = Set<HabitCheck>()
     private var menu: [MenuEntry]?
+    private var moods: [MoodEntry]?
+    private var bodyChecks: [BodyCheck]?
 
     var weeklyMenu: [MenuEntry] { menu ?? [] }
 
@@ -58,7 +60,31 @@ struct Diary: Equatable, Codable {
 
     func hasEntry(_ day: Day) -> Bool {
         weight(day) != nil || meals.contains { $0.day == day } ||
-        drinks.contains { $0.day == day } || checks.contains { $0.day == day }
+        drinks.contains { $0.day == day } || checks.contains { $0.day == day } ||
+        mood(day) != nil || bodyCheck(day) != nil
+    }
+
+    func mood(_ day: Day) -> Mood? {
+        moods?.first { $0.day == day }?.mood
+    }
+
+    func bodyCheck(_ day: Day) -> BodyCheck? {
+        bodyChecks?.first { $0.day == day }
+    }
+
+    mutating func setMood(_ value: Mood?, on day: Day) {
+        var entries = (moods ?? []).filter { $0.day != day }
+        if let value { entries.append(MoodEntry(day: day, mood: value)) }
+        moods = entries.isEmpty ? nil : entries
+    }
+
+    mutating func setBodyCheck(_ check: BodyCheck) {
+        bodyChecks = (bodyChecks ?? []).filter { $0.day != check.day } + [check]
+    }
+
+    mutating func removeBodyCheck(_ day: Day) {
+        bodyChecks?.removeAll { $0.day == day }
+        if bodyChecks?.isEmpty == true { bodyChecks = nil }
     }
 
     func schedule(_ day: Day) -> Schedule? {
@@ -137,6 +163,12 @@ struct Diary: Equatable, Codable {
         guard Set(drinks.map(\.id)).count == drinks.count,
               drinks.allSatisfy({ $0.day.valid && (1...3000).contains($0.ml) }) else {
             throw InputError("每次饮水记录支持 1 到 3000 毫升。")
+        }
+        let moodDays = (moods ?? []).map(\.day)
+        let assessments = bodyChecks ?? []
+        guard Set(moodDays).count == moodDays.count, moodDays.allSatisfy(\.valid),
+              Set(assessments.map(\.day)).count == assessments.count, assessments.allSatisfy(\.valid) else {
+            throw InputError("请核对心情和身体评估的日期与记录。")
         }
         let starts = schedules.map(\.start)
         guard starts.sorted() == starts, Set(starts).count == starts.count,

@@ -24,6 +24,13 @@ final class LightDayUITests: XCTestCase {
 
     @MainActor func testNewUserCanSkipPlanAndNavigate() {
         let app = launch()
+        let plan = app.buttons["plan.start"]
+        let date = app.buttons["date.open"]
+        XCTAssertTrue(plan.isHittable)
+        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        XCTAssertLessThan(plan.frame.midY, date.frame.midY)
+        XCTAssertTrue(app.buttons["body.open"].isHittable)
+        XCTAssertTrue(app.buttons["mood.open"].isHittable)
         tap(app.buttons["plan.start"], in: app)
         XCTAssertTrue(app.navigationBars["制定减重计划"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.switches["plan.eligible"].value as? String, "0")
@@ -34,6 +41,53 @@ final class LightDayUITests: XCTestCase {
         XCTAssertTrue(app.buttons["plan.create"].waitForExistence(timeout: 5))
         tap(app.buttons["tab.今天"], in: app)
         XCTAssertTrue(app.buttons["plan.start"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testMoodIsScopedToSelectedDayAndDeletionCanBeCancelled() {
+        let app = launch()
+        let mood = app.buttons["mood.open"]
+        tap(mood, in: app)
+        tap(app.buttons["mood.平静"], in: app)
+        XCTAssertTrue(app.navigationBars["记录心情"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(mood.value as? String, "平静")
+        tap(app.buttons["date.offset.1"], in: app)
+        XCTAssertEqual(mood.value as? String, "未记录")
+        tap(mood, in: app)
+        tap(app.buttons["mood.愉快"], in: app)
+        XCTAssertTrue(app.navigationBars["记录心情"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(mood.value as? String, "愉快")
+        tap(app.buttons["date.offset.0"], in: app)
+        XCTAssertEqual(mood.value as? String, "平静")
+        tap(mood, in: app)
+        tap(app.buttons["mood.delete"], in: app)
+        tap(app.alerts.buttons["取消"], in: app)
+        tap(app.buttons["mood.delete"], in: app)
+        tap(app.alerts.buttons["删除"], in: app)
+        XCTAssertTrue(app.navigationBars["记录心情"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(mood.value as? String, "未记录")
+    }
+
+    @MainActor func testBodyCheckNeedsNeitherPlanNorDevice() {
+        let app = launch()
+        let body = app.buttons["body.open"]
+        tap(body, in: app)
+        let save = app.buttons["body.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        tap(app.buttons["body.充沛"], in: app)
+        tap(app.buttons["body.已恢复"], in: app)
+        XCTAssertTrue(save.isEnabled)
+        tap(save, in: app)
+        XCTAssertTrue(app.navigationBars["身体评估"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(body.value as? String, "精力充沛")
+        XCTAssertEqual(app.buttons["mood.open"].value as? String, "未记录")
+        tap(body, in: app)
+        XCTAssertTrue(app.buttons["body.已恢复"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["body.已恢复"].isSelected)
+        tap(app.buttons["body.delete"], in: app)
+        tap(app.alerts.buttons["删除"], in: app)
+        XCTAssertTrue(app.navigationBars["身体评估"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(body.value as? String, "精力与体能年龄")
     }
 
     @MainActor func testSaveEditAndConfirmMealDeletion() {

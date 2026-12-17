@@ -7,16 +7,16 @@ struct PlanView: View {
 
     var body: some View {
         let today = model.today
-        if let schedule = model.diary.schedule(today), let plan = schedule.plan {
-            let latest = model.diary.latest(through: today)
-            let current = latest.flatMap { $0.day >= schedule.start ? $0.kg : nil } ?? plan.startingKg
-            let progress = (plan.startingKg - current) / (plan.startingKg - plan.goalKg)
-            let state = model.diary.planState(today)
+        if let progress = PlanProgress(model.diary, on: today) {
+            let schedule = progress.schedule
+            let plan = progress.plan
+            let current = progress.current
+            let state = progress.state
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
                     Label("阶段目标", systemImage: "flag.fill").font(.subheadline.bold())
                     Spacer()
-                    Text(state == .active ? "第 \(schedule.start.distance(to: today) + 1) 天" : state.message)
+                    Text(state == .active ? "第 \(progress.dayNumber) 天" : state.message)
                         .font(.caption.bold())
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -26,7 +26,7 @@ struct PlanView: View {
                     Text(state == .reached ? "本周期已达成" : "还有 \((current - plan.goalKg).oneDecimal) kg")
                         .font(.subheadline.bold())
                 }
-                Meter(ratio: progress, height: 11)
+                Meter(ratio: progress.fraction, height: 11)
                 HStack {
                     Text("起点 \(plan.startingKg.oneDecimal) kg")
                     Spacer()

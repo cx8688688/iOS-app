@@ -13,6 +13,7 @@ struct TodayView: View {
         let meals = diary.entries(day)
         let ref = diary.reference(day, activeKcal: health.value(on: day))
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 14))
+        CheckInTiles(day: day)
         CalorieCard(nutrients: Nutrients(meals), reference: ref, state: diary.planState(day))
         layout {
             WeightTile(day: day)
@@ -75,22 +76,11 @@ struct CalorieCard: View {
                         Text("已摄入 \(String(nutrients.kcal)) / \(String(reference.total))")
                             .font(.footnote.weight(.medium)).lineLimit(2)
                         Meter(ratio: Double(nutrients.kcal) / Double(reference.total),
-                              color: remaining >= 0 ? Palette.ink : .orange)
+                              color: remaining >= 0 ? .primary : .orange, track: .primary.opacity(0.12))
                     } else if state == .inactive {
-                        Button {
-                            if model.day == model.today { model.editor = .plan } else { model.tab = .plan }
-                        } label: {
-                            Label("设置计划", systemImage: "flag.fill")
-                                .font(.footnote.bold()).padding(.horizontal, 14).frame(minHeight: 44)
-                                .foregroundStyle(.white).background(Palette.ink, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("plan.start")
+                        Text("仅统计已记录的饮食").font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        Button { model.tab = .plan } label: {
-                            Text(state.message).font(.subheadline.bold()).multilineTextAlignment(.leading)
-                        }
-                        .buttonStyle(.plain)
+                        Text("热量缺口已暂停").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,22 +101,111 @@ struct CalorieCard: View {
             }
             MacroLine(nutrients: nutrients)
                 .padding(.vertical, 13)
-                .background(.white.opacity(0.58), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.68)))
+                .background(Palette.input.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, -8)
                 .padding(.bottom, -8)
         }
-        .foregroundStyle(Palette.ink)
-        .padding(20)
-        .background {
-            LinearGradient(colors: [Color(red: 1, green: 0.971, blue: 0.82),
-                                    Color(red: 1, green: 0.92, blue: 0.55),
-                                    Color(red: 1, green: 0.805, blue: 0.21)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        .card(20)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+}
+
+struct HomePlan: View {
+    @EnvironmentObject private var model: LightDayModel
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let progress = PlanProgress(model.diary, on: model.today)
+        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        Button {
+            if progress == nil { model.editor = .plan }
+            else { model.tab = .plan }
+        } label: {
+            Group {
+                if let progress { summary(progress) }
+                else { invitation }
+            }
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(Palette.ink)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                shape.fill(LinearGradient(colors: [Color(red: 1, green: 0.974, blue: 0.82),
+                                                    Color(red: 1, green: 0.91, blue: 0.49), Palette.sun],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .overlay(shape.strokeBorder(.white.opacity(0.74)))
+            .shadow(color: Palette.sun.opacity(0.15), radius: 13, y: 6)
+            .contentShape(shape)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.69)))
-        .shadow(color: Palette.sun.opacity(0.14), radius: 14, y: 6)
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(progress == nil ? "plan.start" : "plan.overview")
+        .accessibilityHint(progress == nil ? "填写目标与复盘周期" : "查看当前计划详情和调整计划")
+    }
+
+    private var invitation: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 9) {
+                Text("从一个小目标开始").font(.headline)
+                Text("也可以先记录心情、体重和饮食。").font(.footnote)
+                HStack(spacing: 6) {
+                    Image(systemName: "plus").font(.footnote.bold())
+                    Text("制定减重计划").font(.subheadline.bold())
+                }
+                .foregroundStyle(.white).padding(.horizontal, 16)
+                .frame(minHeight: 44).background(Palette.ink, in: Capsule())
+            }
+            Spacer(minLength: 0)
+            if !type.isAccessibilitySize {
+                Image(systemName: "flag.fill").font(.title).frame(width: 64, height: 64)
+                    .background(.white.opacity(0.46), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.8)))
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func summary(_ progress: PlanProgress) -> some View {
+        let review = progress.schedule.reviewDay
+        let deadline = review.year == model.today.year ? review.label : "\(String(review.year))年\(review.label)"
+        let caption = progress.state == .active ? "第 \(progress.dayNumber) 天 · \(deadline)复盘" : progress.state.message
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Label("目标体重", systemImage: "flag.fill").font(.subheadline.bold())
+                    Image(systemName: "chevron.right").font(.caption2.bold())
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(progress.plan.goalKg.oneDecimal)
+                        .font(.system(size: 43, weight: .bold, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                    Text("kg").font(.subheadline.bold())
+                }
+                Text("最近 \(progress.current.oneDecimal) kg").font(.subheadline.weight(.medium))
+                Text(caption).font(.footnote).foregroundStyle(Palette.ink.opacity(0.78))
+                if type.isAccessibilitySize {
+                    Text("计划进度 \(progress.percent)%").font(.headline)
+                    Meter(ratio: progress.fraction)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !type.isAccessibilitySize {
+                ZStack {
+                    Circle().fill(.white.opacity(0.32))
+                    Circle().stroke(.white.opacity(0.62), lineWidth: 8)
+                    Circle().trim(from: 0, to: CGFloat(progress.fraction))
+                        .stroke(Palette.ink, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: 1) {
+                        Text("\(progress.percent)%").font(.system(size: 23, weight: .bold, design: .rounded))
+                            .contentTransition(.numericText())
+                        Text("计划进度").font(.system(size: 11, weight: .medium))
+                    }
+                }
+                .frame(width: 90, height: 90).padding(6)
+                .accessibilityElement(children: .ignore).accessibilityLabel("计划进度 \(progress.percent)%")
+            }
+        }
     }
 }
 

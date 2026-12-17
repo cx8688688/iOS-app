@@ -72,6 +72,8 @@ enum Editor: Identifiable {
     case meal(Meal, ai: Bool)
     case weight(Day)
     case water(Day)
+    case mood(Day)
+    case bodyCheck(Day)
     case plan
     case menu
     case day
@@ -83,6 +85,8 @@ enum Editor: Identifiable {
         case .meal(let meal, _): return meal.id.uuidString
         case .weight(let day): return "weight" + day.iso
         case .water(let day): return "water" + day.iso
+        case .mood(let day): return "mood" + day.iso
+        case .bodyCheck(let day): return "body" + day.iso
         case .plan: return "plan"
         case .menu: return "menu"
         case .day: return "day"

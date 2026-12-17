@@ -17,6 +17,10 @@ struct RootView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     header
+                    if model.tab == .today {
+                        HomePlan()
+                        dailyHeading
+                    }
                     if model.tab == .today || model.tab == .journal {
                         DateStrip()
                     }
@@ -40,6 +44,8 @@ struct RootView: View {
                 MealEditor(meal: meal, showRecognition: ai, existing: model.diary.meals.contains { $0.id == meal.id })
             case .weight(let day): WeightEditor(day: day, value: model.diary.weight(day))
             case .water(let day): WaterEditor(day: day)
+            case .mood(let day): MoodEditor(day: day)
+            case .bodyCheck(let day): BodyCheckEditor(day: day, saved: model.diary.bodyCheck(day))
             case .plan: PlanEditor(diary: model.diary, today: model.today)
             case .menu: MenuPlanner(today: model.today)
             case .day: CalendarPicker()
@@ -61,12 +67,17 @@ struct RootView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            if model.tab == .today || model.tab == .journal {
+            if model.tab == .today {
+                Text("我的计划").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if model.day == model.today {
+                    IconButton(icon: "camera.viewfinder", title: "拍照记餐") { model.openMeal(ai: true) }
+                }
+            } else if model.tab == .journal {
                 Button { model.editor = .day } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
-                            Text(model.tab == .today && model.day != model.today ? model.day.label : model.tab.rawValue)
-                                .font(.largeTitle.bold())
+                            Text(model.tab.rawValue).font(.largeTitle.bold())
                             Image(systemName: "chevron.down").font(.subheadline.bold()).foregroundStyle(.secondary)
                         }
                         Text("\(model.day.iso.replacingOccurrences(of: "-", with: "."))  ·  星期\(model.day.weekdayName)")
@@ -92,6 +103,35 @@ struct RootView: View {
             IconButton(icon: "slider.horizontal.3", title: "设置") { model.editor = .settings }
         }
         .padding(.horizontal, 3)
+    }
+
+    private var dailyHeading: some View {
+        HStack(spacing: 8) {
+            Button { model.editor = .day } label: {
+                HStack(spacing: 7) {
+                    Text(model.day == model.today ? "今天" : model.day.label).font(.title2.bold())
+                    Image(systemName: "chevron.down").font(.footnote.bold()).foregroundStyle(.secondary)
+                    if model.day == model.today {
+                        Text("\(model.day.label) · 周\(model.day.weekdayName)")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else if model.day.year != model.today.year {
+                        Text("\(String(model.day.year))年").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("选择日期，\(model.day.fullLabel)")
+            .accessibilityIdentifier("date.open")
+            Spacer(minLength: 0)
+            if model.day != model.today {
+                Button("回到今天") { model.day = model.today }
+                    .font(.footnote.bold()).padding(.horizontal, 12)
+                    .frame(minHeight: 44).liquid(interactive: true).buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 3)
+        .padding(.vertical, -6)
     }
 
     private var dock: some View {
@@ -181,6 +221,7 @@ private struct DateStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(date.fullLabel)\(hasEntry ? "，有记录" : "")")
+                .accessibilityIdentifier("date.offset.\(date.distance(to: model.today))")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }

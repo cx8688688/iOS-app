@@ -76,7 +76,18 @@ final class CompactLayoutTests: XCTestCase {
             day: day, age: 39, sex: .female, waist: 84, pulse: 72, pulseDays: 6,
             frequency: .several, effort: .moderate, halfHour: true
         )
+        let lifestyle = LifestyleCheck(
+            day: day, age: 39, sex: .female, heightCm: 170,
+            readings: [.waist: .init(value: 82, source: .manual, date: day),
+                       .pulse: .init(value: 65, source: .health, date: day, days: 6),
+                       .sleep: .init(value: 7.8, source: .health, date: day),
+                       .oxygen: .init(value: 40.5, source: .health, date: day)],
+            habit: item.habit
+        )
         let views = [
+            AnyView(LifestyleResultCard(entry: lifestyle, previous: nil)),
+            AnyView(LifestyleFactors(entry: lifestyle)),
+            AnyView(LifestyleTrend(records: [lifestyle], end: date)),
             AnyView(WellbeingShortcuts(profile: .constant(BodyProfile())).environmentObject(WellbeingStore())),
             AnyView(MindTrendCard(trend: data, feeling: .constant(.stress), days: .constant(28))
                 .environmentObject(HealthKitService())),

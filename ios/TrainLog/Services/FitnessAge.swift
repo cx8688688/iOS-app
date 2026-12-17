@@ -60,14 +60,9 @@ struct FitnessCheck: Identifiable, Codable, Equatable {
         && (frequency == .rarely ? effort == nil && halfHour == nil : effort != nil && halfHour != nil)
     }
 
-    var activityIndex: Double {
-        frequency.weight * (effort?.weight ?? 0) * (halfHour == true ? 1.5 : 1)
-    }
-
-    var activityLabel: String {
-        guard let effort, let halfHour else { return "每周不到 1 次" }
-        return "每周\(frequency.label) · \(halfHour ? "至少 30 分钟" : "不足 30 分钟") · \(effort.label)"
-    }
+    var habit: FitnessHabit { FitnessHabit(frequency: frequency, halfHour: halfHour, effort: effort) }
+    var activityIndex: Double { habit.index }
+    var activityLabel: String { habit.label }
 
     var estimate: FitnessAge? {
         guard isValid else { return nil }
@@ -96,12 +91,20 @@ struct FitnessAge: Equatable {
         }
     }
 
+    private static func values(for sex: BiologicalSex) -> [Double] {
+        sex == .male
+            ? [54.4, 49.1, 47.2, 42.6, 39.2, 35.3]
+            : [43.0, 40.0, 38.4, 34.4, 31.1, 28.3]
+    }
+
+    static func referenceOxygen(age: Int, sex: BiologicalSex) -> Double {
+        values(for: sex)[max(0, min(5, age / 10 - 2))]
+    }
+
     init?(peak: Double, sex: BiologicalSex) {
         guard peak.isFinite, peak > 0 else { return nil }
         self.peak = peak
-        let reference = sex == .male
-            ? [54.4, 49.1, 47.2, 42.6, 39.2, 35.3]
-            : [43.0, 40.0, 38.4, 34.4, 31.1, 28.3]
+        let reference = Self.values(for: sex)
         if peak > reference[0] {
             years = 25
             boundary = .younger
@@ -118,22 +121,49 @@ struct FitnessAge: Equatable {
 }
 
 struct FitnessDraft: Equatable {
-    var waist = ""
-    var pulse = ""
-    var pulseDays = 0
+    private(set) var inputs = [LifestyleMetric: String]()
+    private(set) var sources = [LifestyleMetric: LifestyleReading]()
+    private var edited = Set<LifestyleMetric>()
     var frequency: ExerciseFrequency?
     var effort: ExerciseEffort?
     var halfHour: Bool?
 
-    init(previous: FitnessCheck? = nil, today: LocalDay) {
-        guard let previous else { return }
-        waist = String(format: "%.1f", previous.waist)
-        frequency = previous.frequency
-        effort = previous.effort
-        halfHour = previous.halfHour
-        if previous.day == today {
-            pulse = String(format: "%.1f", previous.pulse)
-            pulseDays = previous.pulseDays
+    init(previous: FitnessCheck? = nil, today: LocalDay, last: LifestyleCheck? = nil) {
+        if let last, last.day <= today {
+            apply(last.readings, on: today)
+            frequency = last.habit?.frequency
+            effort = last.habit?.effort
+            halfHour = last.habit?.halfHour
+        } else if let previous, previous.day <= today {
+            apply([
+                .waist: LifestyleReading(value: previous.waist, source: .manual, date: previous.day),
+                .pulse: LifestyleReading(
+                    value: previous.pulse, source: previous.pulseDays > 0 ? .health : .manual,
+                    date: previous.day, days: previous.pulseDays
+                )
+            ], on: today)
+            frequency = previous.frequency
+            effort = previous.effort
+            halfHour = previous.halfHour
+        }
+    }
+
+    mutating func apply(_ values: [LifestyleMetric: LifestyleReading], on day: LocalDay) {
+        for (metric, reading) in values where metric != .habit && !edited.contains(metric) {
+            guard reading.valid(for: metric, on: day) else { continue }
+            if let source = sources[metric], source.date > reading.date ||
+                (source.date == day && source.source == .manual) { continue }
+            inputs[metric] = metric.format(reading.value)
+            sources[metric] = reading
+        }
+    }
+
+    subscript(_ metric: LifestyleMetric) -> String {
+        get { inputs[metric] ?? "" }
+        set {
+            edited.insert(metric)
+            inputs[metric] = newValue
+            sources[metric] = nil
         }
     }
 
@@ -146,14 +176,31 @@ struct FitnessDraft: Equatable {
         return (value * 10).rounded() / 10
     }
 
-    func check(profile: BodyProfile, day: LocalDay) -> FitnessCheck? {
-        guard profile.hasProfile, let waist = Self.number(waist), let pulse = Self.number(pulse),
-              let frequency else { return nil }
-        let record = FitnessCheck(
-            day: day, age: profile.age, sex: profile.sex,
-            waist: waist, pulse: pulse, pulseDays: pulseDays, frequency: frequency,
-            effort: frequency == .rarely ? nil : effort, halfHour: frequency == .rarely ? nil : halfHour
+    func invalid(_ metric: LifestyleMetric) -> Bool {
+        let text = self[metric].trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return false }
+        guard let x = Self.number(text), metric.range.contains(x) else { return true }
+        return metric == .steps && x.rounded() != x
+    }
+
+    var habit: FitnessHabit? {
+        guard let frequency else { return nil }
+        let entry = FitnessHabit(frequency: frequency, halfHour: frequency == .rarely ? nil : halfHour,
+                                 effort: frequency == .rarely ? nil : effort)
+        return entry.valid ? entry : nil
+    }
+
+    func snapshot(profile: BodyProfile, day: LocalDay) -> LifestyleCheck? {
+        guard profile.hasProfile, FitnessCheck.ages.contains(profile.age),
+              !inputs.keys.contains(where: invalid), frequency == nil || habit != nil else { return nil }
+        var readings: [LifestyleMetric: LifestyleReading] = [:]
+        for (metric, string) in inputs {
+            guard let value = Self.number(string) else { continue }
+            readings[metric] = sources[metric] ?? LifestyleReading(value: value, source: .manual, date: day)
+        }
+        return LifestyleCheck(
+            day: day, age: profile.age, sex: profile.sex, heightCm: profile.heightCm,
+            readings: readings, habit: habit
         )
-        return record.estimate == nil ? nil : record
     }
 }

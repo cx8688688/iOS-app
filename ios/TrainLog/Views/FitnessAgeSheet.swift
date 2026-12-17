@@ -1,25 +1,50 @@
+import SwiftData
 import SwiftUI
 
 struct FitnessAgeSheet: View {
     @EnvironmentObject private var store: WellbeingStore
     @EnvironmentObject private var health: HealthKitService
     @Environment(\.recordDay) private var recordDay
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw == "completed" })
+    private var sessions: [WorkoutSession]
     @Binding var profile: BodyProfile
     @State private var draft = FitnessDraft(today: LocalDay(Date()))
     @State private var original = FitnessDraft(today: LocalDay(Date()))
     @State private var editing = false
+    @State private var prepared = false
     @State private var showProfile = false
     @State private var failed = false
     @State private var overwrite = false
-    @State private var deletion: FitnessCheck?
-    @FocusState private var focus: Field?
+    @State private var deletion: Removal?
+    @State private var refresh = UUID()
+    @State private var authorize = false
+    @State private var filling = false
+    @State private var notice: String?
+    @FocusState private var focus: LifestyleMetric?
 
-    private enum Field { case waist, pulse }
+    private struct Removal {
+        let day: LocalDay
+        let legacy: Bool
+    }
+
+    private struct ReadKey: Equatable {
+        let day: LocalDay
+        let age: Int?
+        let refresh: UUID
+    }
+
     private var today: LocalDay { LocalDay(recordDay) }
-    private var records: [FitnessCheck] { store.journal.assessments }
-    private var latest: FitnessCheck? { records.first }
-    private var candidate: FitnessCheck? { draft.check(profile: profile, day: today) }
-    private var dirty: Bool { draft != original }
+    private var records: [LifestyleCheck] { store.journal.lifestyleChecks }
+    private var legacy: [FitnessCheck] { store.journal.assessments }
+    private var latest: LifestyleCheck? { records.first(where: { $0.day <= today }) }
+    private var showEditor: Bool { editing || latest == nil }
+    private var eligible: Bool { profile.hasProfile && FitnessCheck.ages.contains(profile.age) }
+    private var candidate: LifestyleCheck? { draft.snapshot(profile: profile, day: today) }
+    private var dirty: Bool { showEditor && draft != original }
+    private var readKey: ReadKey {
+        ReadKey(day: today, age: showEditor && eligible ? profile.age : nil, refresh: refresh)
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,24 +52,31 @@ struct FitnessAgeSheet: View {
                 AppTheme.background
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        if let latest, !editing {
+                        if let latest, !showEditor {
                             result(latest)
                         } else {
                             intro
                             profileRow
-                            if profile.hasProfile && FitnessCheck.ages.contains(profile.age) {
-                                measurements
+                            if eligible {
+                                automaticFill
+                                fields("基础指标", [.waist, .pulse])
                                 exercise
-                                saveButton
+                                fields("睡眠与日常活动", [.sleep, .regularity, .steps])
+                                fields("每周训练", [.lowZone, .highZone, .strength])
+                                fields("心肺与身体成分", [.oxygen, .fat])
                             }
                         }
+                        if !legacy.isEmpty && (!showEditor || latest == nil) { legacyRecords }
                         method
                     }
                     .padding()
                     .disabled(store.busy)
                 }
-                .id(latest != nil && !editing)
+                .id(showEditor)
                 .scrollDismissesKeyboard(.immediately)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if showEditor && eligible && focus == nil { saveButton }
+                }
             }
             .navigationTitle("身体年龄")
             .navigationBarTitleDisplayMode(.inline)
@@ -55,17 +87,20 @@ struct FitnessAgeSheet: View {
                     Button("收起键盘") { focus = nil }
                 }
             }
+            .task(id: readKey) { await prefill() }
             .sheet(isPresented: $showProfile) { BodyProfileSheet(profile: $profile) }
             .alert("更新今天的评估？", isPresented: $overwrite) {
                 Button("取消", role: .cancel) {}
                 Button("更新", role: .destructive) { save() }
-            } message: { Text("每天保留一份，更新后会替换同一天的旧结果。") }
+            } message: { Text("每天保留一份生活方式评估，更新会替换今天的旧结果。旧版心肺记录单独保留。") }
             .alert("删除这次评估？", isPresented: Binding(
                 get: { deletion != nil }, set: { if !$0 { deletion = nil } }
-            ), presenting: deletion) { entry in
+            ), presenting: deletion) { item in
                 Button("取消", role: .cancel) {}
-                Button("删除", role: .destructive) { remove(entry) }
-            } message: { entry in Text("\(entry.day.label)的输入和结果将一起删除。") }
+                Button("删除", role: .destructive) { remove(item) }
+            } message: { item in
+                Text("\(item.day.label)的\(item.legacy ? "旧版心肺" : "生活方式")评估将从本机删除。苹果健康记录不受影响。")
+            }
             .alert("未能更新评估", isPresented: $failed) {
                 Button("好", role: .cancel) {}
             } message: { Text("原记录和输入已保留。请解锁设备并检查剩余空间后重试。") }
@@ -75,10 +110,14 @@ struct FitnessAgeSheet: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("估算体能年龄", systemImage: "figure.run").font(.headline)
-            Text("结合年龄、性别、腰围、静息心率和运动习惯，看看你的心肺体能接近哪个年龄段。")
+            Label("生活方式参考年龄", systemImage: "leaf.fill").font(.headline)
+            Text("用睡眠、活动、心肺和身体数据做对照。至少填 2 类、3 项，缺项可留空。")
                 .font(.subheadline)
-            Text("仅作运动记录参考，无法测量生物年龄或判断健康风险。")
+            if let previous = latest?.day ?? legacy.first?.day {
+                Text("已带入 \(previous.shortLabel) 的记录。请核对沿用值，不适用时可直接清空。")
+                    .font(.footnote)
+            }
+            Text("仅作习惯记录，不能测量生物年龄或衰老速度。")
                 .font(.footnote).foregroundStyle(WellbeingStyle.teal)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,51 +134,62 @@ struct FitnessAgeSheet: View {
                 HStack {
                     Label("身体档案", systemImage: "person.text.rectangle").font(.headline)
                     Spacer()
-                    Text(profile.hasProfile ? "\(profile.sex.displayName) · \(profile.age) 岁" : "先确认档案")
+                    Text(profile.hasProfile ? "\(profile.sex.displayName) · \(profile.age) 岁 · \(Int(profile.heightCm)) cm" : "先确认档案")
                         .font(.subheadline)
                     Image(systemName: "chevron.right").font(.caption.bold())
                 }
             }
             .accessibilityIdentifier("fitness.profile")
             if !profile.hasProfile {
-                Text("请先核对年龄和性别，示例档案不参与计算。")
+                Text("请先核对年龄、性别和身高，示例档案不参与计算。")
                     .font(.footnote).foregroundStyle(.secondary)
-            } else if !FitnessCheck.ages.contains(profile.age) {
-                Text("本版仅为 20 至 79 岁的成年人提供估算。")
-                    .font(.footnote).foregroundStyle(.secondary)
+            } else if !eligible {
+                Text("本版仅为 20 至 79 岁的成年人提供估算。").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .glassCard()
     }
 
-    private var measurements: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("身体指标").font(.headline)
-            if let latest, latest.day != today {
-                Text("已带入上次的腰围与运动习惯，请核对后重新填写静息心率。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            measurement("腰围", value: $draft.waist, unit: "cm", field: .waist, range: FitnessCheck.waistRange)
-            Divider()
-            measurement("静息心率", value: Binding(
-                get: { draft.pulse }, set: { draft.pulse = $0; draft.pulseDays = 0 }
-            ), unit: "次/分", field: .pulse, range: FitnessCheck.pulseRange)
-            let average = health.snapshot.restingAverage
-            if let bpm = average.value, FitnessCheck.pulseRange.contains(bpm) {
+    private var automaticFill: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if health.isAvailable {
                 Button {
                     focus = nil
-                    draft.pulse = String(format: "%.1f", bpm)
-                    draft.pulseDays = average.count
+                    authorize = !health.hasRequestedLifestyle
+                    refresh = UUID()
                 } label: {
-                    Label("使用近 7 日均值 \(String(format: "%.1f", bpm))（\(average.count) 天）", systemImage: "heart.fill")
-                        .font(.subheadline.weight(.medium))
+                    HStack {
+                        Label(health.hasRequestedLifestyle ? "刷新苹果健康数据" : "从苹果健康自动填入", systemImage: "heart.text.square.fill")
+                            .font(.headline)
+                        Spacer()
+                        if filling { ProgressView() }
+                    }
+                    .frame(minHeight: 30)
                 }
-                .accessibilityIdentifier("fitness.usePulse")
+                .disabled(filling)
+                .accessibilityIdentifier("fitness.read")
+                Text("可选读睡眠、静息心率、步数、腰围、体脂、最大摄氧量、训练与训练心率。仅在本机填表，不写回健康，不发给 AI。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            if draft.pulseDays > 0 {
-                Text("已选苹果健康均值，保存时仅在本机保留数值和天数。").font(.caption).foregroundStyle(.secondary)
-            } else if average.value == nil {
-                Text("可手动填入静息心率，或在「今日状态」连接苹果健康后选用均值。")
+            if let notice {
+                Text(notice).font(.footnote).foregroundStyle(WellbeingStyle.teal)
+            }
+        }
+        .glassCard()
+    }
+
+    private func fields(_ title: String, _ metrics: [LifestyleMetric]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            ForEach(metrics) { metric in
+                if metric != metrics.first { Divider() }
+                field(metric)
+            }
+            if metrics.contains(.regularity) {
+                Text("入睡波动是近 7 晚入睡时刻的标准差，单位为分钟。没有记录可留空。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if metrics.contains(.lowZone) {
+                Text("统计此前 7 个完整自然日。心率分区为估算，填写时请排除已计入力量训练的时长。")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -147,32 +197,53 @@ struct FitnessAgeSheet: View {
         .glassCard()
     }
 
-    private func measurement(
-        _ label: String, value: Binding<String>, unit: String, field: Field, range: ClosedRange<Double>
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(label).font(.subheadline.weight(.medium))
-                Spacer(minLength: 4)
-                TextField("填写", text: value)
-                    .keyboardType(.decimalPad).focused($focus, equals: field)
-                    .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 108)
-                    .accessibilityLabel("\(label)，\(unit)")
-                    .accessibilityIdentifier(field == .waist ? "fitness.waist" : "fitness.pulse")
-                Text(unit).font(.footnote).foregroundStyle(.secondary)
+    private func field(_ metric: LifestyleMetric) -> some View {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(alignment: .leading, spacing: 4) {
+            layout {
+                HStack(spacing: 6) {
+                    Image(systemName: metric.icon).foregroundStyle(metric.group.ink).frame(width: 22)
+                    Text(metric.title).font(.subheadline.weight(.medium))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) {
+                    TextField("选填", text: Binding(get: { draft[metric] }, set: { draft[metric] = $0 }))
+                        .keyboardType(metric == .steps ? .numberPad : .decimalPad)
+                        .focused($focus, equals: metric)
+                        .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder)
+                        .frame(width: 84)
+                        .accessibilityLabel("\(metric.title)，\(metric.unit)")
+                        .accessibilityIdentifier("fitness.\(metric.rawValue)")
+                    Text(metric.unit).font(.footnote).foregroundStyle(.secondary)
+                }
             }
-            if !value.wrappedValue.isEmpty && FitnessDraft.number(value.wrappedValue).map(range.contains) != true {
-                Text("请核对输入，支持 \(Int(range.lowerBound)) 至 \(Int(range.upperBound)) \(unit)。")
+            if draft.invalid(metric) {
+                Text("请填 \(metric.range.lowerBound.formatted()) 至 \(metric.range.upperBound.formatted()) \(metric.unit)\(metric == .steps ? "，步数用整数" : "")。")
                     .font(.caption).foregroundStyle(AppTheme.failureRed)
+            } else if let source = draft.sources[metric] {
+                Text((source.date == today ? "" : "沿用 · ") + source.origin(on: today))
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
     private var exercise: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("平时怎样运动？").font(.headline)
-            Text("按日常习惯选择，包含没有在 Vigor 记录的运动。").font(.footnote).foregroundStyle(.secondary)
+            HStack {
+                Text("平时怎样运动？").font(.headline)
+                Spacer()
+                if draft.frequency != nil {
+                    Button("清空") {
+                        draft.frequency = nil
+                        draft.halfHour = nil
+                        draft.effort = nil
+                    }
+                    .font(.subheadline)
+                }
+            }
+            Text("选填。与腰围、静息心率一起用于心肺对照。已有每周训练时长时，问卷不会重复加减岁数。")
+                .font(.footnote).foregroundStyle(.secondary)
             choices("每周频率", options: ExerciseFrequency.allCases, selection: $draft.frequency,
                     label: { $0.label })
             if let frequency = draft.frequency, frequency != .rarely {
@@ -213,19 +284,24 @@ struct FitnessAgeSheet: View {
     }
 
     private var saveButton: some View {
-        VStack(spacing: 8) {
-            if let entry = candidate, let value = entry.estimate {
-                Text(entry == latest ? "今天已保存 · \(value.label)" : "预估\(value.label) · 尚未保存")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(WellbeingStyle.teal)
-                if let latest, entry != latest, let prior = latest.estimate {
-                    Text("上次评估 \(latest.day.shortLabel) · \(prior.label)").font(.footnote).foregroundStyle(.secondary)
+        let preview = candidate
+        return VStack(spacing: 6) {
+            Group {
+                if let entry = preview, entry.valid {
+                    Text(entry == latest ? "今天已保存 · \(entry.label)" : "预估 \(entry.label) · 已计入 \(entry.metrics.count) 项")
+                        .foregroundStyle(WellbeingStyle.teal)
+                } else if draft.inputs.keys.contains(where: draft.invalid) {
+                    Text("请先更正标红的数值和单位。").foregroundStyle(AppTheme.failureRed)
+                } else if draft.frequency != nil && draft.habit == nil {
+                    Text("请补全运动习惯，或清空这份可选问卷。")
+                } else if let preview, preview.hasCoverage {
+                    Text("请检查身体档案和每周训练总时长。")
+                } else {
+                    Text("已计入 \(preview?.metrics.count ?? 0) 项，至少需要 2 类、3 项。")
                 }
-            } else if draft.frequency != nil, FitnessDraft.number(draft.waist) != nil,
-                      FitnessDraft.number(draft.pulse) != nil,
-                      draft.frequency == .rarely || (draft.halfHour != nil && draft.effort != nil) {
-                Text("这组数据超出可估算范围，请核对数值和单位。").font(.footnote)
             }
+            .font(.footnote.weight(.medium))
+            .multilineTextAlignment(.center)
             Button {
                 focus = nil
                 if latest?.day == today { overwrite = true } else { save() }
@@ -234,42 +310,58 @@ struct FitnessAgeSheet: View {
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(candidate == nil || candidate == latest)
+            .disabled(store.busy || filling || preview?.valid != true || preview == latest)
             .accessibilityIdentifier("fitness.save")
         }
+        .padding(.horizontal).padding(.vertical, 9)
+        .background(.regularMaterial)
     }
 
-    private func result(_ entry: FitnessCheck) -> some View {
-        VStack(spacing: 14) {
-            FitnessResultCard(entry: entry, previous: records.dropFirst().first)
+    private func result(_ entry: LifestyleCheck) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            LifestyleResultCard(entry: entry, previous: records.first { $0.day < entry.day })
             Button {
-                let start = FitnessDraft(previous: entry, today: today)
-                draft = start
-                original = start
+                focus = nil
+                beginDraft()
                 editing = true
             } label: {
-                Text(entry.day == today ? "修改今天的评估" : "重新评估")
+                Text(entry.day == today ? "修改今天的评估" : "评估今天的生活方式")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("fitness.edit")
+            LifestyleFactors(entry: entry)
+            LifestyleTrend(records: records, end: recordDay)
+            cardio(entry)
+            AIQuestionCard(placeholder: "例如，睡眠规律和时长有什么区别？")
             VStack(alignment: .leading, spacing: 10) {
                 Text("评估记录").font(.headline)
                 ForEach(records) { record in
                     Divider()
                     DisclosureGroup {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("档案 \(record.sex.displayName) · \(record.age) 岁 · 腰围 \(String(format: "%.1f", record.waist)) cm")
-                            Text("静息心率 \(String(format: "%.1f", record.pulse)) 次/分 · \(record.pulseDays == 0 ? "手填" : "苹果健康 \(record.pulseDays) 天均值")")
-                            Text(record.activityLabel)
-                            Button("删除这次评估", role: .destructive) { deletion = record }
+                            Text("档案 \(record.sex.displayName) · \(record.age) 岁 · \(Int(record.heightCm)) cm")
+                            ForEach(record.effects) { item in
+                                HStack {
+                                    Text(item.metric.title)
+                                    Spacer()
+                                    if let value = record.readings[item.metric]?.value {
+                                        Text("\(item.metric.format(value)) \(item.metric.unit)")
+                                    }
+                                    Text(item.label).bold()
+                                }
+                            }
+                            if let habit = record.habit { Text(habit.label) }
+                            Button("删除这次评估", role: .destructive) {
+                                deletion = Removal(day: record.day, legacy: false)
+                            }
                         }
                         .font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                     } label: {
                         HStack {
                             Text(record.day.label)
                             Spacer()
-                            Text(record.estimate?.label ?? "")
+                            Text(record.label).bold()
                         }
                         .font(.subheadline)
                     }
@@ -279,31 +371,136 @@ struct FitnessAgeSheet: View {
         }
     }
 
+    private func cardio(_ entry: LifestyleCheck) -> some View {
+        let estimated = entry.heartCheck?.estimate
+        let oxygen = entry.readings[.oxygen]
+        return VStack(alignment: .leading, spacing: 10) {
+            Label("心肺体能对照", systemImage: "lungs.fill").font(.headline)
+            if let value = oxygen?.value ?? estimated?.peak {
+                let mean = entry.referenceOxygen
+                let title = oxygen == nil ? "问卷估算峰值摄氧量" : "最大摄氧量"
+                Text("\(title) · \(String(format: "%.1f", value)) mL/kg/min")
+                    .font(.subheadline.bold())
+                Text("档案年龄组均值 \(String(format: "%.1f", mean))，差值 \(String(format: "%+.1f", value - mean)) mL/kg/min。")
+                    .font(.subheadline)
+                if let estimate = estimated {
+                    let source = oxygen == nil ? "心肺体能年龄" : "另按问卷估算 \(String(format: "%.1f", estimate.peak)) mL/kg/min"
+                    Text("\(source) · \(estimate.label)").font(.subheadline).foregroundStyle(WellbeingStyle.teal)
+                    if estimate.boundary != nil {
+                        Text("问卷结果超出年龄参考表，只显示边界，不限制上方生活方式参考年龄。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Text("心肺对照独立显示。问卷估算的摄氧量不会再换算成加减岁数。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("填入最大摄氧量可与年龄组对照，补全腰围、静息心率和运动问卷可查看体能估算。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
+    }
+
+    private var legacyRecords: some View {
+        DisclosureGroup("旧版心肺评估 · \(legacy.count) 次") {
+            VStack(spacing: 12) {
+                Text("保留当时的输入和算法，不计入生活方式周趋势。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                ForEach(legacy) { entry in
+                    DisclosureGroup("\(entry.day.label) · \(entry.estimate?.label ?? "")") {
+                        FitnessResultCard(entry: entry, previous: legacy.first { $0.day < entry.day })
+                        Button("删除此旧版记录", role: .destructive) {
+                            deletion = Removal(day: entry.day, legacy: true)
+                        }
+                    }
+                }
+            }
+            .padding(.top, 8)
+        }
+        .glassCard()
+    }
+
     private var method: some View {
         VStack(alignment: .leading, spacing: 10) {
             DisclosureGroup("如何计算与参考来源") {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("采用挪威 HUNT 研究的分性别公式，用年龄、腰围、静息心率和运动指数估算峰值摄氧量。运动指数由频率、时长与强度相乘。每周不到一次或强度轻松时，此项按 0 计算。")
-                    Text("Vigor 用 25、35、45、55、65、75 岁代表研究中从 20 多岁到 70 岁以上的六组人群，在相邻组的平均摄氧量之间做线性换算，取整显示。超过两端只标边界。")
-                    Text("研究来自挪威健康成人。个体差异、测量方式和人群差异会影响估算。苹果健康近 7 个完整自然日的静息心率均值可作为近似输入。此年龄换算未经临床验证，不能用于诊断或决定运动强度。")
-                    if let model = URL(string: "https://pubmed.ncbi.nlm.nih.gov/21502897/"),
-                       let table = URL(string: "https://doi.org/10.1371/journal.pone.0064319"),
-                       let survey = URL(string: "https://rosap.ntl.bts.gov/view/dot/42285/dot_42285_DS1.pdf#page=15") {
-                        Link("HUNT 预测模型 · Nes 等", destination: model)
-                        Link("运动指数编码 · 第 15 页", destination: survey)
-                        Link("分年龄参考值 · Loe 等，表 2", destination: table)
+                    Text("生活方式参考年龄 v1")
+                        .font(.subheadline.bold())
+                    Text("按档案年龄加上各项调整。先把每项四舍五入到 0.1 岁，再相加。小数便于核对变化，不代表测量精度。每项系数和上限由 Vigor 自定，未经过临床验证。展开影响因素可看具体规则。")
+                    Text("睡眠统计近 7 晚 18 时到次日中午的已睡时段，重叠只算一次。按入睡时刻计算波动时只用睡眠达到 2 小时的夜晚。步数、静息心率和训练使用昨天结束的 7 个完整自然日，均值只计有记录的日期。腰围、体脂、最大摄氧量优先取近 90 天内的最新记录。")
+                    Text("Z1–Z3 与 Z4–Z5 以估计最大心率（208 − 0.7 × 档案年龄）的 80% 分开，可能与手表自定义分区不同。只统计非力量训练中相邻心率间隔不超过 30 秒的时段，跳过暂停，累计不足 1 分钟不填。Vigor 计时完练与苹果健康力量训练按时间去重。")
+                    Text("运动问卷指数 = 频率（0、1、2、3）× 时长（1、1.5）× 强度（0、5、10）。腰围、静息心率和指数用于 HUNT 心肺估算。按挪威研究分组，在 25 至 75 岁的代表点间换算。个人差异可能很大。")
+                    Text("睡眠、运动和心肺资料仅供选择参考点。各项加减岁数是应用规则，请勿据此诊断或调整用药、训练强度。")
+                    ForEach(Self.references, id: \.url) { item in
+                        if let url = URL(string: item.url) { Link(item.label, destination: url) }
                     }
                 }
                 .font(.footnote).padding(.top, 8)
             }
-            Text("心理自评与睡眠不参与年龄换算。记录保存在本机，不发给 AI。已请求系统排除备份，换机或卸载后可能无法恢复。")
+            Text("记录仅保存在本机，不发给 AI。已请求系统排除备份，换机或卸载后可能无法恢复。")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .glassCard()
     }
 
+    private static let references: [(label: String, url: String)] = [
+        ("睡眠时长与规律 · 美国心脏协会", "https://www.heart.org/en/healthy-living/healthy-lifestyle/sleep/what-is-good-sleep-and-how-much-do-i-need"),
+        ("入睡时间波动 · MESA 研究", "https://pubmed.ncbi.nlm.nih.gov/32138974/"),
+        ("身体活动 · 世界卫生组织", "https://www.who.int/europe/news-room/fact-sheets/item/physical-activity"),
+        ("日均步数 · 系统综述", "https://pubmed.ncbi.nlm.nih.gov/40713949/"),
+        ("最大心率估计 · Tanaka 等", "https://pubmed.ncbi.nlm.nih.gov/11153730/"),
+        ("HUNT 预测模型 · Nes 等", "https://pubmed.ncbi.nlm.nih.gov/21502897/"),
+        ("运动指数编码 · 第 15 页", "https://rosap.ntl.bts.gov/view/dot/42285/dot_42285_DS1.pdf#page=15"),
+        ("分年龄参考值 · Loe 等，表 2", "https://doi.org/10.1371/journal.pone.0064319"),
+        ("体脂分组 · Gallagher 等", "https://pubmed.ncbi.nlm.nih.gov/10966886/"),
+        ("腰高比 · NICE", "https://www.nice.org.uk/guidance/ng246/chapter/Identifying-and-assessing-overweight-obesity-and-central-adiposity")
+    ]
+
+    private func beginDraft() {
+        let seed = FitnessDraft(previous: legacy.first, today: today, last: latest)
+        draft = seed
+        original = seed
+        notice = nil
+        prepared = true
+    }
+
+    @MainActor
+    private func prefill() async {
+        guard showEditor else { return }
+        if !prepared { beginDraft() }
+        let token = readKey
+        guard let age = token.age else { filling = false; return }
+        filling = true
+        defer { if !Task.isCancelled { filling = false } }
+        if authorize {
+            authorize = false
+            do { try await health.requestLifestyleRead() }
+            catch {
+                if !Task.isCancelled { notice = "未完成健康授权。保留现有输入，可重试或手动填写。" }
+                return
+            }
+        }
+        let now = Date()
+        guard let week = LifestyleSummary.week(before: now), LocalDay(now) == token.day else { return }
+        let local = sessions.compactMap { session -> DateInterval? in
+            guard let end = session.endedAt, end > session.startedAt, end > week.start, session.startedAt < week.end,
+                  session.exercises.contains(where: { $0.sets.contains(where: \.isCompleted) }) else { return nil }
+            return DateInterval(start: session.startedAt, end: end)
+        }
+        let readings = await health.lifestyleReadings(asOf: now, age: age, localStrength: local)
+        guard !Task.isCancelled, readKey == token, showEditor else { return }
+        draft.apply(readings, on: token.day)
+        original.apply(readings, on: token.day)
+        if !readings.isEmpty {
+            notice = "读取到 \(readings.count) 项。手动修改优先，请核对来源和日期。"
+        } else if health.hasRequestedLifestyle {
+            notice = "没有读到可用记录。可在健康 App 检查记录与读取权限，或手动填写。"
+        }
+    }
+
     private func save() {
-        guard let entry = candidate else { return }
+        guard let entry = candidate, entry.valid, !filling, !store.busy, entry.day == LocalDay(Date()) else { return }
         Task {
             do {
                 try await store.update { $0.put(entry) }
@@ -312,11 +509,14 @@ struct FitnessAgeSheet: View {
         }
     }
 
-    private func remove(_ entry: FitnessCheck) {
+    private func remove(_ item: Removal) {
         Task {
             do {
-                try await store.update { $0.removeAssessment(on: entry.day) }
-                reset()
+                try await store.update { journal in
+                    if item.legacy { journal.removeAssessment(on: item.day) }
+                    else { journal.removeLifestyle(on: item.day) }
+                }
+                if !item.legacy || !showEditor { reset() }
             } catch { failed = true }
         }
     }
@@ -324,6 +524,8 @@ struct FitnessAgeSheet: View {
     private func reset() {
         original = FitnessDraft(today: today)
         draft = original
+        prepared = false
         editing = false
+        notice = nil
     }
 }

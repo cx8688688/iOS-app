@@ -32,7 +32,7 @@ struct WellbeingShortcuts: View {
             let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             let today = LocalDay(recordDay)
             let checked = store.journal.checkIns.contains { $0.day == today }
-            let entry = store.journal.assessments.first
+            let entry = store.journal.lifestyleChecks.first
             layout {
                 tile(
                     .mind, title: "心理状态", icon: "face.smiling.fill",
@@ -42,8 +42,8 @@ struct WellbeingShortcuts: View {
                 )
                 tile(
                     .fitness, title: "身体年龄", icon: "figure.run",
-                    action: entry?.estimate?.label ?? "估算体能年龄",
-                    caption: entry.map { "\($0.day.shortLabel) · 体能估算" } ?? "腰围 · 心率 · 运动",
+                    action: entry?.label ?? "评估生活方式",
+                    caption: entry.map { "\($0.day.shortLabel) · 参考年龄" } ?? "睡眠 · 活动 · 心肺",
                     ink: WellbeingStyle.teal, background: WellbeingStyle.mint
                 )
             }

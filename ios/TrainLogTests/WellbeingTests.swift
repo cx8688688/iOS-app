@@ -56,27 +56,27 @@ final class WellbeingTests: XCTestCase {
 
     func testNoEstimatesFromExampleProfileIncompleteOrInvalidMeasurements() throws {
         var draft = FitnessDraft(today: day)
-        draft.waist = " 82,5 "
-        draft.pulse = "60"
+        draft[.waist] = " 82,5 "
+        draft[.pulse] = "60"
         draft.frequency = .several
         var profile = BodyProfile()
-        XCTAssertNil(draft.check(profile: profile, day: day))
+        XCTAssertNil(draft.snapshot(profile: profile, day: day)?.heartCheck)
         profile.confirmed = true
-        XCTAssertNil(draft.check(profile: profile, day: day))
+        XCTAssertNil(draft.snapshot(profile: profile, day: day)?.heartCheck)
         draft.halfHour = true
         draft.effort = .moderate
-        XCTAssertNil(draft.check(profile: BodyProfile(), day: day))
-        let check = try XCTUnwrap(draft.check(profile: profile, day: day))
+        XCTAssertNil(draft.snapshot(profile: BodyProfile(), day: day)?.heartCheck)
+        let check = try XCTUnwrap(draft.snapshot(profile: profile, day: day)?.heartCheck)
         XCTAssertEqual(check.waist, 82.5)
         XCTAssertEqual(check.activityIndex, 15)
         draft.frequency = .rarely
-        let inactive = try XCTUnwrap(draft.check(profile: profile, day: day))
+        let inactive = try XCTUnwrap(draft.snapshot(profile: profile, day: day)?.heartCheck)
         XCTAssertNil(inactive.halfHour)
         XCTAssertNil(inactive.effort)
         XCTAssertEqual(inactive.activityIndex, 0)
         for input in ["NaN", "Inf", "7e1", "-55", "50.5.2", "", "0", "151"] {
-            draft.pulse = input
-            XCTAssertNil(draft.check(profile: profile, day: day))
+            draft[.pulse] = input
+            XCTAssertNil(draft.snapshot(profile: profile, day: day)?.heartCheck)
         }
         XCTAssertNil(assessment(age: 19).estimate)
         XCTAssertNil(assessment(age: 80).estimate)
@@ -85,8 +85,8 @@ final class WellbeingTests: XCTestCase {
         XCTAssertNil(assessment(pulse: 0).estimate)
         XCTAssertNil(assessment(duration: nil).estimate)
         let another = LocalDay(Date(timeIntervalSince1970: 1_750_100_000))
-        XCTAssertEqual(FitnessDraft(previous: assessment(), today: another).pulse, "")
-        XCTAssertEqual(FitnessDraft(previous: assessment(), today: day).pulseDays, 4)
+        XCTAssertEqual(FitnessDraft(previous: assessment(), today: another)[.pulse], "60.0")
+        XCTAssertEqual(FitnessDraft(previous: assessment(), today: day).sources[.pulse]?.days, 4)
     }
 
     func testSleepWindowsUseWakeDateAndAccountForDaylightSaving() throws {

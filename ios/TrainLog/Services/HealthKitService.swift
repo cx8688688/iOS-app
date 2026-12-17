@@ -4,6 +4,8 @@ import HealthKit
 @MainActor
 final class HealthKitService: ObservableObject {
     private static let requestKey = "trainlog.health.didRequest.v1"
+    private static let lifestyleKey = "trainlog.health.lifestyleRequested.v1"
+    @Published private(set) var hasRequestedLifestyle = UserDefaults.standard.bool(forKey: HealthKitService.lifestyleKey)
     private let healthStore = HKHealthStore()
     private var refreshID = UUID()
     private var metricsDay: Date?
@@ -110,7 +112,7 @@ final class HealthKitService: ObservableObject {
         let end = calendar.startOfDay(for: date)
         guard let start = calendar.date(byAdding: .day, value: -7, to: end),
               let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return [:] }
-        let cumulative = identifier == .activeEnergyBurned
+        let cumulative = identifier == .activeEnergyBurned || identifier == .stepCount
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
         let query = HKStatisticsCollectionQuery(
             quantityType: type, quantitySamplePredicate: predicate,
@@ -133,7 +135,12 @@ final class HealthKitService: ObservableObject {
     }
 
     func sleepHistory(through date: Date, count: Int) async -> [Date: Double] {
-        guard isAvailable, hasRequestedAccess, (1...28).contains(count),
+        guard hasRequestedAccess else { return [:] }
+        return await sleepNights(through: date, count: count).mapValues(\.hours)
+    }
+
+    private func sleepNights(through date: Date, count: Int) async -> [Date: LifestyleSummary.Night] {
+        guard isAvailable, (1...28).contains(count),
               let type = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return [:] }
         let windows = HealthSummary.sleepWindows(through: date, count: count)
         guard let first = windows.first, let last = windows.last else { return [:] }
@@ -150,12 +157,7 @@ final class HealthKitService: ObservableObject {
                     guard asleep.contains(sample.value), sample.endDate > sample.startDate else { return nil }
                     return DateInterval(start: sample.startDate, end: sample.endDate)
                 }
-                var result = [Date: Double]()
-                for (day, window) in windows {
-                    let night = intervals.filter { $0.start < window.end && $0.end > window.start }
-                    result[day] = HealthSummary.sleepHours(night, in: window)
-                }
-                continuation.resume(returning: result)
+                continuation.resume(returning: LifestyleSummary.nights(intervals: intervals, through: date, count: count))
             }
             healthStore.execute(query)
         }
@@ -186,5 +188,111 @@ final class HealthKitService: ObservableObject {
                        HKMetadataKeySyncVersion: 1]
         )
         try await healthStore.save(sample)
+    }
+}
+
+extension HealthKitService {
+    func requestLifestyleRead() async throws {
+        guard isAvailable else { return }
+        var reads: Set<HKObjectType> = [HKObjectType.workoutType()]
+        for id in [HKQuantityTypeIdentifier.stepCount, .waistCircumference, .bodyFatPercentage,
+                   .vo2Max, .heartRate, .restingHeartRate] {
+            if let type = HKQuantityType.quantityType(forIdentifier: id) { reads.insert(type) }
+        }
+        if let sleep = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) { reads.insert(sleep) }
+        try await healthStore.requestAuthorization(toShare: [], read: reads)
+        hasRequestedLifestyle = true
+        UserDefaults.standard.set(true, forKey: Self.lifestyleKey)
+    }
+
+    func lifestyleReadings(
+        asOf date: Date, age: Int, localStrength: [DateInterval]
+    ) async -> [LifestyleMetric: LifestyleReading] {
+        guard let week = LifestyleSummary.week(before: date) else { return [:] }
+        let day = LocalDay(date)
+        let extended = isAvailable && hasRequestedLifestyle
+        var result = [LifestyleMetric: LifestyleReading]()
+        if isAvailable && (hasRequestedAccess || extended) {
+            async let sleep = sleepNights(through: date, count: 7)
+            async let heart = previousWeek(.restingHeartRate, unit: .count().unitDivided(by: .minute()), asOf: date)
+            let steps = extended ? await previousWeek(.stepCount, unit: .count(), asOf: date) : [:]
+            result = await LifestyleSummary.daily(sleep: sleep, pulse: heart, steps: steps, on: day)
+        }
+        guard !Task.isCancelled else { return [:] }
+        if extended {
+            let since = Calendar.current.date(byAdding: .day, value: -90, to: date)
+            let oxygen = HKUnit.literUnit(with: .milli).unitDivided(by: .gramUnit(with: .kilo)).unitDivided(by: .minute())
+            let fields: [(LifestyleMetric, HKQuantityTypeIdentifier, HKUnit, Double)] = [
+                (.waist, .waistCircumference, .meterUnit(with: .centi), 1),
+                (.fat, .bodyFatPercentage, .percent(), 100),
+                (.oxygen, .vo2Max, oxygen, 1)
+            ]
+            for (metric, type, unit, scale) in fields {
+                guard !Task.isCancelled else { return [:] }
+                if let sample = await latest(type, unit: unit, since: since, until: date),
+                   sample.date <= date, metric.range.contains(sample.value * scale) {
+                    result[metric] = LifestyleReading(
+                        value: LifestyleSummary.rounded(sample.value * scale), source: .health, date: LocalDay(sample.date)
+                    )
+                }
+            }
+        }
+        let workouts = extended ? await workoutDetails(in: week) : []
+        guard !Task.isCancelled else { return [:] }
+        let training = LifestyleSummary.training(
+            workouts: workouts, localStrength: localStrength, age: age, in: week, on: day
+        )
+        return result.merging(training) { _, fresh in fresh }
+    }
+
+    private func workoutDetails(in week: DateInterval) async -> [LifestyleSummary.Workout] {
+        let range = HKQuery.predicateForSamples(withStart: week.start, end: week.end, options: [])
+        let workouts: [HKWorkout] = await lifestyleSamples(HKObjectType.workoutType(), predicate: range)
+        var results = [LifestyleSummary.Workout]()
+        for workout in workouts where workout.endDate > workout.startDate {
+            guard !Task.isCancelled else { return [] }
+            let activity = workout.workoutActivityType
+            let strength = activity == .traditionalStrengthTraining || activity == .functionalStrengthTraining
+            var item = LifestyleSummary.Workout(
+                window: DateInterval(start: workout.startDate, end: workout.endDate), strength: strength
+            )
+            var pausedAt: Date?
+            for event in (workout.workoutEvents ?? []).sorted(by: { $0.dateInterval.start < $1.dateInterval.start }) {
+                let time = event.dateInterval.start
+                switch event.type {
+                case .pause, .motionPaused: pausedAt = pausedAt ?? time
+                case .resume, .motionResumed:
+                    if let start = pausedAt, start < time {
+                        item.pauses.append(DateInterval(start: start, end: time))
+                    }
+                    pausedAt = nil
+                default: break
+                }
+            }
+            if let start = pausedAt, start < workout.endDate {
+                item.pauses.append(DateInterval(start: start, end: workout.endDate))
+            }
+            if !strength, let type = HKQuantityType.quantityType(forIdentifier: .heartRate) {
+                let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                    range, HKQuery.predicateForObjects(from: workout)
+                ])
+                let samples: [HKQuantitySample] = await lifestyleSamples(type, predicate: predicate)
+                let unit = HKUnit.count().unitDivided(by: .minute())
+                item.readings = samples.map { .init(date: $0.startDate, bpm: $0.quantity.doubleValue(for: unit)) }
+            }
+            results.append(item)
+        }
+        return results
+    }
+
+    private func lifestyleSamples<T: HKSample>(_ type: HKSampleType, predicate: NSPredicate) async -> [T] {
+        await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil
+            ) { _, samples, _ in
+                continuation.resume(returning: (samples as? [T]) ?? [])
+            }
+            healthStore.execute(query)
+        }
     }
 }

@@ -195,6 +195,7 @@ final class PreviewScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["身体档案与热量目标"].waitForExistence(timeout: 5))
         tap(app.navigationBars["身体档案与热量目标"].buttons["保存"])
         let waist = app.textFields["fitness.waist"]
+        reveal(waist, in: app)
         tap(waist)
         waist.typeText("90")
         let pulse = app.textFields["fitness.pulse"]
@@ -210,6 +211,15 @@ final class PreviewScreenshotUITests: XCTestCase {
         let effort = app.buttons["气喘出汗"]
         reveal(effort, in: app)
         tap(effort)
+        for (key, value) in [("sleep", "8"), ("regularity", "28"), ("steps", "9200"),
+                             ("lowZone", "120"), ("highZone", "20"), ("strength", "75"),
+                             ("oxygen", "48"), ("fat", "18")] {
+            let field = app.textFields["fitness.\(key)"]
+            reveal(field, in: app)
+            tap(field)
+            field.typeText(value)
+            if app.buttons["收起键盘"].isHittable { tap(app.buttons["收起键盘"]) }
+        }
         let save = app.buttons["fitness.save"]
         reveal(save, in: app)
         capture(name: "11-fitness-input")
@@ -217,7 +227,26 @@ final class PreviewScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["fitness.edit"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["fitness.result"].isHittable)
+        let firstLabel = app.staticTexts["fitness.result"].label
+        XCTAssertTrue(firstLabel.contains("."))
         capture(name: "12-fitness-age")
+        app.swipeUp()
+        capture(name: "15-factors")
+        app.swipeUp()
+        capture(name: "16-trend")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        reveal(app.buttons["wellbeing.fitness"], in: app)
+        tap(app.buttons["wellbeing.fitness"])
+        XCTAssertTrue(app.staticTexts["fitness.result"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["fitness.result"].label, firstLabel)
+        tap(app.buttons["fitness.edit"])
+        XCTAssertTrue(waist.waitForExistence(timeout: 6))
+        XCTAssertEqual(waist.value as? String, "90.0")
+        XCTAssertEqual(pulse.value as? String, "70.0")
+        XCTAssertFalse(save.isEnabled)
+        capture(name: "17-filled")
         tap(app.buttons["关闭"])
         XCTAssertTrue(app.buttons["wellbeing.fitness"].waitForExistence(timeout: 6))
     }

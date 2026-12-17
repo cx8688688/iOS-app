@@ -106,7 +106,8 @@ struct AssessmentDetailSheet: View {
     }
 }
 
-private struct AIQuestionCard: View {
+struct AIQuestionCard: View {
+    var placeholder = "例如，明天只有半小时，如何安排训练？"
     @State private var question = ""
     @State private var aiAdvice: String?
     @State private var isLoadingAI = false
@@ -115,9 +116,9 @@ private struct AIQuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("单独向 AI 提问").font(.headline)
-            Text("只发送你在下方填写的文字。苹果健康数据、心理自评、身体年龄和热量预算保留在本机。")
+            Text("仅处理你填写的问题，不附加上方数据。苹果健康、心理自评、身体年龄和热量预算保留在本机。")
                 .font(.footnote).foregroundStyle(.secondary)
-            TextField("例如，明天只有半小时，如何安排训练？", text: $question, axis: .vertical)
+            TextField(placeholder, text: $question, axis: .vertical)
                 .lineLimit(2...5)
                 .textFieldStyle(.roundedBorder)
                 .disabled(isLoadingAI)
@@ -135,6 +136,7 @@ private struct AIQuestionCard: View {
                 Text(verbatim: aiError).font(.caption).foregroundStyle(AppTheme.failureRed)
             }
             if let aiAdvice {
+                Text("AI 生成 · 仅供参考").font(.caption).foregroundStyle(.secondary)
                 Text(verbatim: aiAdvice).font(.subheadline).textSelection(.enabled)
             }
         }

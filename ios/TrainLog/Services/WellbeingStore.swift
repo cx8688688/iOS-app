@@ -5,11 +5,15 @@ struct WellbeingJournal: Codable, Equatable {
     private(set) var version = 1
     private(set) var checkIns: [CheckIn] = []
     private(set) var assessments: [FitnessCheck] = []
+    private var lifestyle: [LifestyleCheck]?
+    var lifestyleChecks: [LifestyleCheck] { lifestyle ?? [] }
 
     enum Failure: Error { case invalid, unavailable }
 
     func validate() throws {
-        guard version == 1,
+        let days = lifestyleChecks.map(\.day)
+        guard (version == 1 && lifestyle == nil) || (version == 2 && lifestyle != nil),
+              lifestyleChecks.allSatisfy(\.valid), days == days.sorted(by: >), Set(days).count == days.count,
               checkIns.allSatisfy({ $0.day.date != nil && $0.isValid }),
               assessments.allSatisfy({ $0.day.date != nil && $0.estimate != nil }),
               Set(checkIns.map(\.day)).count == checkIns.count,
@@ -29,6 +33,15 @@ struct WellbeingJournal: Codable, Equatable {
         removeAssessment(on: entry.day)
         assessments.append(entry)
         assessments.sort { $0.day > $1.day }
+    }
+
+    mutating func put(_ entry: LifestyleCheck) {
+        version = 2
+        lifestyle = (lifestyleChecks.filter { $0.day != entry.day } + [entry]).sorted { $0.day > $1.day }
+    }
+
+    mutating func removeLifestyle(on day: LocalDay) {
+        lifestyle?.removeAll { $0.day == day }
     }
 
     mutating func removeCheckIn(on day: LocalDay) {

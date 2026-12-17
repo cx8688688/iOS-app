@@ -1,0 +1,219 @@
+import Foundation
+
+struct VisitAdvice: Decodable, Sendable {
+    let mode: String
+    let price: String
+    let channel: String?
+    let how: String
+    let tip: String
+    let url: URL?
+    let lead: Int?
+    let time: String?
+    let closed: Int?
+    let alternative: String
+    let nearby: [String]
+
+    var free: Bool { mode.contains("免费") }
+    var reserved: Bool { mode.contains("预约") }
+
+    var bookingWindow: String? {
+        guard let lead else { return nil }
+        return "提前 \(lead) 天" + (time.map { " · " + $0 } ?? "")
+    }
+
+    var closureNote: String? {
+        switch closed {
+        case 1: "通常周一闭馆"
+        case 2: "通常周二闭馆"
+        case -1: "周一部分区域可能关闭"
+        default: nil
+        }
+    }
+}
+
+struct Destination: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let district: String
+    let kind: String
+    let minutes: Int
+    let tags: [String]
+    let idea: String
+    let aliases: String?
+    let image: String?
+    let walk: String?
+    let source: URL
+    let museum: URL?
+    let ticket: VisitAdvice?
+
+    var mapURL: URL? {
+        var link = URLComponents(string: "https://maps.apple.com/")
+        link?.queryItems = [URLQueryItem(name: "q", value: "北京市\(district) \(name)")]
+        return link?.url
+    }
+
+    var duration: String { Self.duration(minutes) }
+
+    static func duration(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes) 分钟" }
+        let tail = minutes % 60
+        return "\(minutes / 60) 小时" + (tail == 0 ? "" : " \(tail) 分")
+    }
+
+    func has(_ filter: String) -> Bool {
+        switch filter {
+        case "有攻略": ticket != nil
+        case "免费": ticket?.free == true
+        case "需预约": ticket?.reserved == true
+        case "两小时内": minutes <= 120
+        case "博物馆": id.hasPrefix("m") || museum != nil || kind == filter
+        default: tags.contains(filter) || kind == filter
+        }
+    }
+}
+
+struct CitySelection: Decodable, Identifiable, Sendable {
+    let title: String
+    let summary: String
+    let image: String
+    let ids: [String]
+    var id: String { title }
+}
+
+struct VisitorTip: Decodable, Identifiable, Sendable {
+    let title: String
+    let first: String
+    let second: String
+    let label: String
+    let url: URL
+    var id: String { title }
+}
+
+struct CityGuide: Decodable, Sendable {
+    enum Issue: Error, Equatable {
+        case invalidGuide, invalidPlace(String), invalidSelection(String)
+    }
+
+    struct Sources: Decodable, Sendable {
+        let scenic: URL
+        let museums: URL
+        let booking: URL
+    }
+
+    static let kinds = ["名胜古迹", "博物馆", "胡同街区", "京味美食", "乐园亲子", "长城山野", "公园花园", "城市地标", "艺术演出"]
+    static let filters = ["有攻略", "免费", "需预约", "亲子", "室内", "夜游", "摄影", "慢逛", "两小时内"]
+    static let districts = ["东城区", "西城区", "朝阳区", "海淀区", "丰台区", "石景山区", "通州区", "昌平区", "顺义区", "大兴区", "房山区", "门头沟区", "怀柔区", "平谷区", "密云区", "延庆区"]
+
+    let version: Int
+    let checked: String
+    let sources: Sources
+    let places: [Destination]
+    let themes: [CitySelection]
+    let plans: [CitySelection]
+    let tips: [VisitorTip]
+    private var lookup: [String: Int] = [:]
+    private var keywords: [String] = []
+
+    private enum CodingKeys: CodingKey {
+        case version, checked, sources, places, themes, plans, tips
+    }
+
+    var bookingOrder: [Destination] {
+        places.filter { $0.ticket?.lead != nil }
+            .sorted { ($0.ticket?.lead ?? 0) > ($1.ticket?.lead ?? 0) }
+    }
+
+    func place(_ id: String) -> Destination? {
+        guard let index = lookup[id] else { return nil }
+        return places[index]
+    }
+
+    func items(_ ids: [String]) -> [Destination] {
+        ids.compactMap(place)
+    }
+
+    func search(_ query: String = "", kind: String? = nil, district: String? = nil,
+                filters: Set<String> = []) -> [Destination] {
+        let terms = Self.normal(query).split(whereSeparator: \.isWhitespace).map(String.init)
+        var matches: [Destination] = []
+        var preferred: [Destination] = []
+        for (index, item) in places.enumerated() {
+            guard district == nil || item.district == district,
+                  kind.map(item.has) ?? true, filters.allSatisfy(item.has),
+                  terms.allSatisfy({ keywords[index].contains($0) }) else { continue }
+            if !terms.isEmpty, terms.allSatisfy({ item.name.lowercased().contains($0) }) {
+                preferred.append(item)
+            } else {
+                matches.append(item)
+            }
+        }
+        return preferred + matches
+    }
+
+    static func bundled(trails: Guidebook) throws -> Self {
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        guard let file = bundle.url(forResource: "Beijing", withExtension: "json") else {
+            throw Guidebook.Issue.missingResource
+        }
+        return try decode(Data(contentsOf: file), trails: trails)
+    }
+
+    static func decode(_ data: Data, trails: Guidebook) throws -> Self {
+        var guide = try JSONDecoder().decode(Self.self, from: data)
+        try guide.prepare(trails)
+        return guide
+    }
+
+    private static func normal(_ text: String) -> String {
+        text.folding(options: [.widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased()
+    }
+
+    private mutating func prepare(_ trails: Guidebook) throws {
+        let ids = Set(places.map(\.id))
+        let allLinks = [sources.scenic, sources.museums, sources.booking] + tips.map(\.url)
+        guard version == 1, !checked.isEmpty, !places.isEmpty, ids.count == places.count,
+              !themes.isEmpty, !plans.isEmpty, !tips.isEmpty,
+              allLinks.allSatisfy(Self.safe), Set(tips.map(\.title)).count == tips.count else {
+            throw Issue.invalidGuide
+        }
+        let groups = themes + plans
+        guard Set(groups.map(\.title)).count == groups.count else { throw Issue.invalidGuide }
+        for group in groups {
+            guard !group.title.isEmpty, !group.summary.isEmpty, !group.image.isEmpty,
+                  !group.ids.isEmpty, Set(group.ids).count == group.ids.count,
+                  Set(group.ids).isSubset(of: ids) else { throw Issue.invalidSelection(group.title) }
+        }
+        for (index, item) in places.enumerated() {
+            guard !item.id.isEmpty, !item.name.isEmpty, !item.idea.isEmpty,
+                  Self.districts.contains(item.district), Self.kinds.contains(item.kind),
+                  (1...720).contains(item.minutes), item.tags.allSatisfy(Self.filters.contains),
+                  Self.safe(item.source), item.museum.map(Self.safe) ?? true,
+                  item.walk.map({ trails.trail($0)?.cityID == "beijing" }) ?? true else {
+                throw Issue.invalidPlace(item.id)
+            }
+            if let advice = item.ticket {
+                guard !advice.mode.isEmpty, !advice.price.isEmpty, !advice.how.isEmpty, !advice.tip.isEmpty,
+                      advice.url.map(Self.safe) ?? true, advice.lead.map({ (1...60).contains($0) }) ?? true,
+                      advice.time.map({ $0.range(of: #"^([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil && advice.lead != nil }) ?? true,
+                      advice.closed.map({ [-1, 1, 2].contains($0) }) ?? true,
+                      ids.contains(advice.alternative), advice.alternative != item.id,
+                      Set(advice.nearby).count == advice.nearby.count, !advice.nearby.contains(item.id),
+                      Set(advice.nearby).isSubset(of: ids) else { throw Issue.invalidPlace(item.id) }
+            }
+            lookup[item.id] = index
+            var words = [item.name, item.aliases ?? "", item.district, item.kind, item.idea] + item.tags
+            if let advice = item.ticket {
+                words += [advice.mode, advice.channel ?? "", "攻略 门票"]
+            }
+            keywords.append(Self.normal(words.joined(separator: " ")))
+        }
+    }
+
+    private static func safe(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host != nil && url.user == nil && url.password == nil && url.port == nil
+    }
+}

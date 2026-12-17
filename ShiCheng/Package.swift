@@ -9,7 +9,7 @@ let package = Package(
             name: "ShiCheng",
             path: "Core",
             exclude: ["README.md"],
-            resources: [.process("Guidebook.json")]
+            resources: [.process("Guidebook.json"), .process("Beijing.json")]
         ),
         .testTarget(name: "ShiChengTests", dependencies: ["ShiCheng"], path: "Tests", exclude: ["README.md"])
     ]

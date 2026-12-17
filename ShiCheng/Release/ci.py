@@ -88,10 +88,14 @@ def verify_bundle(app, platform, architectures, *, expected_profile=None):
     guide = json.loads((app / "Guidebook.json").read_text(encoding="utf-8"))
     if guide != json.loads((source / "Core/Guidebook.json").read_text(encoding="utf-8")):
         raise ValueError("Guidebook does not match the checkout")
+    city = json.loads((app / "Beijing.json").read_text(encoding="utf-8"))
+    if city != json.loads((source / "Core/Beijing.json").read_text(encoding="utf-8")):
+        raise ValueError("Beijing guide does not match the checkout")
     return {
         "name": info["CFBundleDisplayName"], "bundle": info["CFBundleIdentifier"],
         "version": info["CFBundleShortVersionString"], "build": info["CFBundleVersion"],
         "platform": platform, "arch": architectures, "routes": len(guide["trails"]),
+        "destinations": len(city["places"]), "dayPlans": len(city["plans"]),
     }
 
 

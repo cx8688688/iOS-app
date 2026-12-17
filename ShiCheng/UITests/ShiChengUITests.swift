@@ -397,8 +397,82 @@ final class ShiChengUITests: XCTestCase {
         station("什刹海银锭桥")
     }
 
+    func testCityGuideAndPlanPersistAcrossRelaunch() {
+        app.launch()
+        XCTAssertTrue(element("guide.list").waitForExistence(timeout: 10))
+        capture("北京指南")
+        tap("guide.list")
+        XCTAssertTrue(element("guide.place.s2").waitForExistence(timeout: 8))
+        capture("景点大全")
+        tap("guide.place.s2")
+        XCTAssertTrue(element("destination.s2").waitForExistence(timeout: 6))
+        capture("故宫攻略")
+        tap("guide.save.s2")
+        tap("destination.visit")
+        tap("destination.add")
+        tap("add.day.2")
+        XCTAssertTrue(element("destination.trip").waitForExistence(timeout: 6))
+        tap("panel.done")
+        app.terminate()
+        app.launch()
+        tap("guide.trip")
+        XCTAssertTrue(element("trip.day.2").waitForExistence(timeout: 8))
+        XCTAssertTrue(element("trip.day.2").isSelected)
+        tap("trip.review.s2")
+        XCTAssertTrue(element("trip.review.s2").isSelected)
+        tap("panel.done")
+        tap("tab.saved")
+        tap("guide.place.s2")
+        XCTAssertTrue(element("destination.visit").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("destination.visit").isSelected)
+        XCTAssertTrue(element("guide.save.s2").isSelected)
+    }
+
+    func testCityGuideSearchAndFilters() {
+        app.launch()
+        tap("guide.search")
+        tap("guide.filter.免费")
+        XCTAssertTrue(element("guide.place.m2").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("guide.place.s2").exists)
+        tap("guide.reset")
+        let field = app.textFields["city.query"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("gugong\n")
+        XCTAssertTrue(element("guide.place.s2").waitForExistence(timeout: 6))
+        XCTAssertFalse(element("guide.place.m2").exists)
+        tap("guide.place.s2")
+        XCTAssertTrue(element("destination.window").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("destination.window").label.contains("20:00"))
+    }
+
+    func testCityBookingCalendarAndReadyMadeDay() {
+        app.launch()
+        tap("guide.tickets")
+        XCTAssertTrue(element("tickets.search").waitForExistence(timeout: 6))
+        capture("门票预约")
+        tap("panel.done")
+        tap("guide.ideas")
+        XCTAssertTrue(element("collection.故宫看尽屋脊").waitForExistence(timeout: 6))
+        capture("一日玩法")
+        tap("collection.故宫看尽屋脊")
+        tap("ideas.add")
+        tap("add.day.1")
+        tap("ideas.trip")
+        XCTAssertTrue(element("trip.place.s2").waitForExistence(timeout: 6))
+        capture("北京行程")
+        tap("trip.date")
+        tap("trip.confirmDate")
+        XCTAssertTrue(element("trip.notice.s2").waitForExistence(timeout: 8))
+        tap("trip.review.s2")
+        XCTAssertTrue(element("trip.review.s2").isSelected)
+        tap("trip.place.s21")
+        XCTAssertTrue(element("destination.s21").waitForExistence(timeout: 8))
+    }
+
     private func launchQuanzhou() {
-        launch()
+        app.launch()
+        XCTAssertTrue(element("city").waitForExistence(timeout: 8))
         tap("city")
         tap("city.quanzhou.old-town")
         let expected = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "walk.start", "古城慢半拍")
@@ -407,6 +481,7 @@ final class ShiChengUITests: XCTestCase {
 
     private func launch() {
         app.launch()
+        tap("tab.discover")
         XCTAssertTrue(element("walk.start").waitForExistence(timeout: 8))
     }
 

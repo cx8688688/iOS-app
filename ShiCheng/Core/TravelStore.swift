@@ -16,12 +16,14 @@ final class TravelStore {
     }
 
     let guide: Guidebook
+    let city: CityGuide
     private(set) var passport: Passport
     private(set) var storage: StorageState
     @ObservationIgnored private var file: PassportFile?
 
-    init(guide: Guidebook, url: URL?) throws {
+    init(guide: Guidebook, url: URL?, city: CityGuide? = nil) throws {
         self.guide = guide
+        self.city = try city ?? CityGuide.bundled(trails: guide)
         if let url {
             var file = PassportFile(url: url)
             passport = try file.load()
@@ -36,6 +38,18 @@ final class TravelStore {
     var trail: Trail { passport.selected(in: guide) }
     var journey: Journey { passport[trail] }
     var stop: Stop { journey.current(in: trail) }
+
+    var trip: CityTrip { passport.beijing ?? CityTrip() }
+
+    func updateTrip(_ change: (inout CityTrip) -> Void) {
+        var draft = trip
+        change(&draft)
+        guard draft != trip, draft.isValid else { return }
+        let used = draft.days.values.flatMap { $0 } + draft.favorites + Array(draft.visits.keys)
+        guard used.allSatisfy({ city.place($0) != nil }) else { return }
+        passport.beijing = draft
+        save()
+    }
 
     func selectTrail(_ id: String) {
         guard guide.trail(id) != nil, id != trail.id else { return }

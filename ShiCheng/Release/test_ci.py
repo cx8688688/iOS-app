@@ -75,7 +75,7 @@ class BundleTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.app = Path(temp.name)
         source = Path(__file__).resolve().parents[1]
-        for resource in ("App/PrivacyInfo.xcprivacy", "Core/Guidebook.json"):
+        for resource in ("App/PrivacyInfo.xcprivacy", "Core/Guidebook.json", "Core/Beijing.json"):
             shutil.copyfile(source / resource, self.app / Path(resource).name)
         for file in ("Assets.car", "ShiCheng"):
             (self.app / file).write_bytes(b"fixture")
@@ -153,6 +153,11 @@ class BundleTests(unittest.TestCase):
         (self.app / "Watch").mkdir()
         with self.assertRaisesRegex(ValueError, "companion"):
             verify_bundle(self.app, "iphonesimulator", ["arm64"])
+
+    def test_mismatched_beijing_guide(self):
+        (self.app / "Beijing.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Beijing guide"):
+            verify_bundle(self.app, "iphoneos", ["arm64"])
 
     def test_mismatched_resources(self):
         (self.app / "Guidebook.json").write_text("{}", encoding="utf-8")

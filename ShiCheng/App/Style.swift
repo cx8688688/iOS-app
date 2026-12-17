@@ -183,14 +183,17 @@ struct Bookmark: View {
 }
 
 struct TabCapsule: View {
+    @Environment(TravelStore.self) private var store
     @Environment(CityRouter.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var namespace
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(CityTab.allCases, id: \.self) { item in
-                let selected = item == navigation.tab
+            let city = store.trail.cityID
+            ForEach(CityTab.allCases.filter { city == "beijing" || $0 != .guide }, id: \.self) { item in
+                let selected = item == navigation.selection(in: city)
+                let title = city == "beijing" && item == .discover ? "路线" : item.title
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
                         navigation.show(item)
@@ -199,7 +202,7 @@ struct TabCapsule: View {
                     VStack(spacing: 3) {
                         Image(systemName: item.symbol + (selected ? ".fill" : ""))
                             .font(.system(size: 21, weight: .medium))
-                        Text(item.title)
+                        Text(title)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
@@ -218,7 +221,7 @@ struct TabCapsule: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
+                .accessibilityLabel(title)
                 .accessibilityIdentifier("tab." + item.rawValue)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }

@@ -1,0 +1,327 @@
+import SwiftUI
+
+struct SelectionIndex: View {
+    let plans: Bool
+    @Environment(TravelStore.self) private var store
+
+    var body: some View {
+        Screen {
+            Text(plans ? "选一套，再按心情改" : "今天想怎么玩？").font(.title.bold())
+            Text(plans ? "只添加尚未安排的地点，原来的顺序与日期会保留。" : "每个主题都能单独查地点、收藏和排行程。")
+                .font(.subheadline).foregroundStyle(.secondary)
+            ForEach(plans ? store.city.plans : store.city.themes) { group in
+                NavigationLink(value: plans ? Panel.dayIdea(group.id) : Panel.collection(group.id)) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Photo(group.image).frame(height: 132)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(group.title).font(.title3.bold())
+                                Spacer()
+                                Text("\(group.ids.count) 处").font(.caption.weight(.medium))
+                                Image(systemName: "chevron.right").font(.caption.bold())
+                            }
+                            Text(group.summary).font(.subheadline).lineSpacing(3).foregroundStyle(.secondary)
+                        }
+                        .padding(17)
+                    }
+                    .paperCard().clipShape(RoundedRectangle(cornerRadius: 26))
+                    .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("collection." + group.id)
+            }
+        }
+        .navigationTitle(plans ? "一日玩法" : "按兴趣逛")
+    }
+}
+
+struct SelectionDetail: View {
+    let id: String
+    let plan: Bool
+    @Environment(TravelStore.self) private var store
+    @State private var choosing = false
+
+    var body: some View {
+        if let group = (plan ? store.city.plans : store.city.themes).first(where: { $0.id == id }) {
+            let stops = store.city.items(group.ids)
+            let remaining = stops.filter { store.trip.day(of: $0.id) == nil }
+            Screen {
+                Photo(group.image).frame(height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: 26))
+                Text(group.title).font(.largeTitle.bold())
+                Text(group.summary).lineSpacing(5)
+                if plan {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(stops.count) 站 · 约 \(Destination.duration(stops.reduce(0) { $0 + $1.minutes }))")
+                            .font(.headline)
+                        Text("仅估算停留，交通、排队和用餐另留时间。请逐站核对当天开放及门票。")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16).paperCard(22)
+                    if !remaining.isEmpty {
+                        Button { choosing = true } label: {
+                            Label("加入 \(remaining.count) 站到行程", systemImage: "calendar.badge.plus")
+                        }
+                        .buttonStyle(SunButtonStyle())
+                        .accessibilityIdentifier("ideas.add")
+                    }
+                    if remaining.count < stops.count {
+                        NavigationLink(value: Panel.trip) {
+                            Label("已安排 \(stops.count - remaining.count) 站 · 查看行程", systemImage: "checkmark.circle")
+                                .font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                                .paperCard()
+                        }
+                        .accessibilityIdentifier("ideas.trip")
+                    }
+                }
+                ForEach(stops) { place in DestinationRow(place: place) }
+            }
+            .navigationTitle(plan ? "一日玩法" : "主题精选")
+            .sheet(isPresented: $choosing) { DayChooser(title: group.title, ids: group.ids) }
+        } else {
+            ContentUnavailableView("内容已更新", systemImage: "book.closed")
+        }
+    }
+}
+
+struct CityTripView: View {
+    @Environment(TravelStore.self) private var store
+    @State private var editingDates = false
+    @State private var pending: Destination?
+
+    private var trip: CityTrip { store.trip }
+
+    var body: some View {
+        let items = store.city.items(trip.currentIDs)
+        Screen {
+            HStack(alignment: .firstTextBaseline) {
+                Text("北京行程").font(.title.bold())
+                Spacer()
+                if trip.count > 0 {
+                    ShareLink(item: trip.summary(in: store.city)) {
+                        Label("分享", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("trip.share")
+                }
+            }
+            Button { editingDates = true } label: {
+                HStack {
+                    Image(systemName: "calendar")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(trip.start.map { "首日 · " + CityTrip.label($0) } ?? "选出发日期")
+                            .font(.headline)
+                        Text("按北京时间推算预约和闭馆提示").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.bold())
+                }
+                .multilineTextAlignment(.leading)
+                .padding(17).paperCard(21)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("trip.date")
+            dayStrip
+            if let date = trip.date(trip.current) {
+                Text(CityTrip.label(date)).font(.headline)
+            }
+            if items.isEmpty {
+                VStack(spacing: 14) {
+                    Photo("bjKunming").frame(height: 124)
+                        .clipShape(RoundedRectangle(cornerRadius: 19))
+                    Text("第 \(trip.current) 天，想去哪里？").font(.title3.bold())
+                    Text("从景点详情加一站，或挑一套一日玩法。每一天都能调整顺序。")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    addControls
+                }
+                .padding(18).paperCard()
+            } else {
+                daySummary(items)
+                ForEach(items) { item in
+                    station(item)
+                }
+                addControls
+            }
+            Text("行程只保存在这台设备。「已核对」是自己的提醒标记，不代表出票。分享只含路线和公开攻略。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .navigationTitle("我的行程")
+        .sheet(isPresented: $editingDates) { StartPicker(current: trip.start) }
+        .alert("从行程移除地点？", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { place in
+            Button("移除", role: .destructive) { store.updateTrip { $0.remove(place.id) } }
+            Button("取消", role: .cancel) {}
+        } message: { place in
+            Text("移除「\(place.name)」及这次核对标记。收藏和足迹会保留。")
+        }
+    }
+
+    private var dayStrip: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(CityTrip.range, id: \.self) { day in
+                        let selected = trip.current == day
+                        Button { store.updateTrip { $0.select(day) } } label: {
+                            VStack(spacing: 4) {
+                                Text("第 \(day) 天").font(.subheadline.bold())
+                                Text("\(trip.days[day]?.count ?? 0) 站").font(.caption)
+                            }
+                            .padding(.horizontal, 15).padding(.vertical, 11)
+                            .foregroundStyle(selected ? Color.ink : Color.primary)
+                            .background(selected ? Color.sun : Color.paper, in: RoundedRectangle(cornerRadius: 19))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("trip.day.\(day)")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .id(day)
+                    }
+                }
+            }
+            .onChange(of: trip.current, initial: true) { _, day in reader.scrollTo(day, anchor: .center) }
+        }
+    }
+
+    private func daySummary(_ items: [Destination]) -> some View {
+        let time = items.reduce(0) { $0 + $1.minutes }
+        let open = items.filter { !trip.reviewed.contains($0.id) }.count
+        return VStack(alignment: .leading, spacing: 7) {
+            Text("\(items.count) 站 · 停留约 \(Destination.duration(time))").font(.title3.bold())
+            Text("不含交通和排队 · \(open) 处待核对")
+                .font(.subheadline).foregroundStyle(.secondary)
+            if let caution = trip.caution(in: store.city) {
+                Label(caution, systemImage: "clock.badge.exclamationmark")
+                    .font(.footnote.weight(.medium))
+            }
+        }
+    }
+
+    private func station(_ place: Destination) -> some View {
+        let index = trip.currentIDs.firstIndex(of: place.id) ?? 0
+        let seen = trip.reviewed.contains(place.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                NavigationLink(value: Panel.destination(place.id)) {
+                    HStack(spacing: 10) {
+                        Text("\(index + 1)").font(.headline.bold()).monospacedDigit()
+                            .frame(width: 32, height: 32)
+                            .foregroundStyle(Color.ink).background(Color.sun, in: Circle())
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(place.name).font(.headline)
+                            Text("\(place.district) · \(place.duration)")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("trip.place." + place.id)
+                Menu {
+                    Button("上移一站", systemImage: "arrow.up") {
+                        store.updateTrip { $0.shift(place.id, by: -1) }
+                    }
+                    .disabled(index == 0)
+                    Button("下移一站", systemImage: "arrow.down") {
+                        store.updateTrip { $0.shift(place.id, by: 1) }
+                    }
+                    .disabled(index + 1 >= trip.currentIDs.count)
+                    Menu("移到另一天") {
+                        ForEach(CityTrip.range.filter { $0 != trip.current }, id: \.self) { day in
+                            Button("第 \(day) 天") { store.updateTrip { $0.move(place.id, to: day) } }
+                        }
+                    }
+                    Button("移出行程", systemImage: "trash", role: .destructive) { pending = place }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("调整" + place.name)
+                .accessibilityIdentifier("trip.edit." + place.id)
+            }
+            if let ticket = place.ticket {
+                Text([ticket.mode, ticket.bookingWindow, ticket.channel].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Text("名录地点 · 请核实开放和入场方式").font(.subheadline).foregroundStyle(.secondary)
+            }
+            if let note = trip.reminder(place, on: trip.current) {
+                Label(note, systemImage: "bell").font(.footnote.bold())
+                    .accessibilityIdentifier("trip.notice." + place.id)
+            }
+            Divider()
+            HStack {
+                Button { store.updateTrip { $0.toggleReview(place.id) } } label: {
+                    Label(seen ? "已核对" : "标记已核对", systemImage: seen ? "checkmark.circle.fill" : "circle")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityAddTraits(seen ? .isSelected : [])
+                .accessibilityIdentifier("trip.review." + place.id)
+                Spacer()
+                if let url = place.mapURL {
+                    Link(destination: url) { Label("查地图", systemImage: "map").frame(minHeight: 44) }
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 5)
+        .paperCard(24)
+    }
+
+    private var addControls: some View {
+        VStack(spacing: 6) {
+            NavigationLink(value: Panel.directory()) {
+                Label("添加地点", systemImage: "plus")
+            }
+            .buttonStyle(SunButtonStyle())
+            .accessibilityIdentifier("trip.add")
+            NavigationLink("挑一套一日玩法", value: Panel.dayIdeas)
+                .font(.headline).frame(minHeight: 46)
+                .accessibilityIdentifier("trip.ideas")
+        }
+    }
+}
+
+private struct StartPicker: View {
+    let current: Date?
+    @State private var date: Date
+    @Environment(TravelStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    init(current: Date?) {
+        self.current = current
+        _date = State(initialValue: current ?? Date())
+    }
+
+    var body: some View {
+        NavigationStack {
+            Screen {
+                DatePicker("行程第一天", selection: $date, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .environment(\.timeZone, CityTrip.calendar.timeZone)
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                    .padding(7).paperCard()
+                Text("按北京时间安排第 1 至 7 天。日期变化时清除已核对标记，方便重新查票。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("设为出发日") {
+                    store.updateTrip { $0.setStart(date) }
+                    dismiss()
+                }
+                .buttonStyle(SunButtonStyle())
+                .accessibilityIdentifier("trip.confirmDate")
+                if current != nil {
+                    Button("暂不定日期") {
+                        store.updateTrip { $0.setStart(nil) }
+                        dismiss()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+            }
+            .navigationTitle("出发日期")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+            }
+        }
+    }
+}

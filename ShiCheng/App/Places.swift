@@ -125,10 +125,19 @@ struct SavedScreen: View {
         let saved = store.guide.favorites(in: store.passport)
         Screen {
             PageTitle("收藏") {
-                Button { router.panel = .search } label: { RoundIcon(symbol: "magnifyingglass") }
+                Button { router.panel = store.trail.cityID == "beijing" ? .directory() : .search } label: {
+                    RoundIcon(symbol: "magnifyingglass")
+                }
                     .accessibilityLabel("搜索地点和美食")
             }
-            if saved.isEmpty {
+            if !store.trip.favorites.isEmpty {
+                Text("北京指南 · \(store.trip.favorites.count) 个收藏")
+                    .font(.headline).foregroundStyle(.secondary)
+                ForEach(store.city.items(store.trip.favorites)) { place in
+                    DestinationRow(place: place, root: true)
+                }
+            }
+            if saved.isEmpty && store.trip.favorites.isEmpty {
                 VStack(spacing: 0) {
                     PhotoFan(photos: store.trail.fan)
                         .padding(.horizontal, 25)
@@ -140,7 +149,9 @@ struct SavedScreen: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineSpacing(4)
-                        Button("去看看沿途发现") { router.panel = .places }
+                        Button(store.trail.cityID == "beijing" ? "看看北京景点" : "去看看沿途发现") {
+                            router.panel = store.trail.cityID == "beijing" ? .directory() : .places
+                        }
                             .buttonStyle(SunButtonStyle())
                             .padding(.top, 10)
                             .accessibilityIdentifier("saved.explore")

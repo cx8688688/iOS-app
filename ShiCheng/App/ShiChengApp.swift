@@ -35,9 +35,10 @@ struct ShiChengApp: App {
     private func load(temporary: Bool = false) {
         do {
             let guide = try Guidebook.bundled()
+            let city = try CityGuide.bundled(trails: guide)
             canBrowse = true
             let url = temporary ? nil : try dataURL()
-            store = try TravelStore(guide: guide, url: url)
+            store = try TravelStore(guide: guide, url: url, city: city)
         } catch PassportFile.Issue.newerVersion {
             loadFailure = "护照由较新版本保存。请更新拾城后再试，原文件会保留。"
         } catch {
@@ -61,10 +62,11 @@ struct ShiChengApp: App {
 }
 
 enum CityTab: String, CaseIterable {
-    case discover, walk, saved, passport
+    case guide, discover, walk, saved, passport
 
     var title: String {
         switch self {
+        case .guide: "北京"
         case .discover: "发现"
         case .walk: "漫游"
         case .saved: "收藏"
@@ -74,6 +76,7 @@ enum CityTab: String, CaseIterable {
 
     var symbol: String {
         switch self {
+        case .guide: "book.closed"
         case .discover: "location.north.circle"
         case .walk: "map"
         case .saved: "bookmark"
@@ -84,6 +87,8 @@ enum CityTab: String, CaseIterable {
 
 enum Panel: Hashable, Identifiable {
     case cities, search, places, plan, journal, badge, postcard, about, invitation, schedule, album
+    case directory(String? = nil, detailed: Bool = false), tickets, tips, trip, dayIdeas, interests, visited
+    case destination(String), collection(String), dayIdea(String)
     case detail(String, route: String? = nil)
     case map(String, route: String? = nil)
 
@@ -92,8 +97,12 @@ enum Panel: Hashable, Identifiable {
 
 @Observable
 final class CityRouter {
-    var tab: CityTab = .discover
+    var tab: CityTab = .guide
     var panel: Panel?
+
+    func selection(in city: String) -> CityTab {
+        tab == .guide && city != "beijing" ? .discover : tab
+    }
 
     func show(_ tab: CityTab) {
         self.tab = tab
@@ -109,7 +118,8 @@ struct CityShell: View {
     var body: some View {
         @Bindable var route = navigation
         Group {
-            switch navigation.tab {
+            switch navigation.selection(in: store.trail.cityID) {
+            case .guide: BeijingHome()
             case .discover: DiscoverScreen()
             case .walk: WalkScreen()
             case .saved: SavedScreen()
@@ -146,6 +156,18 @@ struct PanelView: View {
         Group {
             switch panel {
             case .cities: CitySelector()
+            case .directory(let kind, let detailed): CityDirectory(kind: kind, detailed: detailed)
+            case .destination(let id):
+                if let place = store.city.place(id) { DestinationView(place: place) }
+                else { ContentUnavailableView("地点已更新", systemImage: "map") }
+            case .tickets: TicketGuide()
+            case .tips: VisitorTips()
+            case .trip: CityTripView()
+            case .dayIdeas: SelectionIndex(plans: true)
+            case .interests: SelectionIndex(plans: false)
+            case .visited: VisitedPlaces()
+            case .collection(let id): SelectionDetail(id: id, plan: false)
+            case .dayIdea(let id): SelectionDetail(id: id, plan: true)
             case .search: PlaceDirectory(searching: true)
             case .places: PlaceDirectory(searching: false)
             case .plan: PlanScreen()

@@ -196,6 +196,7 @@ struct Passport: Codable, Equatable, Sendable {
     let version: Int
     private(set) var trailID: String?
     private(set) var journeys: [String: Journey]
+    var beijing: CityTrip?
 
     init() {
         version = Self.version

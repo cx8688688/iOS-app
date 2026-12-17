@@ -9,7 +9,7 @@ struct DiscoverScreen: View {
         let trail = store.trail
         let cover = CoverCard(trail: trail, journey: store.journey)
         Screen {
-            PageTitle("发现") {
+            PageTitle(trail.cityID == "beijing" ? "漫游路线" : "发现") {
                 HStack(spacing: 9) {
                     Button {
                         router.panel = .cities
@@ -373,6 +373,16 @@ struct CitySelector: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 4)
+                if entry.cityID == "beijing" {
+                    Button {
+                        if store.trail.cityID != entry.cityID { store.selectTrail(entry.id) }
+                        router.show(.guide)
+                    } label: {
+                        Label("打开北京游玩指南", systemImage: "book.closed")
+                    }
+                    .buttonStyle(SunButtonStyle())
+                    .accessibilityIdentifier("city.guide")
+                }
                 VStack(spacing: 0) {
                     ForEach(routes) { t in
                         if t.id != routes.first?.id { Divider().padding(.leading, 89) }

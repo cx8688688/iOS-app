@@ -26,7 +26,8 @@ struct PassportFile {
             guard let header = try? decoder.decode(Header.self, from: data) else { throw Issue.unreadable }
             guard header.version <= Passport.version else { throw Issue.newerVersion }
             guard header.version == Passport.version,
-                  let saved = try? decoder.decode(Passport.self, from: data) else { throw Issue.unreadable }
+                  let saved = try? decoder.decode(Passport.self, from: data),
+                  saved.beijing?.isValid != false else { throw Issue.unreadable }
             passport = saved
         }
         original = data

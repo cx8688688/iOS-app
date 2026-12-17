@@ -9,6 +9,7 @@ enum LifestyleSummary {
     struct Beat {
         let date: Date
         let bpm: Double
+        var end: Date? = nil
     }
 
     struct Workout {
@@ -87,6 +88,15 @@ enum LifestyleSummary {
         for workout in workouts where !workout.strength {
             let windows = active(workout, in: week).flatMap { subtract(strength, from: $0) }
             let beats = workout.readings.sorted { $0.date < $1.date }
+            for beat in beats where (25...250).contains(beat.bpm) {
+                guard let end = beat.end, end > beat.date else { continue }
+                let measured = DateInterval(start: beat.date, end: end)
+                for window in windows {
+                    if let part = window.intersection(with: measured), part.duration > 0 {
+                        segments.append((part, beat.bpm >= boundary))
+                    }
+                }
+            }
             for (current, next) in zip(beats, beats.dropFirst()) {
                 let gap = next.date.timeIntervalSince(current.date)
                 guard gap > 0, gap <= 30, (25...250).contains(current.bpm), (25...250).contains(next.bpm),

@@ -135,7 +135,7 @@ final class HealthKitService: ObservableObject {
     }
 
     func sleepHistory(through date: Date, count: Int) async -> [Date: Double] {
-        guard hasRequestedAccess else { return [:] }
+        guard hasRequestedAccess || hasRequestedLifestyle else { return [:] }
         return await sleepNights(through: date, count: count).mapValues(\.hours)
     }
 
@@ -278,7 +278,28 @@ extension HealthKitService {
                 ])
                 let samples: [HKQuantitySample] = await lifestyleSamples(type, predicate: predicate)
                 let unit = HKUnit.count().unitDivided(by: .minute())
-                item.readings = samples.map { .init(date: $0.startDate, bpm: $0.quantity.doubleValue(for: unit)) }
+                for sample in samples {
+                    guard !Task.isCancelled else { return [] }
+                    if sample.count == 1 {
+                        item.readings.append(.init(date: sample.startDate, bpm: sample.quantity.doubleValue(for: unit)))
+                        continue
+                    }
+                    let descriptor = HKQuantitySeriesSampleQueryDescriptor(
+                        predicate: .quantitySample(type: type, predicate: HKQuery.predicateForObject(with: sample.uuid)),
+                        options: .orderByQuantitySampleStartDate
+                    )
+                    do {
+                        for try await entry in descriptor.results(for: healthStore) {
+                            guard !Task.isCancelled else { return [] }
+                            item.readings.append(.init(
+                                date: entry.dateInterval.start, bpm: entry.quantity.doubleValue(for: unit),
+                                end: entry.dateInterval.end
+                            ))
+                        }
+                    } catch {
+                        continue
+                    }
+                }
             }
             results.append(item)
         }

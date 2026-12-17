@@ -191,7 +191,7 @@ struct LifestyleCheck: Identifiable, Codable, Equatable {
     private func effect(_ metric: LifestyleMetric, _ x: Double) -> LifestyleEffect {
         func bounded(_ adjustment: Double, limit: Double, rule: String) -> LifestyleEffect {
             let scaled = min(limit, max(-limit, adjustment)) * 10
-            let tenths = Int((scaled * 1_000_000).rounded() / 1_000_000 + (scaled < 0 ? -0.5 : 0.5))
+            let tenths = Int(((scaled * 1_000_000).rounded() / 1_000_000).rounded())
             return LifestyleEffect(metric: metric, tenths: tenths, rule: rule)
         }
         func distance(_ lower: Double, _ upper: Double) -> Double {

@@ -23,6 +23,16 @@ struct FitnessAgeSheet: View {
     @State private var notice: String?
     @FocusState private var focus: LifestyleMetric?
 
+    private static let inputOrder: [LifestyleMetric] = [
+        .waist, .pulse, .sleep, .regularity, .steps, .lowZone, .highZone, .strength, .oxygen, .fat
+    ]
+
+    private func neighbor(_ offset: Int) -> LifestyleMetric? {
+        guard let focus, let index = Self.inputOrder.firstIndex(of: focus),
+              Self.inputOrder.indices.contains(index + offset) else { return nil }
+        return Self.inputOrder[index + offset]
+    }
+
     private struct Removal {
         let day: LocalDay
         let legacy: Bool
@@ -83,6 +93,10 @@ struct FitnessAgeSheet: View {
             .modifier(DraftDismissal(hasUnsavedInput: dirty, isSaving: store.busy))
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
+                    Button("上一项") { focus = neighbor(-1) }
+                        .disabled(neighbor(-1) == nil)
+                    Button("下一项") { focus = neighbor(1) }
+                        .disabled(neighbor(1) == nil)
                     Spacer()
                     Button("收起键盘") { focus = nil }
                 }
@@ -113,7 +127,7 @@ struct FitnessAgeSheet: View {
             Label("生活方式参考年龄", systemImage: "leaf.fill").font(.headline)
             Text("用睡眠、活动、心肺和身体数据做对照。至少填 2 类、3 项，缺项可留空。")
                 .font(.subheadline)
-            if let previous = latest?.day ?? legacy.first?.day {
+            if prepared, eligible, let previous = latest?.day ?? legacy.first(where: { $0.day <= today })?.day {
                 Text("已带入 \(previous.shortLabel) 的记录。请核对沿用值，不适用时可直接清空。")
                     .font(.footnote)
             }
@@ -429,7 +443,7 @@ struct FitnessAgeSheet: View {
                         .font(.subheadline.bold())
                     Text("按档案年龄加上各项调整。先把每项四舍五入到 0.1 岁，再相加。小数便于核对变化，不代表测量精度。每项系数和上限由 Vigor 自定，未经过临床验证。展开影响因素可看具体规则。")
                     Text("睡眠统计近 7 晚 18 时到次日中午的已睡时段，重叠只算一次。按入睡时刻计算波动时只用睡眠达到 2 小时的夜晚。步数、静息心率和训练使用昨天结束的 7 个完整自然日，均值只计有记录的日期。腰围、体脂、最大摄氧量优先取近 90 天内的最新记录。")
-                    Text("Z1–Z3 与 Z4–Z5 以估计最大心率（208 − 0.7 × 档案年龄）的 80% 分开，可能与手表自定义分区不同。只统计非力量训练中相邻心率间隔不超过 30 秒的时段，跳过暂停，累计不足 1 分钟不填。Vigor 计时完练与苹果健康力量训练按时间去重。")
+                    Text("Z1–Z3 与 Z4–Z5 以估计最大心率（208 − 0.7 × 档案年龄）的 80% 分开，可能与手表自定义分区不同。非力量训练按心率序列记录的时段统计，单点间隔不超过 30 秒才连接。跳过暂停和与力量训练重合的时段，累计不足 1 分钟不填。Vigor 计时完练与苹果健康力量训练按时间去重。")
                     Text("运动问卷指数 = 频率（0、1、2、3）× 时长（1、1.5）× 强度（0、5、10）。腰围、静息心率和指数用于 HUNT 心肺估算。按挪威研究分组，在 25 至 75 岁的代表点间换算。个人差异可能很大。")
                     Text("睡眠、运动和心肺资料仅供选择参考点。各项加减岁数是应用规则，请勿据此诊断或调整用药、训练强度。")
                     ForEach(Self.references, id: \.url) { item in
@@ -458,7 +472,7 @@ struct FitnessAgeSheet: View {
     ]
 
     private func beginDraft() {
-        let seed = FitnessDraft(previous: legacy.first, today: today, last: latest)
+        let seed = FitnessDraft(previous: legacy.first { $0.day <= today }, today: today, last: latest)
         draft = seed
         original = seed
         notice = nil
@@ -510,13 +524,22 @@ struct FitnessAgeSheet: View {
     }
 
     private func remove(_ item: Removal) {
+        let removesPrefill = item.legacy && latest == nil && legacy.first(where: { $0.day <= today })?.day == item.day
         Task {
             do {
                 try await store.update { journal in
                     if item.legacy { journal.removeAssessment(on: item.day) }
                     else { journal.removeLifestyle(on: item.day) }
                 }
-                if !item.legacy || !showEditor { reset() }
+                if removesPrefill {
+                    let previousDraft = draft
+                    let previousOriginal = original
+                    beginDraft()
+                    draft.retainEdits(from: previousDraft, original: previousOriginal)
+                    refresh = UUID()
+                } else if !item.legacy || !showEditor {
+                    reset()
+                }
             } catch { failed = true }
         }
     }

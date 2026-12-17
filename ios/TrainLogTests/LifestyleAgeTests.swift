@@ -85,13 +85,18 @@ final class LifestyleAgeTests: XCTestCase {
         draft[.regularity] = "95"
         XCTAssertNil(draft.snapshot(profile: BodyProfile(), day: day(10)))
         XCTAssertTrue(try XCTUnwrap(draft.snapshot(profile: profile, day: day(10))).valid)
-        for bad in ["0", "85", "nan", "0x08", "5.3.4"] {
+        for bad in ["0", "85", "0.99", "80.01", "nan", "0x08", "5.3.4"] {
             draft[.fat] = bad
             XCTAssertNil(draft.snapshot(profile: profile, day: day(10)))
         }
         draft[.fat] = ""
-        draft[.steps] = "123.5"
-        XCTAssertTrue(draft.invalid(.steps))
+        for bad in ["123.5", "123.01", "200000.01"] {
+            draft[.steps] = bad
+            XCTAssertTrue(draft.invalid(.steps))
+        }
+        draft[.steps] = "7000"
+        draft[.sleep] = "7.36"
+        XCTAssertEqual(draft.snapshot(profile: profile, day: day(10))?.readings[.sleep]?.value, 7.4)
     }
 
     func testPrefillUsesNewerHealthDataAndDoesNotOverwriteEditsOrClears() throws {
@@ -178,6 +183,28 @@ final class LifestyleAgeTests: XCTestCase {
         XCTAssertEqual(overlap[.highZone]?.value, 1)
     }
 
+    func testCondensedHeartRateUsesRecordedIntervalsWithoutFillingTheGaps() throws {
+        let week = try XCTUnwrap(LifestyleSummary.week(before: start(10), calendar: calendar))
+        func time(_ offset: Double) -> Date { week.start.addingTimeInterval(offset) }
+        let run = LifestyleSummary.Workout(
+            window: DateInterval(start: time(10), end: time(310)), strength: false,
+            pauses: [DateInterval(start: time(30), end: time(40))],
+            readings: [
+                .init(date: time(0), bpm: 170, end: time(100)),
+                .init(date: time(90), bpm: 170, end: time(100)),
+                .init(date: time(250), bpm: 110, end: time(320)),
+                .init(date: time(120), bpm: 900, end: time(220))
+            ]
+        )
+        let result = LifestyleSummary.training(
+            workouts: [run, run], localStrength: [DateInterval(start: time(65), end: time(85))],
+            age: 40, in: week, on: day(10)
+        )
+        XCTAssertEqual(result[.lowZone]?.value, 1)
+        XCTAssertEqual(result[.highZone]?.value, 1)
+        XCTAssertNil(result[.strength])
+    }
+
     func testWeeklyTrendCrossesYearWithoutFillingGapsOrCountingFutureRecords() throws {
         let input: [LifestyleMetric: Double] = [.steps: 7000, .sleep: 8, .pulse: 70]
         let entries = [check(input, date: 1), check(input, date: 5), check(input, date: 14), check(input, date: 20)]
@@ -204,6 +231,15 @@ final class LifestyleAgeTests: XCTestCase {
         XCTAssertTrue(store.ready)
         let prior = try XCTUnwrap(store.journal.assessments.first)
         let draft = FitnessDraft(previous: prior, today: day(10))
+        var edited = draft
+        edited[.waist] = "81"
+        edited[.sleep] = "7"
+        var afterDeletion = FitnessDraft(today: day(10))
+        afterDeletion.retainEdits(from: edited, original: draft)
+        XCTAssertEqual(afterDeletion[.waist], "81")
+        XCTAssertEqual(afterDeletion[.sleep], "7")
+        XCTAssertTrue(afterDeletion[.pulse].isEmpty)
+        XCTAssertNil(afterDeletion.habit)
         let new = try XCTUnwrap(draft.snapshot(profile: BodyProfile(confirmed: true), day: day(10)))
         try await store.update { $0.put(new) }
         let updated = check([.waist: 84, .sleep: 7.5, .pulse: 67])

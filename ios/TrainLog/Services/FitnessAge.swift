@@ -167,13 +167,22 @@ struct FitnessDraft: Equatable {
         }
     }
 
-    static func number(_ input: String) -> Double? {
+    mutating func retainEdits(from draft: Self, original: Self) {
+        for metric in draft.edited { self[metric] = draft[metric] }
+        if draft.frequency != original.frequency || draft.halfHour != original.halfHour || draft.effort != original.effort {
+            frequency = draft.frequency
+            halfHour = draft.halfHour
+            effort = draft.effort
+        }
+    }
+
+    private static func number(_ input: String) -> Double? {
         let normalized = input.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: ",", with: ".")
             .replacingOccurrences(of: "，", with: ".")
         guard !normalized.isEmpty, normalized.allSatisfy({ "0123456789.".contains($0) }),
               let value = Double(normalized), value.isFinite else { return nil }
-        return (value * 10).rounded() / 10
+        return value
     }
 
     func invalid(_ metric: LifestyleMetric) -> Bool {
@@ -196,7 +205,9 @@ struct FitnessDraft: Equatable {
         var readings: [LifestyleMetric: LifestyleReading] = [:]
         for (metric, string) in inputs {
             guard let value = Self.number(string) else { continue }
-            readings[metric] = sources[metric] ?? LifestyleReading(value: value, source: .manual, date: day)
+            readings[metric] = sources[metric] ?? LifestyleReading(
+                value: LifestyleSummary.rounded(value), source: .manual, date: day
+            )
         }
         return LifestyleCheck(
             day: day, age: profile.age, sex: profile.sex, heightCm: profile.heightCm,

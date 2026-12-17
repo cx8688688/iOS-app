@@ -199,9 +199,11 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(waist)
         waist.typeText("90")
         let pulse = app.textFields["fitness.pulse"]
-        tap(pulse)
+        tap(app.buttons["下一项"])
         pulse.typeText("70")
-        if app.buttons["收起键盘"].isHittable { tap(app.buttons["收起键盘"]) }
+        tap(app.buttons["收起键盘"])
+        XCTAssertEqual(waist.value as? String, "90")
+        XCTAssertEqual(pulse.value as? String, "70")
         let weekly = app.buttons["2–3 次"]
         reveal(weekly, in: app)
         tap(weekly)
@@ -211,15 +213,18 @@ final class PreviewScreenshotUITests: XCTestCase {
         let effort = app.buttons["气喘出汗"]
         reveal(effort, in: app)
         tap(effort)
-        for (key, value) in [("sleep", "8"), ("regularity", "28"), ("steps", "9200"),
-                             ("lowZone", "120"), ("highZone", "20"), ("strength", "75"),
-                             ("oxygen", "48"), ("fat", "18")] {
+        let sleep = app.textFields["fitness.sleep"]
+        reveal(sleep, in: app)
+        tap(sleep)
+        sleep.typeText("8")
+        for (key, value) in [("regularity", "28"), ("steps", "9200"), ("lowZone", "120"),
+                             ("highZone", "20"), ("strength", "75"), ("oxygen", "48"), ("fat", "18")] {
+            tap(app.buttons["下一项"])
             let field = app.textFields["fitness.\(key)"]
-            reveal(field, in: app)
-            tap(field)
             field.typeText(value)
-            if app.buttons["收起键盘"].isHittable { tap(app.buttons["收起键盘"]) }
+            XCTAssertEqual(field.value as? String, value)
         }
+        tap(app.buttons["收起键盘"])
         let save = app.buttons["fitness.save"]
         reveal(save, in: app)
         capture(name: "11-fitness-input")

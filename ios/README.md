@@ -39,7 +39,7 @@ xcodebuild build -project TrainLog.xcodeproj -scheme TrainLogWatch \
   -destination 'generic/platform=watchOS Simulator' CODE_SIGNING_ALLOWED=NO
 ```
 
-[构建工作流](../.github/workflows/ios-ci.yml)在推送 `ios/**` 或该工作流本身时运行。使用空白模拟器测试，避免在本机测试附件中留下真实数据。`TrainLog` 运行单元和界面测试，`TrainLogPreview` 仅运行界面测试。后者配合[手动截图工作流](../.github/workflows/ios-preview-screenshots.yml)可导出 `trainlog-ios-screenshots` 附件。常规构建不发布截图。构建成功不证明签名、真机授权或网络服务可用。
+[构建工作流](../.github/workflows/ios-ci.yml)在推送 `ios/**` 或该工作流本身时运行。使用空白模拟器测试，避免在本机测试附件中留下真实数据。[手动截图工作流](../.github/workflows/ios-preview-screenshots.yml)先等模拟器启动就绪，再和常规构建一样使用 `TrainLog` 运行单元和界面测试，导出 `trainlog-ios-screenshots` 附件并检查 19 个编号。常规构建不发布截图。本地已启动的模拟器可用 `TrainLogPreview` 单跑界面测试。构建成功不证明签名、真机授权或网络服务可用。
 
 [双端检查脚本](ci_scripts/check_app.py)读取生成的 `TrainLog.app` 和内嵌的 `Watch/TrainLogWatch.app`，检查双端版本、显示名称、配对标识、权限用途说明与隐私清单。模拟器测试和 Release 归档共用这项检查。
 

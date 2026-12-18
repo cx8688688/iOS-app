@@ -18,7 +18,7 @@ final class CityGuideTests: XCTestCase {
         XCTAssertEqual(Set(city.places.map(\.district)), Set(CityGuide.districts))
         XCTAssertEqual(Set(city.places.map(\.kind)), Set(CityGuide.kinds))
         XCTAssertEqual(city.places.compactMap(\.walk).count, 9)
-        XCTAssertEqual(city.themes.count, 13)
+        XCTAssertEqual(city.themes.count, 14)
         XCTAssertEqual(city.plans.count, 15)
         XCTAssertEqual(city.tips.count, 9)
     }
@@ -49,7 +49,9 @@ final class CityGuideTests: XCTestCase {
         XCTAssertEqual(city.search("顺义区奥林匹克水上公园").first?.id, "s52")
         XCTAssertEqual(city.place("s4")?.listing?.grade, "5A")
         XCTAssertNil(city.place("s54")?.listing)
-        XCTAssertNotNil(city.place("s54")?.entry?.url)
+        let cancellation = try XCTUnwrap(city.place("s54")?.ticket?.url)
+        XCTAssertEqual(cancellation.host, "whlyj.beijing.gov.cn")
+        XCTAssertEqual(cancellation.lastPathComponent, "t20260826_4837878.html")
         XCTAssertTrue(city.search("糖耳朵").contains { $0.id == "b11" })
         XCTAssertEqual(city.search("清华大学艺术博物馆东门").first?.id, "m134")
         XCTAssertEqual(city.place("m134")?.ticket?.closed, 1)
@@ -82,7 +84,7 @@ final class CityGuideTests: XCTestCase {
         XCTAssertEqual(city.places.compactMap(\.address).count, city.places.count)
         let scenic = city.places.filter { $0.id.hasPrefix("s") }
         XCTAssertEqual(scenic.compactMap(\.arrival).count, 205)
-        XCTAssertEqual(city.bookingOrder.count, 13)
+        XCTAssertEqual(city.places.compactMap(\.arrival).count, 258)
         XCTAssertTrue(city.places.allSatisfy { $0.ticket != nil || $0.entry != nil || $0.freeUnit != nil })
         XCTAssertTrue(city.places.allSatisfy { $0.freeUnit?.name.contains("...") != true })
         XCTAssertEqual(city.search("北京故宫怎么买票").first?.id, "s2")
@@ -105,6 +107,38 @@ final class CityGuideTests: XCTestCase {
         XCTAssertNil(city.place("m15")?.entranceURL)
         let coach = try XCTUnwrap(city.place("s9")?.entranceURL)
         XCTAssertFalse(coach.absoluteString.removingPercentEncoding?.contains("怀柔区") == true)
+    }
+
+    func testSameDayWarningsStartAtBeijingMidnightAndRespectExistingTickets() throws {
+        let city = try guide()
+        let instant = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-17T16:00:00Z"))
+        let palace = try XCTUnwrap(city.place("s2"))
+        let justBefore = instant.addingTimeInterval(-1)
+        let calendar = city.bookingOrder(on: instant.addingTimeInterval(7 * 86400), now: instant)
+        XCTAssertEqual(calendar.count, 13)
+        XCTAssertEqual(calendar.first?.id, "s2")
+        XCTAssertEqual(calendar.last?.id, "s3")
+        XCTAssertTrue(CityTrip.bookingNote(palace, visit: instant, now: justBefore).contains("查余票"))
+        let today = CityTrip.bookingNote(palace, visit: instant, now: instant)
+        XCTAssertTrue(today.contains("不售当日票"))
+        XCTAssertFalse(today.contains("查余票"))
+        XCTAssertEqual(city.places.compactMap { $0.ticket?.sameDay }.count, 6)
+        var trip = CityTrip()
+        trip.append(["m2", "s2", "b2"], to: 1)
+        trip.setStart(instant)
+        XCTAssertEqual(trip.bookingChecks(in: city, now: instant).filter(\.conflict).map(\.id), ["s2", "b2"])
+        trip.toggleReview("s2")
+        XCTAssertEqual(trip.bookingChecks(in: city, now: instant).filter(\.conflict).map(\.id), ["b2"])
+        let choice = try XCTUnwrap(city.themes.first { $0.title == "今天没预约" })
+        XCTAssertEqual(choice.ids.count, 12)
+        XCTAssertTrue(city.items(choice.ids).allSatisfy { !$0.has("需预约") })
+        XCTAssertNil(city.place("m25")?.ticket?.lead)
+        XCTAssertEqual(city.place("m53")?.ticket?.time, "17:00")
+        XCTAssertEqual(city.place("m53")?.arrival?.gate, "正阳门箭楼北门")
+        let notice = try XCTUnwrap(city.place("b33")?.notice)
+        XCTAssertFalse(notice.affects(instant))
+        XCTAssertTrue(notice.affects(instant.addingTimeInterval(86400)))
+        XCTAssertFalse(notice.affects(instant.addingTimeInterval(3 * 86400)))
     }
 
     func testBookingAgendaPrioritizesClosuresThenReleaseDateAndTime() throws {
@@ -287,6 +321,7 @@ final class CityGuideTests: XCTestCase {
                              ("\"through\":\"2027-03-31\"", "\"through\":\"2026-10-31\""),
                              ("\"through\":\"2027-03-31\"", "\"through\":\"2027-02-30\""),
                              ("https://", "http://"), ("\"s2\"", "\"s3\""),
+                             ("\"sameDay\":\"故宫", "\"sameDay\":\"\",\"note\":\"故宫"),
                              ("\"grade\":\"5A\"", "\"grade\":\"6A\""),
                              ("\"alternative\":\"s21\"", "\"alternative\":\"unknown\""),
                              ("\"time\":\"20:00\"", "\"time\":\"25:99\"")] {
@@ -357,7 +392,7 @@ final class CityGuideTests: XCTestCase {
         var trip = CityTrip()
         trip.setStart(visit)
         XCTAssertEqual(trip.reminder(palace, on: 1, now: earlier), note)
-        XCTAssertTrue(CityTrip.bookingNote(palace, visit: visit, now: visit).contains("已到参考预约期"))
+        XCTAssertTrue(CityTrip.bookingNote(palace, visit: visit, now: visit).contains("不售当日票"))
         XCTAssertTrue(CityTrip.bookingNote(palace, visit: visit, now: after).contains("参观日已过"))
     }
 

@@ -218,7 +218,10 @@ struct CityTrip: Codable, Equatable, Sendable {
         if let lead = advice?.lead, date >= today {
             release = calendar.date(byAdding: .day, value: -lead, to: date)
         }
-        if let release {
+        let restriction = date == today ? advice?.sameDay : nil
+        if let restriction {
+            notes.append(restriction)
+        } else if let release {
             let clock = advice?.time.map { " " + $0 } ?? ""
             if release < today {
                 notes.append("已到参考预约期，请查余票")
@@ -229,6 +232,6 @@ struct CityTrip: Codable, Equatable, Sendable {
             notes.append("放票时间请向场馆核实")
         }
         guard !notes.isEmpty else { return nil }
-        return BookingCheck(item: item, day: day, release: release, conflict: affected || weekly, message: notes.joined(separator: "。"))
+        return BookingCheck(item: item, day: day, release: release, conflict: affected || weekly || restriction != nil, message: notes.joined(separator: "。"))
     }
 }

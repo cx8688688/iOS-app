@@ -277,9 +277,9 @@ final class ShiChengUITests: XCTestCase {
     func testTimePlanWithNoRoomCannotStart() {
         launchQuanzhou()
         tap("discover.schedule")
-        tap("time.route.taste")
+        tap("time.route.taste", byPage: true)
         XCTAssertTrue(element("time.route.taste").isSelected)
-        tap("time.30")
+        tap("time.30", byPage: true)
         tap("time.buffer")
         XCTAssertTrue(element("time.route.taste").isSelected)
         XCTAssertTrue(element("time.30").isSelected)
@@ -329,7 +329,7 @@ final class ShiChengUITests: XCTestCase {
         tap("city")
         XCTAssertTrue(element("city.beijing.roofline").waitForExistence(timeout: 5))
         capture("城市与路线")
-        tap("city.quanzhou.old-town")
+        tap("city.quanzhou.old-town", byPage: true)
         tap("walk.start")
         station("泉州钟楼")
         tap("tab.discover")
@@ -531,6 +531,25 @@ final class ShiChengUITests: XCTestCase {
         XCTAssertTrue(element("trip.place.b4").exists)
     }
 
+    func testSameDayBookingAndWalkInMuseums() {
+        app.launch()
+        tap("guide.tickets")
+        tap("tickets.offset.0")
+        XCTAssertTrue(element("tickets.offset.0").isSelected)
+        tap("ticket.s2")
+        XCTAssertTrue(element("destination.release").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("destination.release").label.contains("不售当日票"))
+        tap("panel.done")
+        tap("guide.tickets")
+        tap("tickets.walkIn")
+        tap("selection.choice.看常设展")
+        XCTAssertTrue(element("selection.tip").label.contains("闭馆日"))
+        XCTAssertTrue(element("guide.place.s17").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("guide.place.m18").exists)
+        XCTAssertFalse(element("guide.place.b8").exists)
+        capture("今天没预约")
+    }
+
     func testCityBookingCalendarAndReadyMadeDay() {
         app.launch()
         tap("guide.tickets")
@@ -569,7 +588,7 @@ final class ShiChengUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(element("city").waitForExistence(timeout: 8))
         tap("city")
-        tap("city.quanzhou.old-town")
+        tap("city.quanzhou.old-town", byPage: true)
         let expected = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "walk.start", "古城慢半拍")
         XCTAssertTrue(app.descendants(matching: .any).matching(expected).firstMatch.waitForExistence(timeout: 6))
     }
@@ -584,7 +603,7 @@ final class ShiChengUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func tap(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func tap(_ id: String, byPage: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let item = element(id)
         for _ in 0..<7 {
             let exists = item.exists || item.waitForExistence(timeout: 1)
@@ -597,6 +616,10 @@ final class ShiChengUITests: XCTestCase {
                 continue
             }
             let above = item.frame.midY < app.frame.midY
+            if byPage {
+                if above { app.swipeDown() } else { app.swipeUp() }
+                continue
+            }
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.975, dy: above ? 0.37 : 0.73))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.975, dy: above ? 0.73 : 0.37))
             start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.18)

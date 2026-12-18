@@ -236,6 +236,14 @@ struct TicketGuide: View {
                     .environment(\.timeZone, CityTrip.calendar.timeZone)
                     .environment(\.locale, Locale(identifier: "zh_CN"))
                     .accessibilityIdentifier("tickets.date")
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        quickDay("今天", offset: 0)
+                        quickDay("明天", offset: 1)
+                        quickDay("一周后", offset: 7)
+                    }
+                }
+                .scrollIndicators(.hidden)
             }
             .padding(18).paperCard()
             NavigationLink(value: Panel.directory(nil, detailed: true)) {
@@ -243,9 +251,22 @@ struct TicketGuide: View {
             }
             .buttonStyle(SunButtonStyle())
             .accessibilityIdentifier("tickets.search")
+            if let group = store.city.themes.first(where: { $0.title == "今天没预约" }) {
+                NavigationLink(value: Panel.collection(group.id)) {
+                    HStack {
+                        Label("今天没预约？看看这 \(group.ids.count) 个去处", systemImage: "figure.walk")
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").font(.caption.bold())
+                    }
+                    .font(.subheadline.bold()).multilineTextAlignment(.leading)
+                    .padding(16).frame(minHeight: 48).paperCard()
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tickets.walkIn")
+            }
             Text("常用预约时间").font(.title2.bold())
             VStack(spacing: 0) {
-                ForEach(store.city.bookingOrder) { place in
+                ForEach(store.city.bookingOrder(on: day)) { place in
                     if let advice = place.ticket, let lead = advice.lead,
                        let date = CityTrip.calendar.date(byAdding: .day, value: -lead, to: day) {
                         NavigationLink(value: Panel.destination(place.id, visit: day)) {
@@ -273,20 +294,39 @@ struct TicketGuide: View {
         .navigationTitle("门票预约")
     }
 
+    private func quickDay(_ label: String, offset: Int) -> some View {
+        let calendar = CityTrip.calendar
+        let today = calendar.startOfDay(for: Date())
+        let visit = calendar.date(byAdding: .day, value: offset, to: today) ?? today
+        return ChoicePill(label: label, active: calendar.isDate(day, inSameDayAs: visit)) {
+            chosenDay = visit
+        }
+        .accessibilityIdentifier("tickets.offset.\(offset)")
+    }
+
     private func ticketRow(_ place: Destination, advice: VisitAdvice, date: Date) -> some View {
-        HStack(spacing: 10) {
+        let calendar = CityTrip.calendar
+        let today = calendar.startOfDay(for: Date())
+        let sameDay = calendar.isDate(day, inSameDayAs: today) ? advice.sameDay : nil
+        return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(place.name).font(.headline)
-                Text(CityTrip.label(date) + (advice.time.map { " " + $0 } ?? " 起查"))
-                    .font(.subheadline.weight(.medium))
+                if day < today {
+                    Text("参观日已过，请重新选一天").font(.subheadline)
+                } else if let sameDay {
+                    Text(sameDay).font(.subheadline.weight(.medium))
+                } else if date < today {
+                    Text("已到参考预约期，去官方渠道查票").font(.subheadline)
+                } else {
+                    Text(CityTrip.label(date) + (advice.time.map { " " + $0 } ?? " 起查"))
+                        .font(.subheadline.weight(.medium))
+                }
                 Text(advice.mode + " · 提前 \(advice.lead ?? 0) 天")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let closed = advice.closed, abs(closed) + 1 == CityTrip.calendar.component(.weekday, from: day),
                    let note = advice.closureNote {
                     Label(note + "，请复核", systemImage: "exclamationmark.circle")
                         .font(.footnote.bold()).foregroundStyle(.orange)
-                } else if date < CityTrip.calendar.startOfDay(for: Date()) {
-                    Text("参考日期已过，去官方渠道核实").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .multilineTextAlignment(.leading)

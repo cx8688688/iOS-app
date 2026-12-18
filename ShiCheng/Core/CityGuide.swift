@@ -10,6 +10,7 @@ struct VisitAdvice: Decodable, Sendable {
     let lead: Int?
     let time: String?
     let closed: Int?
+    let sameDay: String?
     let alternative: String
     let nearby: [String]
 
@@ -242,9 +243,16 @@ struct CityGuide: Decodable, Sendable {
         case version, checked, sources, places, themes, plans, tips, areas, transfers
     }
 
-    var bookingOrder: [Destination] {
-        places.filter { $0.ticket?.lead != nil }
-            .sorted { ($0.ticket?.lead ?? 0) > ($1.ticket?.lead ?? 0) }
+    func bookingOrder(on visit: Date, now: Date = Date()) -> [Destination] {
+        let calendar = CityTrip.calendar
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                           to: calendar.startOfDay(for: visit)).day ?? 0
+        return places.filter { $0.ticket?.lead != nil }.sorted { a, b in
+            let left = a.ticket?.lead ?? 0
+            let right = b.ticket?.lead ?? 0
+            if (left <= days) != (right <= days) { return left <= days }
+            return left > right
+        }
     }
 
     func place(_ id: String) -> Destination? {
@@ -416,6 +424,7 @@ struct CityGuide: Decodable, Sendable {
                       advice.url.map(Self.safe) ?? true, advice.lead.map({ (1...60).contains($0) }) ?? true,
                       advice.time.map({ $0.range(of: #"^([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil && advice.lead != nil }) ?? true,
                       advice.closed.map({ [-1, 1, 2].contains($0) }) ?? true,
+                      advice.sameDay.map({ advice.reserved && !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? true,
                       ids.contains(advice.alternative), advice.alternative != item.id,
                       Set(advice.nearby).count == advice.nearby.count, !advice.nearby.contains(item.id),
                       Set(advice.nearby).isSubset(of: ids) else { throw Issue.invalidPlace(item.id) }

@@ -3,11 +3,12 @@
 ## 入口和配置
 
 - 「主页」可以把文字或听写整理成训练草稿，也可以点「记一餐」。在「记录」中打开今日饮食可选日期、逐餐查看和确认删除。
-- 「自己」中的「AI 引擎设置」支持预设或自定义的 HTTPS Chat Completions 接口。文字和视觉模型分别配置。无视觉模型时可用文字，未配置服务仍能手工记录。
-- [AIProvider](../ios/TrainLog/Services/AIProvider.swift) 定义训练整理、单模板生成、图片导入、周计划、餐食估算、文字问答。当前云端实现为 [OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)，[Apple 智能](../ios/TrainLog/Services/LocalAIProvider.swift)通过系统 Foundation Models 在手机上生成文字和结构化草稿，继续走同一套草稿校验。应用在运行时检查系统版本、设备、模型和中文支持。设备或语言不支持时仍能手工记录。
+- 从「自己 → AI 引擎与视觉模型」打开「AI 引擎设置」。云端支持预设或自定义的 HTTPS Chat Completions 接口。文字和视觉模型分别配置。无视觉模型时可用文字，未配置服务仍能手工记录。
+- [AIProvider](../ios/TrainLog/Services/AIProvider.swift) 定义训练整理、单模板生成、图片导入、周计划、餐食估算、文字问答。当前云端实现为 [OpenAICompatibleProvider](../ios/TrainLog/Services/OpenAICompatibleProvider.swift)，[Apple 智能](../ios/TrainLog/Services/LocalAIProvider.swift)通过系统 Foundation Models 在手机上生成文字和结构化草稿，继续走同一套草稿校验。[Apple 中国的启用说明](https://support.apple.com/zh-cn/127035)列出了适用机型和 iOS 27.3 起的支持条件。「重新检查本机状态」读取[系统报告的模型和语言支持情况](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models)。真正能否生成需点「测试本机文字」和「测试本机图片」分别确认。模型不可用时仍能手工记录。
 - Key 保存在 [Keychain](../ios/TrainLog/Services/KeychainService.swift)，按最终接口地址隔离。切换地址不会携带未保存的密钥。旧版通用 Key 需要重新填写，可单独清除。
 - 切到 Apple 智能不移除已保存的云端配置。文字使用系统模型。iOS 27 起，确认系统模型支持[图片输入](https://developer.apple.com/documentation/foundationmodels/analyzing-images-with-multimodal-prompting)后可在本机识别餐食和训练模板，使用同一份重编码的图片。模型不可用、缺少视觉能力或调用失败时，可主动选择单次云端，仍须在预览中核对地址、模型、内容并再次确认。失败不会触发云端重试。
-- 「快速测试」按所选的本机或云端模式单独测试文字和图片。文字使用固定短句，图片测试使用应用绘制的 224 × 224 蓝色色块和颜色问题。每次点按只测试一个模型。判断响应格式与预期内容，区分已收到其他答案和调用失败。云端测试的请求超时为 15 秒，可能计费。没有用户记录、照片、密钥回显、自动发送或自动保存。测试中可取消，改动输入后丢弃旧结果。
+- 「快速测试」按所选的本机或云端模式单独测试文字和图片。文字使用固定短句，图片测试使用应用绘制的 224 × 224 蓝色色块和颜色问题。每次点按只测试一个模型。判断响应格式与预期内容，区分已收到其他答案和调用失败。云端测试的请求超时为 15 秒，可能计费。测试不读取个人照片或健康、训练记录。可取消，改动输入后清空旧结果。
+- 同一台手机体验两种引擎时，先在云端页核对地址、填写密钥与模型，点「测试文本模型」和「测试视觉模型」，需要保留配置时点「保存」。再切到本机分别测试文字和图片。本机模式不保存云端页尚未提交的改动。快速测试只核对一次简短回答，计划是否完整、食物是否识别正确还需在各自页面核对。
 - 新预设参考[硅基流动模型列表](https://cloud.siliconflow.cn/open/models?types=chat)、[百炼视觉接口](https://help.aliyun.com/zh/model-studio/qwen-vl-compatible-with-openai)、[DeepSeek 图像理解](https://api-docs.deepseek.com/zh-cn/guides/vision/)。已填配置不自动替换，服务商模型与账号权限仍需实测。
 - [发送前确认](../ios/TrainLog/Views/Components/AIRequestButton.swift)展示地址、模型、文本和选中的图片。用户确认后才请求。详细字段见[云端边界](design.md)。超时、服务拒绝、限流或格式错误均提示，用户决定是否重试。
 
@@ -28,4 +29,4 @@
 
 [BodyProfile](../ios/TrainLog/Models/MealModels.swift) 在本机保存性别、年龄、身高、体重、日常活动水平、目标及可选调整值。新用户先确认档案，成年人可看参考热量。减脂、减肥、维持、增肌的默认调整分别为 −350、−500、0、+300 千卡，手动设置会替代默认值。活动热量的取值和算例见[架构说明](design.md)。
 
-[自动化测试](../ios/TrainLogTests)使用模拟请求和构造数据。真实服务商的图片识别、数据处理政策和费用需要在实际使用前核对。
+[自动化测试](../ios/TrainLogTests/AIFlowTests.swift)使用构造数据检查两种引擎及云端请求。苹果系统模型的实际生成另测。模拟器先直接向系统请求固定短句，系统模型不可用或无法执行该对照请求时，用例会标为跳过。对照可执行后，Vigor 的调用失败或回答不匹配仍会报错。真机上的模型、云端服务商的识别结果和费用需实际核对。

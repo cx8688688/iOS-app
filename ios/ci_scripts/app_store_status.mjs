@@ -91,7 +91,11 @@ function buildStatus(info) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    console.log('Apple upload status: ' + await readStatus(process.env))
+    const status = await readStatus(process.env)
+    console.log('Apple upload status: ' + status)
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      console.log(`::notice title=Vigor build ${process.env.VIGOR_BUILD.trim()}::Apple upload status: ${status}`)
+    }
   } catch (error) {
     const safe = /^(Invalid (build number|ASC_KEY_ID|ASC_ISSUER_ID|ASC_PRIVATE_KEY_BASE64|Apple response)|Apple (apps|buildUploads|builds) HTTP \d{3}|Vigor app record not matched|Ambiguous build response)$/
     console.error(safe.test(error.message) ? error.message : 'Apple status request failed. Private diagnostics suppressed.')

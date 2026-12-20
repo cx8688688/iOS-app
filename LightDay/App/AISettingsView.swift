@@ -23,7 +23,9 @@ struct AISettingsView: View {
 
     private struct Feedback {
         let message: String
+        let detail: String?
         let icon: String
+        let passed: Bool
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -42,6 +44,9 @@ struct AISettingsView: View {
     @State private var task: Task<Void, Never>?
     @State private var results: [Trial: Feedback] = [:]
     @State private var problem: String?
+    @State private var feedbackSuccess = 0
+    @State private var feedbackError = 0
+    @State private var feedbackSelect = 0
     @FocusState private var field: String?
 
     private var hasCredentials: Bool {
@@ -123,6 +128,9 @@ struct AISettingsView: View {
                 Text(verbatim: draft.endpoint?.url.absoluteString ?? "")
             }
             .savingError($problem)
+            .sensoryFeedback(.success, trigger: feedbackSuccess)
+            .sensoryFeedback(.error, trigger: feedbackError)
+            .sensoryFeedback(.selection, trigger: feedbackSelect)
         }
     }
 
@@ -149,9 +157,9 @@ struct AISettingsView: View {
 
     private var configuration: some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("填入服务示例").font(.footnote).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("快捷填入服务示例").font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
                     Button { choose(.qwen) } label: {
                         Text("千问 · 北京").frame(maxWidth: .infinity, minHeight: 34)
                     }
@@ -160,8 +168,12 @@ struct AISettingsView: View {
                         Text("DeepSeek").frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .accessibilityIdentifier("api.example.deepseek")
+                    Button { choose(.siliconFlow) } label: {
+                        Text("硅基流动").frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .accessibilityIdentifier("api.example.siliconflow")
                 }
-                .buttonStyle(.bordered).font(.subheadline.weight(.semibold))
+                .buttonStyle(.bordered).font(.footnote.weight(.semibold))
             }
             TextField("服务地址，如 https://…/v1", text: $draft.address)
                 .keyboardType(.URL).focused($field, equals: "address")
@@ -180,7 +192,7 @@ struct AISettingsView: View {
             }
         } header: { Text("自己的 API · 可选") }
         footer: {
-            Text("千问示例使用阿里云百炼北京地址。也可自行填写兼容 Chat Completions 的 HTTPS 地址。至少填一个模型，照片需视觉模型。密钥按地址保存在本机钥匙串，改地址会清空未保存的密钥。")
+            Text("支持千问、DeepSeek、硅基流动及任意兼容 Chat Completions 的 HTTPS 地址。至少填一个模型，照片需视觉模型（如硅基流动的 Qwen2.5-VL）。密钥按地址保存在本机钥匙串。")
         }
         .autocorrectionDisabled().textInputAutocapitalization(.never)
         .disabled(active != nil)
@@ -248,8 +260,19 @@ struct AISettingsView: View {
             .accessibilityIdentifier("api.test." + trial.identifier)
         }
         if let result = results[trial] {
-            Label(result.message, systemImage: result.icon)
-                .font(.subheadline).accessibilityIdentifier("api.result." + trial.identifier)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(result.message, systemImage: result.icon)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(result.passed ? Palette.mint : .orange)
+                    .accessibilityIdentifier("api.result." + trial.identifier)
+                if let detail = result.detail, !detail.isEmpty {
+                    Text(verbatim: "识别预览：" + detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 26)
+                }
+            }
+            .padding(.vertical, 2)
         }
     }
 
@@ -259,6 +282,7 @@ struct AISettingsView: View {
     }
 
     private func use(_ value: MealAPISettings) {
+        feedbackSelect += 1
         secret = ""
         draft = value
         field = "key"
@@ -294,23 +318,37 @@ struct AISettingsView: View {
             let start = ContinuousClock.now
             do {
                 try Task.checkCancellation()
+                let estimate: MealEstimate
                 switch trial {
                 case .device(let input):
                     let sample = try input.sample(bowl: AIImagePreparation.sampleBowl)
                     let result = try await AppleMealService.estimate(text: sample.text, photo: sample.photo)
                     guard result.foods.contains(where: { $0.kcal > 0 }) else { throw MealEstimate.invalid }
+                    estimate = result
                 case .api(let input):
                     let endpoint = try AIEndpoint(draft.address)
                     let key = try MealAPISettings.key(typed: secret, endpoint: endpoint, saved: KeychainService.read)
-                    try await MealAPI.test(input, settings: draft, key: key, bowl: AIImagePreparation.sampleBowl)
+                    estimate = try await MealAPI.test(input, settings: draft, key: key, bowl: AIImagePreparation.sampleBowl)
                 }
                 try Task.checkCancellation()
                 let elapsed = start.duration(to: .now).components
                 let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
-                results[trial] = Feedback(message: "测试通过 · \(seconds.oneDecimal) 秒", icon: "checkmark.circle.fill")
+                results[trial] = Feedback(
+                    message: "测试通过 · \(seconds.oneDecimal) 秒",
+                    detail: estimate.summaryText,
+                    icon: "checkmark.circle.fill",
+                    passed: true
+                )
+                feedbackSuccess += 1
             } catch {
                 guard !Task.isCancelled else { return }
-                results[trial] = Feedback(message: mealErrorMessage(error), icon: "exclamationmark.triangle")
+                results[trial] = Feedback(
+                    message: mealErrorMessage(error),
+                    detail: nil,
+                    icon: "exclamationmark.triangle.fill",
+                    passed: false
+                )
+                feedbackError += 1
             }
             active = nil
             task = nil
@@ -320,7 +358,7 @@ struct AISettingsView: View {
     private func cancel() {
         task?.cancel()
         task = nil
-        if let active { results[active] = Feedback(message: "已取消测试", icon: "xmark.circle") }
+        if let active { results[active] = Feedback(message: "已取消测试", detail: nil, icon: "xmark.circle", passed: false) }
         active = nil
     }
 
@@ -344,6 +382,7 @@ struct AISettingsView: View {
             textModel = draft.textModel.trimmed
             visionModel = draft.visionModel.trimmed
             secret = ""
+            feedbackSuccess += 1
             dismiss()
         } catch { problem = mealErrorMessage(error) }
     }

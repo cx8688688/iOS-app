@@ -31,6 +31,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSCameraUsageDescription: 仅在你选择拍照记餐时使用相机。照片在本机缩小，确认后才发送给你选定的识别服务。
         INFOPLIST_KEY_NSHealthShareUsageDescription: 在你选择连接后，读取所选日期的活动能量，在本机核对每日参考热量。
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Poise 仅读取你授权的活动能量来核对每日热量，不会向“健康”写入数据。

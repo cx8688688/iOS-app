@@ -60,6 +60,10 @@ struct MealAPISettings: Equatable {
         address: "https://api.deepseek.com",
         textModel: "deepseek-flash", visionModel: "deepseek-flash"
     )
+    static let siliconFlow = MealAPISettings(
+        address: "https://api.siliconflow.cn/v1",
+        textModel: "deepseek-ai/DeepSeek-V3", visionModel: "Qwen/Qwen2.5-VL-72B-Instruct"
+    )
 
     func model(for input: MealInput) -> String {
         (input == .text ? textModel : visionModel).trimmed
@@ -192,6 +196,19 @@ struct MealEstimate: Equatable {
         return MealEstimate(foods: foods, warnings: warnings)
     }
 
+    var totalKcal: Int {
+        Int(foods.reduce(0) { $0 + $1.kcal }.rounded())
+    }
+
+    var summaryText: String {
+        guard let first = foods.first else { return "" }
+        if foods.count == 1 {
+            let portion = first.portion.isEmpty ? "" : " " + first.portion
+            return "\(first.name)\(portion) · \(Int(first.kcal.rounded())) 千卡"
+        }
+        return "\(first.name)等 \(foods.count) 项 · 共 \(totalKcal) 千卡"
+    }
+
     static func parse(_ data: Data) throws -> MealEstimate {
         let decoder = JSONDecoder()
         guard data.count <= 1_000_000,
@@ -199,11 +216,8 @@ struct MealEstimate: Equatable {
               let choice = envelope.choices.first else { throw invalid }
         guard choice.finish_reason == nil || choice.finish_reason == "stop",
               choice.message.refusal?.trimmed.isEmpty ?? true else { throw unfinished }
-        guard var json = choice.message.content?.trimmed else { throw invalid }
-        if json.hasPrefix("```") && json.hasSuffix("```") {
-            let lines = json.components(separatedBy: .newlines)
-            json = lines.dropFirst().dropLast().joined(separator: "\n")
-        }
+        guard let raw = choice.message.content?.trimmed, !raw.isEmpty else { throw invalid }
+        let json = extractJSONObject(from: raw)
         guard let result = try? decoder.decode(Result.self, from: Data(json.utf8)),
               result.items.count <= 40 else { throw invalid }
         let foods = result.items.map {
@@ -211,5 +225,25 @@ struct MealEstimate: Equatable {
                  protein: $0.protein_g, carbs: $0.carbs_g, fat: $0.fat_g)
         }
         return try checked(foods, warnings: result.uncertainties ?? [])
+    }
+
+    private static func extractJSONObject(from content: String) -> String {
+        var text = content
+        while let open = text.range(of: "<think>"), let close = text.range(of: "</think>", range: open.upperBound..<text.endIndex) {
+            text.removeSubrange(open.lowerBound..<close.upperBound)
+        }
+        text = text.trimmed
+        if let fenceStart = text.range(of: "```") {
+            let afterStart = text[fenceStart.upperBound...]
+            if let newline = afterStart.firstIndex(of: "\n"),
+               let fenceEnd = afterStart[newline...].range(of: "```") {
+                let inner = String(afterStart[afterStart.index(after: newline)..<fenceEnd.lowerBound]).trimmed
+                if !inner.isEmpty { text = inner }
+            }
+        }
+        if let first = text.firstIndex(of: "{"), let last = text.lastIndex(of: "}"), first < last {
+            return String(text[first...last])
+        }
+        return text
     }
 }

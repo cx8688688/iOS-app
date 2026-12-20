@@ -10,12 +10,13 @@ final class RefuseMealRedirect: NSObject, URLSessionTaskDelegate {
 enum MealAPI {
     private static let sizeLimit = 1_000_000
 
+    @discardableResult
     static func test(
         _ input: MealInput, settings: MealAPISettings, key: String,
         configuration: URLSessionConfiguration = .ephemeral, bowl: () throws -> Data
-    ) async throws {
+    ) async throws -> MealEstimate {
         let sample = try settings.sample(input, bowl: bowl)
-        _ = try await send(sample, key: key, testing: true, configuration: configuration)
+        return try await send(sample, key: key, testing: true, configuration: configuration)
     }
 
     static func estimate(_ meal: MealRequest, key: String,
@@ -27,7 +28,7 @@ enum MealAPI {
                              configuration: URLSessionConfiguration) async throws -> MealEstimate {
         try Task.checkCancellation()
         let token = try MealAPISettings.key(typed: key, endpoint: meal.endpoint) { _ in "" }
-        var request = URLRequest(url: meal.endpoint.url, timeoutInterval: testing ? 15 : 45)
+        var request = URLRequest(url: meal.endpoint.url, timeoutInterval: testing ? 25 : 60)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -36,7 +37,7 @@ enum MealAPI {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForResource = testing ? 20 : 75
+        configuration.timeoutIntervalForResource = testing ? 30 : 75
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         do {
@@ -45,17 +46,23 @@ enum MealAPI {
             guard let http = response as? HTTPURLResponse, http.url == meal.endpoint.url else {
                 throw InputError("没有收到原地址的有效回复，请检查接口。")
             }
-            try checkStatus(http.statusCode, photo: meal.photo != nil)
             guard response.expectedContentLength <= sizeLimit else {
                 throw InputError("回复过大，请检查模型和接口。")
             }
             var data = Data()
+            let readLimit = (200..<300).contains(http.statusCode) ? sizeLimit : 8_192
             for try await byte in bytes {
-                guard data.count < sizeLimit else { throw InputError("回复过大，请检查模型和接口。") }
+                if data.count >= readLimit {
+                    if (200..<300).contains(http.statusCode) {
+                        throw InputError("回复过大，请检查模型和接口。")
+                    }
+                    break
+                }
                 data.append(byte)
                 if data.count.isMultiple(of: 4096) { try Task.checkCancellation() }
             }
             try Task.checkCancellation()
+            try checkStatus(http.statusCode, photo: meal.photo != nil, errorData: data, secret: token)
             do {
                 let result = try MealEstimate.parse(data)
                 if testing && !result.foods.contains(where: { $0.kcal > 0 }) { throw MealEstimate.invalid }
@@ -71,7 +78,13 @@ enum MealAPI {
         }
     }
 
-    static func checkStatus(_ status: Int, photo: Bool) throws {
+    private struct APIErrorEnvelope: Decodable {
+        struct Detail: Decodable { let message: String? }
+        let error: Detail?
+        let message: String?
+    }
+
+    static func checkStatus(_ status: Int, photo: Bool, errorData: Data = Data(), secret: String = "") throws {
         let reason: String
         switch status {
         case 200..<300: return
@@ -88,7 +101,23 @@ enum MealAPI {
         case 500...599: reason = "服务商暂时不可用，请稍后再试。"
         default: reason = "请核对接口和模型配置。"
         }
+        if let detail = safeServerDetail(from: errorData, secret: secret) {
+            throw InputError("HTTP \(status) · \(reason)（\(detail)）")
+        }
         throw InputError("HTTP \(status) · \(reason)")
+    }
+
+    private static func safeServerDetail(from data: Data, secret: String) -> String? {
+        guard !data.isEmpty, data.count <= 8_192,
+              let envelope = try? JSONDecoder().decode(APIErrorEnvelope.self, from: data),
+              let raw = (envelope.error?.message ?? envelope.message)?.trimmed,
+              !raw.isEmpty else { return nil }
+        let singleLine = raw.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+        guard !singleLine.contains("<"), !singleLine.contains(">"),
+              !singleLine.lowercased().contains("sk-"), !singleLine.lowercased().contains("bearer "),
+              (secret.isEmpty || !singleLine.contains(secret)) else { return nil }
+        if singleLine.count > 100 { return String(singleLine.prefix(100)) + "…" }
+        return singleLine
     }
 
     static func networkError(_ code: URLError.Code) -> InputError {

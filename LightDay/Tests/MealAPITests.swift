@@ -88,6 +88,13 @@ final class MealAPITests: XCTestCase {
         XCTAssertEqual(deepSeek.endpoint.url.absoluteString, "https://api.deepseek.com/chat/completions")
         let deepBody = try XCTUnwrap(JSONSerialization.jsonObject(with: deepSeek.body()) as? [String: Any])
         XCTAssertEqual((deepBody["thinking"] as? [String: String])?["type"], "disabled")
+
+        let siliconFlow = MealAPISettings.siliconFlow
+        XCTAssertEqual(try siliconFlow.validated().url.absoluteString,
+                       "https://api.siliconflow.cn/v1/chat/completions")
+        let sfPhoto = try siliconFlow.sample(.photo) { Data([9, 8, 7]) }
+        XCTAssertEqual(sfPhoto.model, siliconFlow.visionModel)
+        XCTAssertEqual(sfPhoto.photo, Data([9, 8, 7]))
     }
 
     func testValidationAndSecretsStayBoundToTheDestination() throws {
@@ -127,14 +134,16 @@ final class MealAPITests: XCTestCase {
 
     func testBothChecksAndRealRequestsUseTheSameDecoder() async throws {
         let config = isolatedSession()
-        try await MealAPI.test(.text, settings: settings(), key: "fixture", configuration: config) {
+        let sampleResult = try await MealAPI.test(.text, settings: settings(), key: "fixture", configuration: config) {
             XCTFail("No image for text"); return Data()
         }
+        XCTAssertEqual(sampleResult.totalKcal, 116)
+        XCTAssertEqual(sampleResult.summaryText, "米饭 · 116 千卡")
         XCTAssertNil(config.urlCache)
         XCTAssertNil(config.httpCookieStorage)
         XCTAssertFalse(config.httpShouldSetCookies)
         XCTAssertNil(config.urlCredentialStorage)
-        XCTAssertEqual(config.timeoutIntervalForResource, 20)
+        XCTAssertEqual(config.timeoutIntervalForResource, 30)
         try await MealAPI.test(.photo, settings: settings(), key: "fixture", configuration: isolatedSession()) {
             Data([1])
         }
@@ -197,6 +206,17 @@ final class MealAPITests: XCTestCase {
         XCTAssertTrue(MealAPI.networkError(.dnsLookupFailed).message.contains("域名"))
         XCTAssertTrue(MealAPI.networkError(.serverCertificateUntrusted).message.contains("证书"))
         XCTAssertTrue(MealAPI.networkError(.notConnectedToInternet).message.contains("网络"))
+
+        let jsonError = Data(#"{"error":{"message":"Model not found"}}"#.utf8)
+        XCTAssertThrowsError(try MealAPI.checkStatus(404, photo: false, errorData: jsonError)) { error in
+            let message = (error as? InputError)?.message ?? ""
+            XCTAssertTrue(message.contains("Model not found"))
+        }
+        let secretError = Data(#"{"error":{"message":"Invalid key sk-secret123"}}"#.utf8)
+        XCTAssertThrowsError(try MealAPI.checkStatus(401, photo: false, errorData: secretError, secret: "sk-secret123")) { error in
+            let message = (error as? InputError)?.message ?? ""
+            XCTAssertFalse(message.contains("sk-secret123"))
+        }
     }
 
     func testRedirectsAreNeverFollowed() throws {

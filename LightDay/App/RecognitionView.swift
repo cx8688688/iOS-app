@@ -17,12 +17,38 @@ struct RecognitionView: View {
     @State private var browsing = false
     @State private var review: MealRequest?
     @State private var pending: Task<Void, Never>?
+    @State private var startedAt: Date?
     @State private var errorText: String?
     @State private var discard = false
     @State private var support = AppleMealService.check()
     @State private var cloud = false
     @State private var opened = false
+    @State private var feedbackSuccess = 0
+    @State private var feedbackError = 0
+    @State private var feedbackSelect = 0
     @FocusState private var typing: Bool
+
+    private static let quickPhrases = [
+        "鸡蛋 100 克",
+        "鸡胸肉 150 克",
+        "一碗番茄鸡蛋面，加一个荷包蛋",
+        "美式咖啡 1 杯，全麦三明治 1 份"
+    ]
+
+    private var engineBadge: (label: String, icon: String, color: Color) {
+        if cloud {
+            let ready = api.endpoint != nil && !api.model(for: input).isEmpty
+            return (ready ? (api.endpoint?.url.host ?? "云端 API") : "待配置 API",
+                    "network", ready ? Palette.sky : .secondary)
+        }
+        if library != nil {
+            return ("食物表 · 极速换算", "scalemass", Palette.mint)
+        }
+        if support.supports(photo: photo != nil) {
+            return ("Apple 智能 · 本机", "sparkles", Palette.mint)
+        }
+        return ("本机查表", "iphone", .secondary)
+    }
 
     private var api: MealAPISettings {
         MealAPISettings(address: address, textModel: textModel, visionModel: visionModel)
@@ -39,9 +65,19 @@ struct RecognitionView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Label(destination, systemImage: "calendar")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("ai.destination")
+                    HStack(spacing: 8) {
+                        Label(destination, systemImage: "calendar")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("ai.destination")
+                        Spacer(minLength: 8)
+                        let badge = engineBadge
+                        Label(badge.label, systemImage: badge.icon)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(badge.color)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(badge.color.opacity(0.12), in: Capsule())
+                    }
                     Picker("处理方式", selection: $cloud) {
                         Text("本机").tag(false)
                         Text("自己的 API").tag(true)
@@ -63,6 +99,25 @@ struct RecognitionView: View {
                         TextField("例如熟米饭 150 克，鸡蛋 50 克", text: $description, axis: .vertical)
                             .lineLimit(2...8).focused($typing)
                             .accessibilityLabel("饮食描述").accessibilityIdentifier("ai.text")
+                        if description.isEmpty && photo == nil {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(Self.quickPhrases, id: \.self) { phrase in
+                                        Button {
+                                            feedbackSelect += 1
+                                            description = phrase
+                                        } label: {
+                                            Text(phrase)
+                                                .font(.caption.weight(.medium))
+                                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                                .background(Palette.input, in: Capsule())
+                                                .foregroundStyle(.primary)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
                         if !cloud && photo == nil {
                             Button { typing = false; browsing = true } label: {
                                 Label("从食物表选名称和克数", systemImage: "magnifyingglass")
@@ -126,10 +181,16 @@ struct RecognitionView: View {
         }
         .onChange(of: phase) { _, next in if next == .active { support = AppleMealService.check() } }
         .onChange(of: api) { _, _ in cloud = true; errorText = nil }
-        .onChange(of: cloud) { _, _ in errorText = nil }
+        .onChange(of: cloud) { _, _ in
+            feedbackSelect += 1
+            errorText = nil
+        }
         .onChange(of: description) { _, _ in errorText = nil }
         .onChange(of: photo) { _, _ in errorText = nil }
         .onDisappear { pending?.cancel() }
+        .sensoryFeedback(.success, trigger: feedbackSuccess)
+        .sensoryFeedback(.error, trigger: feedbackError)
+        .sensoryFeedback(.selection, trigger: feedbackSelect)
     }
 
     @ViewBuilder private var localDetails: some View {
@@ -192,12 +253,24 @@ struct RecognitionView: View {
                     .accessibilityIdentifier("ai.error")
             }
             if pending != nil {
-                HStack {
-                    ProgressView(cloud ? "正在请求服务…" : "正在本机估算…")
-                    Spacer()
-                    Button("取消请求") { pending?.cancel() }
+                TimelineView(.periodic(from: startedAt ?? Date(), by: 0.2)) { context in
+                    let elapsed = max(0, context.date.timeIntervalSince(startedAt ?? context.date))
+                    let engineTitle = cloud ? (api.endpoint?.url.host ?? "云端服务") : "Apple 智能"
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(cloud ? "正在请求 \(engineTitle)…" : "正在使用 \(engineTitle)分析…")
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                            Text("已耗时 \(elapsed.oneDecimal) 秒 · 完成后进入草稿核对")
+                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        Spacer()
+                        Button("取消") { pending?.cancel() }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .frame(minHeight: 50)
                 }
-                .frame(minHeight: 50)
             } else {
                 Button { prepare() } label: {
                     Label(cloud ? "预览要发送的内容" : library != nil ? "加入用餐草稿" : "在本机估算",
@@ -262,8 +335,12 @@ struct RecognitionView: View {
         guard pending == nil else { return }
         let original = request?.text ?? description
         let image = request?.photo ?? photo
+        startedAt = Date()
         pending = Task { @MainActor in
-            defer { pending = nil }
+            defer {
+                pending = nil
+                startedAt = nil
+            }
             do {
                 try Task.checkCancellation()
                 let result: MealEstimate
@@ -274,9 +351,13 @@ struct RecognitionView: View {
                     result = try await AppleMealService.estimate(text: original, photo: image)
                 }
                 try Task.checkCancellation()
+                feedbackSuccess += 1
                 accept(result, original: original)
             } catch {
-                if !Task.isCancelled { errorText = mealErrorMessage(error) }
+                if !Task.isCancelled {
+                    feedbackError += 1
+                    errorText = mealErrorMessage(error)
+                }
             }
         }
     }

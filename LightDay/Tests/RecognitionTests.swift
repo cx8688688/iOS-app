@@ -40,6 +40,21 @@ final class RecognitionTests: XCTestCase {
         XCTAssertEqual(result.foods.first?.name, "鸡蛋")
         XCTAssertNil(result.foods.first?.fat)
         XCTAssertEqual(result.warnings, ["份量不明"])
+        XCTAssertEqual(result.summaryText, "鸡蛋 1个 · 72 千卡")
+    }
+
+    func testThinkTagsAndWrappedJSONAreParsedCleanly() throws {
+        let wrapped = """
+        <think>先估算米饭和鸡蛋的热量。</think>
+        好的，以下是估算结果：
+        ```json
+        {"items":[{"name":"米饭","portion":"100克","kcal":116},{"name":"鸡蛋","portion":"1个","kcal":72}],"uncertainties":[]}
+        ```
+        """
+        let result = try MealEstimate.parse(reply(wrapped))
+        XCTAssertEqual(result.foods.count, 2)
+        XCTAssertEqual(result.totalKcal, 188)
+        XCTAssertEqual(result.summaryText, "米饭等 2 项 · 共 188 千卡")
     }
 
     func testPhotoRequestHasOnlyCurrentImageAndText() throws {

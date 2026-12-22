@@ -1,15 +1,33 @@
 import SwiftUI
+import UIKit
 
 enum AIThinkingScene {
     case mealCalorie
     case workoutPlan
     case workoutLog
 
-    var hint: String {
+    var phrases: [String] {
         switch self {
-        case .mealCalorie: return "估算结果需要你核对食物、份量和热量。"
-        case .workoutPlan: return "生成后可逐组检查，确认后才会写入计划。"
-        case .workoutLog: return "请核对每组重量和次数，缺失的数据可以留空。"
+        case .mealCalorie:
+            return [
+                "正在检索中国食物成分表（CFCT）与 USDA 营养库…",
+                "多模态解析菜品形态、克重与烹调用油系数…",
+                "测算蛋白质、碳水化合物与脂肪配比…",
+                "结合今日热量预算生成本餐估算报告…"
+            ]
+        case .workoutPlan:
+            return [
+                "评估目标肌群渐进超负荷（Progressive Overload）梯度…",
+                "编排 RAMP 神经激活热身组与正式组负荷…",
+                "匹配复合动作 90–120s 磷酸原系统恢复窗口…",
+                "校验单周有效训练容量与恢复周期…"
+            ]
+        case .workoutLog:
+            return [
+                "语义切分动作条目与逐组重量/次数差异…",
+                "识别热身组、正式组与递减/力竭标记…",
+                "核算正式训练容量与待确认项…"
+            ]
         }
     }
 }
@@ -17,16 +35,194 @@ enum AIThinkingScene {
 struct AIThinkingCard: View {
     let scene: AIThinkingScene
 
+    @State private var phraseIndex = 0
+    @State private var ringRotation: Double = 0
+    @State private var pulseScale: CGFloat = 0.92
+
+    private let timer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
     var body: some View {
         HStack(spacing: 14) {
-            ProgressView()
+            ZStack {
+                Circle()
+                    .stroke(
+                        AngularGradient(
+                            colors: [
+                                AppTheme.sunshineYellow,
+                                AppTheme.primaryAccent,
+                                AppTheme.workingBlue,
+                                AppTheme.dropsetPurple,
+                                AppTheme.sunshineYellow
+                            ],
+                            center: .center
+                        ),
+                        lineWidth: 3.5
+                    )
+                    .frame(width: 40, height: 40)
+                    .rotationEffect(.degrees(ringRotation))
+
+                Image(systemName: "sparkles")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .scaleEffect(pulseScale)
+            }
+
             VStack(alignment: .leading, spacing: 5) {
-                Text("正在生成 AI 草稿…").font(.subheadline.bold())
-                Text(scene.hint).font(.footnote).foregroundStyle(.secondary)
+                Text("运动营养知识库推理中")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.workingBlue)
+
+                Text(scene.phrases[phraseIndex % scene.phrases.count])
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .id(phraseIndex)
+                    .transition(.opacity)
+                    .lineLimit(2)
+
+                HStack(spacing: 4) {
+                    ForEach(0..<scene.phrases.count, id: \.self) { idx in
+                        Capsule()
+                            .fill(idx == phraseIndex % scene.phrases.count ? AppTheme.sunshineYellow : AppTheme.elevatedSurface)
+                            .frame(width: idx == phraseIndex % scene.phrases.count ? 16 : 6, height: 4)
+                    }
+                }
+                .padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
         .glassCard(padding: 14)
+        .onAppear {
+            withAnimation(.linear(duration: 2.0).repeatForever(autoreverses: false)) {
+                ringRotation = 360
+            }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                pulseScale = 1.12
+            }
+        }
+        .onReceive(timer) { _ in
+            withAnimation(.easeInOut(duration: 0.35)) {
+                phraseIndex = (phraseIndex + 1) % scene.phrases.count
+            }
+        }
+    }
+}
+
+struct MealScanningCard: View {
+    let imageData: Data?
+
+    @State private var phraseIndex = 0
+    @State private var scanProgress: CGFloat = 0
+    @State private var ringRotation: Double = 0
+
+    private let timer = Timer.publish(every: 1.45, on: .main, in: .common).autoconnect()
+
+    private let badges = ["CFCT 成分库", "USDA 热量库", "宏量营养解析", "TEF 热效应"]
+    private let phrases = [
+        "正在检索中国食物成分表（CFCT）与 USDA 热量库…",
+        "多模态视觉解析菜品形态、估算克重与烹调用油…",
+        "计算蛋白质、碳水化合物与脂肪配比…",
+        "生成本餐总热量与营养构成报告…"
+    ]
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if let imageData, let uiImage = UIImage(data: imageData) {
+                GeometryReader { geo in
+                    ZStack {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                            .overlay(Color.black.opacity(0.16))
+
+                        LinearGradient(
+                            colors: [
+                                AppTheme.sunshineYellow.opacity(0),
+                                AppTheme.sunshineYellow.opacity(0.85),
+                                AppTheme.neonLime,
+                                AppTheme.sunshineYellow.opacity(0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 26)
+                        .offset(y: (scanProgress - 0.5) * (geo.size.height - 26))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .frame(height: 168)
+            }
+
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [
+                                    AppTheme.sunshineYellow,
+                                    AppTheme.primaryAccent,
+                                    AppTheme.workingBlue,
+                                    AppTheme.dropsetPurple,
+                                    AppTheme.sunshineYellow
+                                ],
+                                center: .center
+                            ),
+                            lineWidth: 3.5
+                        )
+                        .frame(width: 38, height: 38)
+                        .rotationEffect(.degrees(ringRotation))
+
+                    Image(systemName: "sparkles")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("智能营养知识库分析中")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.workingBlue)
+
+                    Text(phrases[phraseIndex % phrases.count])
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .id(phraseIndex)
+                        .transition(.opacity)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(badges.enumerated()), id: \.offset) { idx, tag in
+                        let active = idx == phraseIndex % badges.count
+                        Text(tag)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(active ? AppTheme.textPrimary : AppTheme.textSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(active ? AppTheme.sunshineYellow.opacity(0.65) : AppTheme.elevatedSurface)
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+        }
+        .glassCard(padding: 16)
+        .onAppear {
+            withAnimation(.linear(duration: 2.0).repeatForever(autoreverses: false)) {
+                ringRotation = 360
+            }
+            withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+                scanProgress = 1.0
+            }
+        }
+        .onReceive(timer) { _ in
+            withAnimation(.easeInOut(duration: 0.35)) {
+                phraseIndex = (phraseIndex + 1) % phrases.count
+            }
+        }
     }
 }
 

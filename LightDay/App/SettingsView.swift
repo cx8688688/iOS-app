@@ -77,6 +77,23 @@ struct SettingsView: View {
                     NavigationLink("参考热量怎么算") { CalculationGuide() }
                     SourceLinks.food
                 }
+                Section {
+                    NavigationLink {
+                        PrivacyPolicyView()
+                    } label: {
+                        Label("隐私政策", systemImage: "hand.raised")
+                    }
+                    .accessibilityIdentifier("settings.privacy")
+                    NavigationLink {
+                        SupportView()
+                    } label: {
+                        Label("联系支持", systemImage: "questionmark.circle")
+                    }
+                    .accessibilityIdentifier("settings.support")
+                } header: { Text("隐私与支持") }
+                footer: {
+                    Text("Poise 无账号、无广告、无第三方统计。日记只保存在这台 iPhone 上。")
+                }
             }
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetHeader() }
@@ -149,5 +166,76 @@ struct CalculationGuide: View {
             Section("延伸阅读") { SourceLinks.energy }
         }
         .navigationTitle("计算方法").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct PrivacyPolicyView: View {
+    var body: some View {
+        List {
+            Section("本机优先") {
+                Text("Poise 没有账号系统，开发者不运营接收日记数据的服务器。减重计划、身体档案、饮食、饮水、心情、身体状态、每周餐单和趋势只保存在这台 iPhone 上，开发者无法访问。")
+                Text("Poise 不包含广告，不包含第三方统计或行为分析 SDK，不会把你的数据用于广告、营销或数据挖掘，也不会出售你的数据。")
+            }
+            Section("苹果健康 · 可选") {
+                Text("只有在你主动连接并授权后，Poise 才会读取所选日期的活动能量，用于在本机核对每日参考热量。Poise 不会向“健康”写入数据，不会上传活动能量，也不会把它发送给饮食识别服务。你可以随时在“健康”App 中撤销授权，或在 Poise 设置中停止读取。")
+            }
+            Section("智能记餐与第三方 API · 可选") {
+                Text("食物表克数换算和 Apple 智能本机估算完全在本机完成，不发送数据。")
+                Text("你也可以填写自己在第三方服务商处开通的 API。开发者不提供、不转售 AI 服务，费用由你与服务商直接结算。每次发送前，Poise 都会展示将要发送的文字或照片、目标地址和模型，只有你确认后才会发送。发送内容仅限本次记餐的文字或照片和估算指令，不附带身体档案、心情、活动能量或历史日记。")
+                Text("照片会先在本机缩小并重新编码，去除拍摄时间、地点等元数据；Poise 不在记录中保存原图。API 密钥按服务地址分别保存在 iPhone 钥匙串中。第三方服务商如何处理你发送的内容，由其自身隐私政策决定，使用前请自行查阅。")
+            }
+            Section("相机与照片") {
+                Text("只有在你选择拍照记餐时，Poise 才会使用相机，或读取你从相册中选定的照片。照片仅用于当次估算，Poise 不会扫描你的相册。")
+            }
+            Section("保存与删除") {
+                Text("本机日记随 App 保存在这台 iPhone 上；卸载 Poise 会删除本机日记且不可恢复，请提前自行留存需要的数据。你可以在 App 内删除单条记录，在“饮食识别与 API 测试”中删除已保存的 API 密钥。开发者不持有你的日记，服务器上没有副本可供导出或恢复。")
+            }
+            Section("适用范围与健康声明") {
+                Text("自动减重计划面向 18 岁及以上成人，未满 18 岁者不应使用减重计划功能。")
+                Text("参考热量、计划和食物估算均为基于公开公式与食物成分表的估算值，可能存在误差，不构成医疗诊断、治疗或营养处方建议。孕期、哺乳期、有进食障碍史或需遵循专业饮食方案时，请使用单纯记录模式并咨询专业人员。")
+            }
+            Section("政策变更") {
+                Text("如果 Poise 的数据处理方式发生变化，例如未来增加官方云端服务或账号同步，我们会先更新隐私政策并在更新说明中提示，新的数据流只会在你知情并同意后启用。")
+            }
+        }
+        .navigationTitle("隐私政策").navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("privacy.page")
+    }
+}
+
+struct SupportView: View {
+    var body: some View {
+        List {
+            Section("智能记餐怎么用") {
+                Text("输入克数，例如“熟米饭 150 克，鸡蛋 50 克”，Poise 用内置食物表在本机换算，无需网络和配置。")
+                Text("支持的设备上可用 Apple 智能以文字或照片在本机估算，可用性取决于 iPhone 型号、系统版本和 Apple 智能设置，可在“饮食识别与 API 测试”中查看。")
+                Text("所有估算先生成草稿，你核对修改后再保存。估算值可能有误差，请以实际份量和食品标签为准。")
+            }
+            Section("配置自己的 API") {
+                Text("1. 在服务商处开通 API 并创建密钥；Poise 预置通义千问和 DeepSeek 示例，也可填写其他兼容 Chat Completions 的 HTTPS 地址。")
+                Text("2. 在“设置 → 饮食识别与 API 测试”点选服务示例，粘贴密钥，先用快速测试确认文字和图片接口可用，再点“保存”。")
+                Text("API 费用由你与服务商直接结算。密钥保存在 iPhone 钥匙串中，请不要把密钥发给任何人。")
+            }
+            Section("测试报错怎么办") {
+                Text("密钥无效：确认密钥属于该地址对应的账号且已开通相应模型。余额不足：到服务商控制台确认余额和用量限制。模型不存在：核对模型 ID，照片估算需要视觉模型。网络超时：检查网络后重试，或改用食物表和手动记录，输入不会丢失。")
+            }
+            Section("数据与换机") {
+                Text("日记只保存在这台 iPhone 上，没有服务器副本，卸载会删除且无法恢复。目前 Poise 没有云同步，换手机前请自行留存重要数据。")
+                Text("单条记录可在 App 内删除；API 密钥可在“饮食识别与 API 测试”中按地址删除；苹果健康授权可在“健康”App 中撤销。")
+            }
+            Section("参考热量") {
+                Text("Poise 按 Mifflin–St Jeor 方程估算静息消耗，结合活动系数和目标计算每日参考热量并设有安全下限。自动计划供 18 至 79 岁成人参考，完整说明见“参考热量怎么算”。")
+            }
+            Section("联系我们") {
+                Link(destination: URL(string: "mailto:2621904920@qq.com")!) {
+                    Label("2621904920@qq.com", systemImage: "envelope")
+                }
+                .accessibilityIdentifier("support.email")
+                Text("请附上 iPhone 型号、iOS 版本、Poise 版本和问题截图。不要发送 API 密钥。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("联系支持").navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("support.page")
     }
 }

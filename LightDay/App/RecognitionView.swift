@@ -57,7 +57,7 @@ struct RecognitionView: View {
     private var hasInput: Bool { photo != nil || !description.isEmpty || preparing || pending != nil }
     private var input: MealInput { photo == nil ? .text : .photo }
     private var library: MealEstimate? {
-        guard !cloud, photo == nil else { return nil }
+        guard photo == nil else { return nil }
         return MealEstimate.fromLibrary(description)
     }
 
@@ -130,7 +130,7 @@ struct RecognitionView: View {
                         AIPhotoInput(imageData: $photo, isPreparing: $preparing)
                     }
                     .card()
-                    if cloud { apiDetails } else { localDetails }
+                    if library != nil { localDetails } else if cloud { apiDetails } else { localDetails }
                 }
                 .pageSpacing().disabled(pending != nil)
             }
@@ -273,8 +273,8 @@ struct RecognitionView: View {
                 }
             } else {
                 Button { prepare() } label: {
-                    Label(cloud ? "预览要发送的内容" : library != nil ? "加入用餐草稿" : "在本机估算",
-                          systemImage: cloud ? "paperplane" : library != nil ? "plus" : "sparkles")
+                    Label(library != nil ? "加入用餐草稿" : cloud ? "预览要发送的内容" : "在本机估算",
+                          systemImage: library != nil ? "plus" : cloud ? "paperplane" : "sparkles")
                 }
                 .buttonStyle(SunnyButton()).accessibilityIdentifier("ai.start")
                 .disabled(preparing || (photo == nil && description.trimmed.isEmpty) ||
@@ -321,11 +321,11 @@ struct RecognitionView: View {
         typing = false
         errorText = nil
         guard description.count <= 2000 else { errorText = "请将描述缩短至 2000 字以内。"; return }
-        if cloud {
+        if let library {
+            accept(library, original: description)
+        } else if cloud {
             do { review = try api.request(text: description, photo: photo) }
             catch { errorText = mealErrorMessage(error); settings = true }
-        } else if let library {
-            accept(library, original: description)
         } else {
             run(nil)
         }

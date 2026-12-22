@@ -4,9 +4,9 @@ extension LifestyleMetric.Group {
     var ink: Color {
         switch self {
         case .rest: return WellbeingStyle.violet
-        case .movement: return Color(red: 0.08, green: 0.35, blue: 0.70)
-        case .cardio: return Color(red: 0.70, green: 0.24, blue: 0.12)
-        case .body: return WellbeingStyle.teal
+        case .movement: return Color(red: 0.24, green: 0.52, blue: 0.92)
+        case .cardio: return WellbeingStyle.coralOrange
+        case .body: return WellbeingStyle.freshGreen
         }
     }
 }
@@ -14,80 +14,181 @@ extension LifestyleMetric.Group {
 struct LifestyleResultCard: View {
     let entry: LifestyleCheck
     let previous: LifestyleCheck?
+    var onEdit: (() -> Void)? = nil
+    var onAskAI: (() -> Void)? = nil
+
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var difference: String {
-        let delta = entry.delta
-        guard delta != 0 else { return "与档案年龄相同" }
-        let distance = String(format: "%.1f", Double(abs(delta)) / 10)
-        return "比档案年龄\(delta < 0 ? "低" : "高") \(distance) 岁"
+    private var deltaYears: Double {
+        Double(entry.delta) / 10.0
+    }
+
+    private var statusBadgeText: String {
+        if entry.delta <= -15 { return "状态年轻中" }
+        if entry.delta < 0 { return "稳步向好" }
+        if entry.delta == 0 { return "与档案持平" }
+        return "建议关注恢复"
+    }
+
+    private var statusBadgeColor: Color {
+        entry.delta <= 0 ? WellbeingStyle.freshGreen : WellbeingStyle.coralOrange
+    }
+
+    private var summarySentence: String {
+        let distance = String(format: "%.1f", abs(deltaYears))
+        if entry.delta < 0 {
+            return "你的生活方式参考年龄比档案小 \(distance) 岁，已计入 \(entry.effects.count) 项习惯数据，请继续保持这样的好状态！"
+        } else if entry.delta == 0 {
+            return "你的生活方式参考年龄与档案年龄持平，已计入 \(entry.effects.count) 项习惯数据，可从下方影响因素寻找提升空间。"
+        } else {
+            return "你的生活方式参考年龄比档案高 \(distance) 岁，建议优先查看下方标橙的影响因素，逐步调整作息与运动。"
+        }
+    }
+
+    private var pointerFraction: CGFloat {
+        // Maps deltaYears in [-5.0, +5.0] to [0.05, 0.95] along the spectrum bar
+        let clamped = max(-5.0, min(5.0, deltaYears))
+        return CGFloat((clamped + 5.0) / 10.0)
     }
 
     var body: some View {
-        let effects = entry.effects
-        VStack(spacing: 14) {
-            HStack {
-                Label("生活方式参考年龄", systemImage: "leaf.fill").font(.headline)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center) {
+                Text("身体年龄")
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.textPrimary)
                 Spacer()
-                Text(entry.day.shortLabel).font(.subheadline)
+                HStack(spacing: 4) {
+                    Image(systemName: entry.delta <= 0 ? "sparkles" : "exclamationmark.circle")
+                        .font(.caption.weight(.semibold))
+                    Text(statusBadgeText)
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(statusBadgeColor)
             }
-            ZStack {
-                if !typeSize.isAccessibilitySize {
-                    Circle()
-                        .fill(.white.opacity(0.83))
-                        .shadow(color: WellbeingStyle.teal.opacity(0.08), radius: 16, y: 8)
-                    ForEach(Array(effects.enumerated()), id: \.element.id) { index, item in
-                        let width = 1 / CGFloat(effects.count)
-                        Circle()
-                            .trim(from: CGFloat(index) * width + 0.009, to: CGFloat(index + 1) * width - 0.009)
-                            .stroke(item.metric.group.ink.opacity(0.76), style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .accessibilityHidden(true)
+
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(entry.label)
+                    .font(.system(size: typeSize.isAccessibilitySize ? 40 : 44, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(statusBadgeColor)
+                    .accessibilityIdentifier("fitness.result")
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("档案 \(entry.age) 岁")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                    Text(entry.delta == 0 ? "持平" : (entry.delta < 0 ? "年轻 \(String(format: "%.1f", abs(deltaYears))) 岁" : "偏高 \(String(format: "%.1f", abs(deltaYears))) 岁"))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+            }
+
+            // Signature green -> blue -> purple -> coral spectrum bar with triangle pointer
+            VStack(spacing: 6) {
+                GeometryReader { geo in
+                    let xPos = max(8, min(geo.size.width - 8, geo.size.width * pointerFraction))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Image(systemName: "arrowtriangle.down.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .offset(x: xPos - 4)
+
+                        Capsule()
+                            .fill(WellbeingStyle.spectrumGradient)
+                            .frame(height: 10)
                     }
                 }
-                VStack(spacing: 4) {
-                    Text("档案 \(entry.age) 岁")
-                        .font(.subheadline)
-                    Text(entry.label)
-                        .font(.system(size: typeSize.isAccessibilitySize ? 41 : 42, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .accessibilityIdentifier("fitness.result")
-                    Text(difference)
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(WellbeingStyle.mint, in: Capsule())
+                .frame(height: 24)
+
+                HStack {
+                    Text("-5岁")
+                    Spacer()
+                    Text("0岁")
+                    Spacer()
+                    Text("+5岁")
                 }
-                .multilineTextAlignment(.center)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(AppTheme.textTertiary)
             }
-            .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 230)
-            .frame(height: typeSize.isAccessibilitySize ? nil : 230)
-            .padding(.vertical, 6)
-            HStack(spacing: 6) {
-                Image(systemName: "chart.bar.xaxis")
-                Text("计入 \(effects.count) 项 · \(Set(entry.metrics.map(\.group)).count) 类数据")
+
+            HStack(alignment: .top, spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [Color(red: 0.78, green: 0.96, blue: 0.88), Color(red: 0.56, green: 0.86, blue: 0.74)],
+                                center: .topLeading,
+                                startRadius: 2,
+                                endRadius: 16
+                            )
+                        )
+                        .frame(width: 24, height: 24)
+                    Image(systemName: entry.delta <= 0 ? "face.smiling" : "heart.text.square")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(summarySentence)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 6) {
+                        Text("更新于 \(entry.day.label)")
+                        if let previous, previous.age == entry.age && previous.sex == entry.sex &&
+                            entry.metrics == previous.metrics && previous.heightCm == entry.heightCm {
+                            let shift = entry.delta - previous.delta
+                            Text("·")
+                            Text(shift == 0 ? "与上次持平" : "较上次 \(shift < 0 ? "-" : "+")\(String(format: "%.1f", Double(abs(shift)) / 10)) 岁")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textTertiary)
+                }
             }
-            .font(.subheadline.weight(.semibold))
-            if let previous, previous.age == entry.age && previous.sex == entry.sex &&
-                entry.metrics == previous.metrics && previous.heightCm == entry.heightCm {
-                let shift = entry.delta - previous.delta
-                Text(shift == 0 ? "与上次评估相同" :
-                        "比 \(previous.day.shortLabel) \(shift < 0 ? "低" : "高") \(String(format: "%.1f", Double(abs(shift)) / 10)) 岁")
-                    .font(.footnote)
-            } else if previous != nil {
-                Text("本次档案或计入项目有变化，请逐项对照。").font(.footnote)
+
+            if onEdit != nil || onAskAI != nil {
+                Divider().overlay(AppTheme.cardBorder)
+
+                HStack(spacing: 0) {
+                    if let onEdit {
+                        Button(action: onEdit) {
+                            Text(entry.day == LocalDay(Date()) ? "修改今日数据" : "评估今天数据")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(WellbeingStyle.freshGreen)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("fitness.edit")
+                    }
+
+                    if onEdit != nil && onAskAI != nil {
+                        Divider().frame(height: 18).overlay(AppTheme.cardBorder)
+                    }
+
+                    if let onAskAI {
+                        Button(action: onAskAI) {
+                            Text("问问 AI")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(WellbeingStyle.freshGreen)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            Text("Vigor 自定义换算，仅供记录习惯。不能测量生物年龄、衰老速度或健康风险。")
-                .font(.caption).multilineTextAlignment(.center)
         }
-        .foregroundStyle(WellbeingStyle.teal)
-        .frame(maxWidth: .infinity)
-        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
         .background(
-            LinearGradient(colors: [Color(red: 0.93, green: 0.99, blue: 0.97), WellbeingStyle.mint],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.045), radius: 16, x: 0, y: 6)
         )
     }
 }
@@ -97,72 +198,83 @@ struct LifestyleFactors: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text("影响因素").font(.headline)
-            Text("档案年龄 + 下列各项 = 生活方式参考年龄。点开查看来源和换算。")
-                .font(.footnote).foregroundStyle(AppTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("影响因素")
+                .font(.headline)
+                .foregroundStyle(AppTheme.textPrimary)
+                .padding(.bottom, 6)
+
             ForEach(entry.effects) { item in
-                Divider()
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 5) {
                         if let reading = entry.readings[item.metric] {
-                            Text("来源 · \(reading.origin(on: entry.day))")
+                            Text("当前值：\(item.metric.format(reading.value)) \(item.metric.unit) · \(reading.origin(on: entry.day))")
+                        } else if let habit = entry.habit {
+                            Text("当前值：\(habit.label)")
                         }
                         Text(item.rule)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(AppTheme.textSecondary)
-                    .padding(.top, 5)
+                    .padding(.leading, 32)
+                    .padding(.bottom, 8)
                 } label: {
                     row(item)
                 }
+                .tint(AppTheme.textTertiary)
                 .accessibilityIdentifier("lifestyle.factor.\(item.metric.rawValue)")
             }
+
             let missing = LifestyleMetric.allCases.filter { $0 != .habit && entry.readings[$0] == nil }
             if !missing.isEmpty {
-                Divider()
-                Text("未计入 · " + missing.map(\.title).joined(separator: "、"))
-                    .font(.footnote).foregroundStyle(AppTheme.textSecondary)
-            }
-            if !entry.usesHabit && entry.habit != nil {
-                Text("已有训练时长，运动问卷只用于心肺体能对照。")
-                    .font(.footnote).foregroundStyle(AppTheme.textSecondary)
+                Divider().padding(.vertical, 6)
+                Text("未填写 · " + missing.map(\.title).joined(separator: "、"))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textTertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard()
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.045), radius: 16, x: 0, y: 6)
+        )
     }
 
     private func row(_ item: LifestyleEffect) -> some View {
         let metric = item.metric
         let flow = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
         return flow {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: metric.icon)
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(metric.group.ink)
-                    .frame(width: 32, height: 32)
-                    .background(metric.group.ink.opacity(0.09), in: Circle())
+                    .frame(width: 24)
                     .accessibilityHidden(true)
+
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(metric.title).font(.subheadline.bold()).foregroundStyle(AppTheme.textPrimary)
+                    Text(metric.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AppTheme.textPrimary)
                     if let reading = entry.readings[metric] {
                         Text("\(metric.format(reading.value)) \(metric.unit)")
-                            .font(.footnote).foregroundStyle(AppTheme.textSecondary)
-                    } else if let habit = entry.habit {
-                        Text("\(habit.label) · \(metric.format(habit.index))")
-                            .font(.caption).foregroundStyle(AppTheme.textSecondary)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(AppTheme.textTertiary)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
             Text(item.label)
-                .monospacedDigit().font(.subheadline.bold())
-                .foregroundStyle(item.tenths > 0 ? LifestyleMetric.Group.cardio.ink : WellbeingStyle.teal)
+                .monospacedDigit()
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(item.tenths > 0 ? WellbeingStyle.coralOrange : WellbeingStyle.freshGreen)
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 46)
     }
 }
 
@@ -175,15 +287,30 @@ struct LifestyleTrend: View {
         let weeks = LifestyleWeek.recent(records, through: end)
         let values = weeks.compactMap(\.mean)
         let focus = weeks.first(where: { $0.start == selected }) ?? weeks.last(where: { $0.mean != nil })
-        VStack(alignment: .leading, spacing: 12) {
-            Text("身体年龄周趋势").font(.headline)
-            if let week = focus, let mean = week.mean {
-                Text("从 \(LocalDay(week.start).shortLabel) 起 · \(week.records.count) 次 · 周均 \(String(format: "%.1f", mean)) 岁")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(WellbeingStyle.teal)
-            } else {
-                Text("近 8 周没有已保存的评估。").font(.subheadline)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("身体年龄周趋势")
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer()
+                if let week = focus, let mean = week.mean {
+                    Text("\(String(format: "%.1f", mean)) 岁")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(WellbeingStyle.freshGreen)
+                }
             }
-            HStack(alignment: .bottom, spacing: 1) {
+
+            if let week = focus, let mean = week.mean {
+                Text("自 \(LocalDay(week.start).shortLabel) 起 · \(week.records.count) 次评估 · 周均 \(String(format: "%.1f", mean)) 岁")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textSecondary)
+            } else {
+                Text("近 8 周暂无已保存的评估。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+
+            HStack(alignment: .bottom, spacing: 6) {
                 ForEach(weeks) { week in
                     let active = week.start == focus?.start
                     Button {
@@ -191,20 +318,23 @@ struct LifestyleTrend: View {
                     } label: {
                         VStack(spacing: 6) {
                             ZStack(alignment: .bottom) {
-                                Capsule().fill(WellbeingStyle.teal.opacity(0.055)).frame(width: 12, height: 82)
+                                Capsule()
+                                    .fill(WellbeingStyle.freshGreen.opacity(0.08))
+                                    .frame(width: 14, height: 84)
                                 if let mean = week.mean {
                                     let floor = (values.min() ?? mean) - 0.5
                                     let ceiling = (values.max() ?? mean) + 0.5
                                     Capsule()
-                                        .fill(WellbeingStyle.teal.opacity(active ? 1 : 0.42))
-                                        .frame(width: 12, height: max(8, 82 * (mean - floor) / (ceiling - floor)))
+                                        .fill(WellbeingStyle.freshGreen.opacity(active ? 1.0 : 0.42))
+                                        .frame(width: 14, height: max(10, 84 * (mean - floor) / (ceiling - floor)))
                                 }
                             }
                             Text(week.start.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits).locale(Locale(identifier: "en_US"))))
-                                .font(.caption2.weight(active ? .bold : .regular))
-                                .lineLimit(1).minimumScaleFactor(0.76)
+                                .font(.caption2.weight(active ? .bold : .regular).monospacedDigit())
+                                .foregroundStyle(active ? WellbeingStyle.freshGreen : AppTheme.textTertiary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
-                        .foregroundStyle(WellbeingStyle.teal)
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                     }
@@ -215,10 +345,13 @@ struct LifestyleTrend: View {
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
-            Text("按周一分组，点柱子看当周均值。高度按近 8 周的范围缩放，空周保留空白。计入的指标变化也会影响均值。")
-                .font(.caption).foregroundStyle(AppTheme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard()
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.045), radius: 16, x: 0, y: 6)
+        )
     }
 }

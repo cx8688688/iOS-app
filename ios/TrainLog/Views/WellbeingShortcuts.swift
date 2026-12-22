@@ -1,10 +1,33 @@
 import SwiftUI
 
 enum WellbeingStyle {
-    static let violet = Color(red: 0.37, green: 0.23, blue: 0.69)
-    static let lavender = Color(red: 0.92, green: 0.90, blue: 1)
-    static let teal = Color(red: 0, green: 0.36, blue: 0.32)
-    static let mint = Color(red: 0.83, green: 0.96, blue: 0.91)
+    static let violet = Color(red: 0.44, green: 0.34, blue: 0.78)
+    static let lavender = Color(red: 0.94, green: 0.93, blue: 1.0)
+    static let teal = Color(red: 0.16, green: 0.62, blue: 0.46)
+    static let freshGreen = Color(red: 0.24, green: 0.73, blue: 0.51)
+    static let coralOrange = Color(red: 0.92, green: 0.45, blue: 0.34)
+    static let mint = Color(red: 0.87, green: 0.97, blue: 0.93)
+
+    static let pageGradient = LinearGradient(
+        colors: [
+            Color(red: 0.87, green: 0.96, blue: 0.92),
+            Color(red: 0.95, green: 0.985, blue: 0.97),
+            Color(red: 0.97, green: 0.985, blue: 0.98)
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+
+    static let spectrumGradient = LinearGradient(
+        colors: [
+            Color(red: 0.26, green: 0.76, blue: 0.53),
+            Color(red: 0.36, green: 0.74, blue: 0.87),
+            Color(red: 0.62, green: 0.56, blue: 0.88),
+            Color(red: 0.95, green: 0.60, blue: 0.44)
+        ],
+        startPoint: .leading,
+        endPoint: .trailing
+    )
 }
 
 struct WellbeingShortcuts: View {
@@ -43,8 +66,12 @@ struct WellbeingShortcuts: View {
                 tile(
                     .fitness, title: "身体年龄", icon: "figure.run",
                     action: entry?.label ?? "评估生活方式",
-                    caption: entry.map { "\($0.day.shortLabel) · 参考年龄" } ?? "睡眠 · 活动 · 心肺",
-                    ink: WellbeingStyle.teal, background: WellbeingStyle.mint
+                    caption: entry.map {
+                        let d = Double(abs($0.delta)) / 10.0
+                        return $0.delta == 0 ? "与档案持平" : ($0.delta < 0 ? "年轻 \(String(format: "%.1f", d)) 岁" : "偏高 \(String(format: "%.1f", d)) 岁")
+                    } ?? "睡眠 · 活动 · 心肺",
+                    ink: WellbeingStyle.freshGreen, background: Color.white,
+                    showSpectrum: entry != nil
                 )
             }
             .disabled(!store.ready)
@@ -59,7 +86,7 @@ struct WellbeingShortcuts: View {
 
     private func tile(
         _ page: Destination, title: String, icon: String, action: String, caption: String,
-        ink: Color, background: Color
+        ink: Color, background: Color, showSpectrum: Bool = false
     ) -> some View {
         Button {
             destination = page
@@ -72,14 +99,24 @@ struct WellbeingShortcuts: View {
                     Image(systemName: "chevron.right").font(.caption2.bold())
                 }
                 .foregroundStyle(ink)
-                Text(action).font(.headline).padding(.top, 5)
+                Text(action).font(.title3.weight(.bold).monospacedDigit()).padding(.top, 3)
                     .foregroundStyle(AppTheme.textPrimary)
-                Text(caption).font(.caption).foregroundStyle(ink)
+                Text(caption).font(.caption).foregroundStyle(AppTheme.textSecondary)
+                if showSpectrum {
+                    Capsule()
+                        .fill(WellbeingStyle.spectrumGradient)
+                        .frame(height: 5)
+                        .padding(.top, 2)
+                }
             }
             .multilineTextAlignment(.leading)
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
-            .background(background, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(background)
+                    .shadow(color: Color.black.opacity(0.045), radius: 10, x: 0, y: 4)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

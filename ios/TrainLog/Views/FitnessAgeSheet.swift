@@ -53,13 +53,13 @@ struct FitnessAgeSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                AppTheme.background
+                WellbeingStyle.pageGradient.ignoresSafeArea()
                 ScrollViewReader { scroll in
                     VStack(spacing: 0) {
                         ScrollView {
-                            VStack(alignment: .leading, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 16) {
                                 if let latest, !showEditor {
-                                    result(latest)
+                                    result(latest, scroll: scroll)
                                 } else {
                                     intro
                                     profileRow
@@ -335,23 +335,27 @@ struct FitnessAgeSheet: View {
         .background(.regularMaterial)
     }
 
-    private func result(_ entry: LifestyleCheck) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            LifestyleResultCard(entry: entry, previous: records.first { $0.day < entry.day })
-            Button {
-                focus = nil
-                beginDraft()
-                editing = true
-            } label: {
-                Text(entry.day == today ? "修改今天的评估" : "评估今天的生活方式")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("fitness.edit")
+    private func result(_ entry: LifestyleCheck, scroll: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            LifestyleResultCard(
+                entry: entry,
+                previous: records.first { $0.day < entry.day },
+                onEdit: {
+                    focus = nil
+                    beginDraft()
+                    editing = true
+                },
+                onAskAI: {
+                    withAnimation {
+                        scroll.scrollTo("fitness.aiCard", anchor: .center)
+                    }
+                }
+            )
             LifestyleFactors(entry: entry)
             LifestyleTrend(records: records, end: recordDay)
             cardio(entry)
             AIQuestionCard(placeholder: "例如，睡眠规律和时长有什么区别？")
+                .id("fitness.aiCard")
             VStack(alignment: .leading, spacing: 10) {
                 Text("评估记录").font(.headline)
                 ForEach(records) { record in
@@ -441,7 +445,7 @@ struct FitnessAgeSheet: View {
 
     private var method: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DisclosureGroup("如何计算与参考来源") {
+            DisclosureGroup("关于身体年龄") {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("生活方式参考年龄 v1")
                         .font(.subheadline.bold())

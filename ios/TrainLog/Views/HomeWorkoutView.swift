@@ -52,21 +52,26 @@ struct HomeWorkoutView: View {
                     VStack(spacing: 12) {
                         if let current = activeInProgressSession {
                             inProgressBanner(current)
+                                .staggeredEntrance(0)
                         }
 
                         HStack(spacing: 12) {
                             assessmentCard(assessment)
                             tearOffCalendarCard(week)
                         }
+                        .staggeredEntrance(1)
 
                         HStack(spacing: 12) {
                             calorieHeroCard(day.budget)
                             muscleRecoveryDarkCard
                         }
+                        .staggeredEntrance(2)
 
                         quickActionsCard
+                            .staggeredEntrance(3)
 
                         WellbeingShortcuts(profile: $profile)
+                            .staggeredEntrance(4)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -144,34 +149,56 @@ struct HomeWorkoutView: View {
         Button {
             showAssessmentDetail = true
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(todayAssessment.headline)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
+            ZStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(todayAssessment.headline)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                        .padding(.top, 4)
 
-                Spacer(minLength: 10)
+                    Spacer(minLength: 10)
 
-                HStack {
-                    Text(todayAssessment.score.map { "本机评估 · \($0) 分" } ?? "查看数据与权限")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.textSecondary)
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.textSecondary)
+                    HStack {
+                        Text(todayAssessment.score.map { "— 本机评估 · \($0)分" } ?? "— 查看数据与权限")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.textSecondary)
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 1.0, green: 0.96, blue: 0.68), Color(red: 0.99, green: 0.91, blue: 0.50)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .stroke(Color.white.opacity(0.65), lineWidth: 1)
+                        )
+                )
+                .rotationEffect(.degrees(-1.4))
+                .shadow(color: Color(red: 0.65, green: 0.52, blue: 0.12).opacity(0.16), radius: 10, x: 0, y: 6)
+
+                // Translucent frosted tape strip at top
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(Color.white.opacity(0.62))
+                    .frame(width: 44, height: 11)
+                    .offset(y: -4)
+                    .shadow(color: Color.black.opacity(0.06), radius: 2, y: 1)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 134, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(AppTheme.stickyNoteYellow)
-            )
-            .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+            .padding(.top, 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
         .accessibilityIdentifier("home.assessment")
         .accessibilityHint("查看今日状态和本机健康分析")
     }
@@ -183,54 +210,88 @@ struct HomeWorkoutView: View {
         let weekdayText = "星期\(Weekday.from(date: now).shortLabel)"
 
         return Button(action: onSwitchToPlan) {
-            VStack(spacing: 0) {
-                Text(monthText)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
-                    .background(AppTheme.failureRed)
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    Text(monthText)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 0.86, green: 0.22, blue: 0.20), Color(red: 0.74, green: 0.14, blue: 0.14)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
 
-                VStack(spacing: 3) {
-                    Text(weekdayText)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.warmupAmber)
+                    VStack(spacing: 3) {
+                        Text(weekdayText)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.warmupAmber)
 
-                    Text(dayText)
-                        .font(.system(size: 36, weight: .black, design: .rounded).monospacedDigit())
-                        .foregroundStyle(AppTheme.textPrimary)
+                        Text(dayText)
+                            .font(.system(size: 40, weight: .black, design: .rounded).monospacedDigit())
+                            .foregroundStyle(AppTheme.textPrimary)
 
-                    HStack(spacing: 5) {
-                        ForEach(Weekday.allCases) { day in
-                            let done = weekSummary.completedWeekdays[day] != nil
-                            let isToday = day == Weekday.from(date: now)
-                            Circle()
-                                .fill(done ? AppTheme.failureRed : (isToday ? AppTheme.sunshineYellow : AppTheme.elevatedSurface))
-                                .frame(width: isToday ? 8 : 6, height: isToday ? 8 : 6)
+                        HStack(spacing: 5) {
+                            ForEach(Weekday.allCases) { day in
+                                let done = weekSummary.completedWeekdays[day] != nil
+                                let isToday = day == Weekday.from(date: now)
+                                Circle()
+                                    .fill(done ? AppTheme.failureRed : (isToday ? AppTheme.sunshineYellow : Color.black.opacity(0.10)))
+                                    .frame(width: isToday ? 8 : 6, height: isToday ? 8 : 6)
+                            }
                         }
-                    }
-                    .padding(.top, 2)
-
-                    Text("连续训练 \(weekSummary.streakDays) 天")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.textSecondary)
                         .padding(.top, 2)
+
+                        Text("连续训练 \(weekSummary.streakDays) 天")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .padding(.top, 2)
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 146, alignment: .top)
+                .background(.ultraThinMaterial)
+                .background(Color.white.opacity(0.84))
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(Color.white.opacity(0.9), lineWidth: 1.1)
+                )
+                .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 6)
+
+                // Metallic silver calendar binding rings
+                HStack(spacing: 52) {
+                    calendarRing
+                    calendarRing
+                }
+                .offset(y: -2)
             }
-            .frame(maxWidth: .infinity, minHeight: 134, alignment: .top)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+            .padding(.top, 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
+    }
+
+    private var calendarRing: some View {
+        Capsule()
+            .fill(
+                LinearGradient(
+                    colors: [Color(white: 0.94), Color(white: 0.68), Color(white: 0.88)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .frame(width: 7, height: 15)
+            .shadow(color: Color.black.opacity(0.22), radius: 2, y: 1)
     }
 
     private func calorieHeroCard(_ budget: DailyCalorieBudget) -> some View {
         let hasTarget = profile.showsCalorieTarget
         return Button { showMealCapture = true } label: {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(hasTarget ? (budget.isOverBudget ? "已超出" : "还能吃") : "今日摄入")
                         .font(.subheadline.weight(.bold))
@@ -246,9 +307,9 @@ struct HomeWorkoutView: View {
                 }
 
                 Text("\(Int(hasTarget ? abs(budget.remainingKcal) : budget.consumedKcal))")
-                    .font(.system(size: 36, weight: .black, design: .rounded).monospacedDigit())
+                    .font(.system(size: 42, weight: .black, design: .rounded).monospacedDigit())
                     .foregroundStyle(hasTarget && budget.isOverBudget ? AppTheme.failureRed : AppTheme.textPrimary)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.72)
                     .lineLimit(1)
 
                 Text(hasTarget ? "千卡 · 目标 \(Int(budget.recommendedMaxKcal))" : (profile.hasProfile ? "千卡 · 仅记录" : "千卡 · 档案待确认"))
@@ -262,15 +323,15 @@ struct HomeWorkoutView: View {
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 9)
                         .background(AppTheme.textPrimary)
                         .clipShape(Capsule())
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 146, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 152, alignment: .leading)
             .glassCard(padding: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
         .accessibilityIdentifier("home.meal")
     }
 
@@ -295,9 +356,31 @@ struct HomeWorkoutView: View {
                         let match = statuses.first { $0.group == group && $0.hoursSinceLastTrained != nil }
                         let pct = match?.recoveryPercent ?? 0
                         VStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(match != nil ? AppTheme.neonLime : Color.white.opacity(0.15))
-                                .frame(height: max(18, CGFloat(pct) * 0.46))
+                            ZStack(alignment: .bottom) {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.white.opacity(0.08))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .stroke(
+                                                (match != nil ? AppTheme.neonLime : Color.white).opacity(match != nil ? 0.55 : 0.16),
+                                                lineWidth: 1
+                                            )
+                                    )
+                                    .frame(height: 54)
+
+                                if match != nil {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [AppTheme.neonLime, AppTheme.primaryAccent],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        .frame(height: max(12, CGFloat(pct) * 0.52))
+                                        .padding(1.5)
+                                }
+                            }
                             Text(group.shortLabel)
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.85))
@@ -310,14 +393,24 @@ struct HomeWorkoutView: View {
                 }
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 174, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(AppTheme.darkCardSurface)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.11, green: 0.13, blue: 0.16), AppTheme.darkCardSurface],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                    )
             )
-            .shadow(color: Color.black.opacity(0.14), radius: 12, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
     }
 
     private var quickActionsCard: some View {
@@ -366,7 +459,7 @@ struct HomeWorkoutView: View {
             .background(AppTheme.elevatedSurface)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
     }
 
     private func inProgressBanner(_ session: WorkoutSession) -> some View {

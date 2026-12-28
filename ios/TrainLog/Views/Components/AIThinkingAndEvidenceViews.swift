@@ -109,20 +109,10 @@ struct AIThinkingCard: View {
 
 struct MealScanningCard: View {
     let imageData: Data?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var phraseIndex = 0
     @State private var scanProgress: CGFloat = 0
     @State private var ringRotation: Double = 0
-
-    private let timer = Timer.publish(every: 1.45, on: .main, in: .common).autoconnect()
-
-    private let badges = ["CFCT 成分库", "USDA 热量库", "宏量营养解析", "TEF 热效应"]
-    private let phrases = [
-        "正在检索中国食物成分表（CFCT）与 USDA 热量库…",
-        "多模态视觉解析菜品形态、估算克重与烹调用油…",
-        "计算蛋白质、碳水化合物与脂肪配比…",
-        "生成本餐总热量与营养构成报告…"
-    ]
 
     var body: some View {
         VStack(spacing: 14) {
@@ -136,22 +126,20 @@ struct MealScanningCard: View {
                             .clipped()
                             .overlay(Color.black.opacity(0.16))
 
-                        LinearGradient(
-                            colors: [
-                                AppTheme.sunshineYellow.opacity(0),
-                                AppTheme.sunshineYellow.opacity(0.85),
-                                AppTheme.neonLime,
-                                AppTheme.sunshineYellow.opacity(0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 26)
-                        .offset(y: (scanProgress - 0.5) * (geo.size.height - 26))
+                        if !reduceMotion {
+                            LinearGradient(
+                                colors: [.clear, AppTheme.sunshineYellow, AppTheme.neonLime, .clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 26)
+                            .offset(y: (scanProgress - 0.5) * (geo.size.height - 26))
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .frame(height: 168)
+                .accessibilityHidden(true)
             }
 
             HStack(spacing: 12) {
@@ -177,50 +165,28 @@ struct MealScanningCard: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(AppTheme.textPrimary)
                 }
+                .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("智能营养知识库分析中")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.workingBlue)
-
-                    Text(phrases[phraseIndex % phrases.count])
+                    Text("正在估算这餐…")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(AppTheme.textPrimary)
-                        .id(phraseIndex)
-                        .transition(.opacity)
-                        .lineLimit(2)
+                    Text("正在等待 AI 返回食物明细和营养估算。")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
 
                 Spacer(minLength: 0)
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(badges.enumerated()), id: \.offset) { idx, tag in
-                        let active = idx == phraseIndex % badges.count
-                        Text(tag)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(active ? AppTheme.textPrimary : AppTheme.textSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(active ? AppTheme.sunshineYellow.opacity(0.65) : AppTheme.elevatedSurface)
-                            .clipShape(Capsule())
-                    }
-                }
-            }
         }
-        .glassCard(padding: 16)
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(.linear(duration: 2.0).repeatForever(autoreverses: false)) {
                 ringRotation = 360
             }
             withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
                 scanProgress = 1.0
-            }
-        }
-        .onReceive(timer) { _ in
-            withAnimation(.easeInOut(duration: 0.35)) {
-                phraseIndex = (phraseIndex + 1) % phrases.count
             }
         }
     }

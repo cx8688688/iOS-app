@@ -43,7 +43,7 @@ final class CompactLayoutTests: XCTestCase {
             notes: long, uncertainties: [long], rawInput: long
         )
         let form = MealForm(source: meal, targetDate: Date())
-        let editor = MealDraftEditor(form: .constant(form), saving: .constant(false))
+        let editor = MealDraftEditor(form: .constant(form), saving: false, onSave: { _, _ in })
             .environmentObject(HealthKitService())
         let plan = WeeklyPlanDraft(
             name: long, goalSummary: long, days: Weekday.allCases.map {

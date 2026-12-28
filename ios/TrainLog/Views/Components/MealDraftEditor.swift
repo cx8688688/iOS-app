@@ -1,4 +1,3 @@
-import SwiftData
 import SwiftUI
 
 struct EditableFood: Identifiable, Equatable {
@@ -88,13 +87,10 @@ struct MealForm: Equatable {
 }
 
 struct MealDraftEditor: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var healthKit: HealthKitService
     @Binding var form: MealForm
-    @Binding var saving: Bool
-    @State private var saved = false
-    @State private var message: String?
+    let saving: Bool
+    let onSave: (MealDraft, Date) -> Void
 
     private var source: MealDraft { form.source }
     private var edited: MealDraft? { form.edited }
@@ -186,7 +182,9 @@ struct MealDraftEditor: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
 
-            Button { save() } label: {
+            Button {
+                if let edited { onSave(edited, form.timestamp) }
+            } label: {
                 Text(saving ? "正在保存…" : "确认保存这餐")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 48)
@@ -202,15 +200,8 @@ struct MealDraftEditor: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .disabled(saving || saved)
+        .disabled(saving)
         .glassCard()
-        .alert(saved ? "本机已保存" : "未能保存这餐", isPresented: Binding(
-            get: { message != nil }, set: { if !$0 { message = nil } }
-        )) {
-            Button("好") { if saved { dismiss() } }
-        } message: {
-            Text(message ?? "")
-        }
     }
 
     private func nutrient(_ name: String, value: Binding<String>) -> some View {
@@ -221,27 +212,4 @@ struct MealDraftEditor: View {
         }
     }
 
-    private func save() {
-        guard let edited, !saving, !saved else { return }
-        saving = true
-        do {
-            let entry = try RecordStore.saveMeal(edited, date: form.timestamp, in: modelContext)
-            saved = true
-            let id = entry.id
-            let kcal = entry.totalKcal
-            let date = entry.loggedAt
-            Task { @MainActor in
-                do {
-                    try await healthKit.saveDietaryEnergy(mealID: id, kcal: kcal, date: date)
-                    dismiss()
-                } catch {
-                    message = "苹果健康写入失败，请检查权限。无需重复保存本餐。"
-                }
-                saving = false
-            }
-        } catch {
-            saving = false
-            message = "草稿仍在，可以重试。\(error.localizedDescription)"
-        }
-    }
 }

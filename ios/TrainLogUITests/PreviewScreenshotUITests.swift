@@ -123,7 +123,19 @@ final class PreviewScreenshotUITests: XCTestCase {
         tap(app.segmentedControls.buttons["手动填写"])
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         XCTAssertFalse(save.isEnabled)
-        tap(app.buttons["关闭"])
+        tap(app.segmentedControls.buttons["拍照 / 文字"])
+        let description = app.descendants(matching: .any)["meal.description"]
+        tap(description)
+        description.typeText("100 g rice")
+        reveal(estimate, in: app)
+        tap(estimate)
+        XCTAssertTrue(app.navigationBars["发送前确认"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["100 g rice"].exists)
+        tap(app.buttons["取消"])
+        XCTAssertTrue(app.navigationBars["记一餐"].waitForExistence(timeout: 5))
+        XCTAssertEqual(description.value as? String, "100 g rice")
+        tap(app.navigationBars["记一餐"].buttons["关闭"])
+        tap(app.alerts.buttons["放弃并关闭"])
         XCTAssertTrue(app.buttons["home.meal"].waitForExistence(timeout: 5))
     }
 
@@ -306,12 +318,23 @@ final class PreviewScreenshotUITests: XCTestCase {
         let firstLabel = app.staticTexts["fitness.result"].label
         XCTAssertTrue(firstLabel.contains("23.4"), "构造档案 25 岁，十项贡献合计 −1.6 岁")
         capture(name: "12-fitness-age")
-        scrollContent(in: app, by: 0.54)
-        XCTAssertTrue(app.staticTexts["影响因素"].isHittable)
+        let factorsJump = app.buttons["fitness.jump.factors"]
+        let trendJump = app.buttons["fitness.jump.trend"]
+        reveal(factorsJump, in: app)
+        tap(factorsJump)
+        let factorsVisible = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"),
+            object: app.staticTexts["fitness.factors.heading"]
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [factorsVisible], timeout: 8), .completed)
         capture(name: "15-factors")
-        scrollContent(in: app, by: 0.43)
-        scrollContent(in: app, by: 0.43)
-        XCTAssertTrue(app.staticTexts["身体年龄周趋势"].isHittable)
+        for _ in 0..<3 where !trendJump.isHittable { app.swipeDown() }
+        tap(trendJump)
+        let trendVisible = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"),
+            object: app.staticTexts["fitness.trend.heading"]
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [trendVisible], timeout: 8), .completed)
         capture(name: "16-trend")
         app.terminate()
         app.launch()

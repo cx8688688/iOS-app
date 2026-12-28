@@ -4,7 +4,7 @@ import SwiftUI
 struct MealCaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var config: AIConfigurationStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var healthKit: HealthKitService
 
     let targetDate: Date
@@ -16,12 +16,13 @@ struct MealCaptureSheet: View {
     @State private var errorMessage: String?
     @State private var manualForm: MealForm
     @State private var estimate: MealForm?
+    @State private var inputChanged = false
     @State private var showDetailedEditor = false
     @State private var saving = false
     @State private var saved = false
     @State private var saveNotice: String?
     @State private var showAISettings = false
-    @State private var requestTask: Task<Void, Never>?
+    @FocusState private var descriptionFocused: Bool
 
     init(targetDate: Date, manual: Bool = false) {
         self.targetDate = targetDate
@@ -30,83 +31,39 @@ struct MealCaptureSheet: View {
     }
 
     private var hasUnsavedInput: Bool {
-        manualForm.hasContent || estimate != nil || !descriptionText.isEmpty || imageData != nil
-    }
-
-    private var canEstimate: Bool {
-        !isLoading && !preparingImage && !saving &&
-        (imageData != nil || !descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        !saved && (manualForm.hasContent || estimate != nil || !descriptionText.isEmpty || imageData != nil)
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 AppTheme.background
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Picker("记录方式", selection: $manual) {
-                            Text("拍照 / 文字").tag(false)
-                            Text("手动填写").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .disabled(isLoading || preparingImage || saving)
-
-                        if !manual {
-                            if isLoading {
-                                MealScanningCard(imageData: imageData)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                            } else {
-                                inputCard
-                            }
-
-                            if let errorMessage {
-                                HStack(alignment: .top, spacing: 8) {
-                                    Image(systemName: "exclamationmark.triangle.fill")
-                                        .foregroundStyle(AppTheme.failureRed)
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Text(verbatim: errorMessage)
-                                            .font(.footnote)
-                                            .foregroundStyle(AppTheme.textPrimary)
-                                        Button("检查 AI 设置") { showAISettings = true }
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(AppTheme.workingBlue)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .glassCard(padding: 14)
-                            }
-                        }
-
-                        if manual {
-                            MealDraftEditor(form: $manualForm, saving: $saving)
-                        } else if let formBinding = Binding($estimate), !isLoading {
-                            if showDetailedEditor {
-                                MealDraftEditor(form: formBinding, saving: $saving)
-                                    .id(formBinding.wrappedValue.source.id)
-                            } else {
-                                quickResultCard(form: formBinding)
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        content
+                            .padding()
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: estimate?.source.id) { _, id in
+                        if id != nil {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                                scroll.scrollTo("meal.result", anchor: .top)
                             }
                         }
                     }
-                    .padding()
-                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: isLoading)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: estimate != nil)
                 }
-                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle("记一餐")
             .navigationBarTitleDisplayMode(.inline)
-            .modifier(DraftDismissal(hasUnsavedInput: hasUnsavedInput, isSaving: saving))
+            .modifier(DraftDismissal(hasUnsavedInput: hasUnsavedInput, isSaving: saving || saved))
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showAISettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("AI 设置")
-                        .disabled(isLoading || saving)
+                        .disabled(isLoading || saving || saved)
                 }
             }
             .sheet(isPresented: $showAISettings) { AISettingsSheet() }
-            .onDisappear { requestTask?.cancel() }
             .alert(saved ? "本机已保存" : "未能保存这餐", isPresented: Binding(
                 get: { saveNotice != nil }, set: { if !$0 { saveNotice = nil } }
             )) {
@@ -117,51 +74,100 @@ struct MealCaptureSheet: View {
         }
     }
 
-    private var inputCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("拍张照或说一句，秒算热量").font(.headline)
-            AIPhotoInput(imageData: $imageData, isPreparing: $preparingImage)
-            TextField("补充一句（可选），如：牛肉面剩一半", text: $descriptionText, axis: .vertical)
-                .lineLimit(2...4)
-                .accessibilityLabel("饮食描述")
-                .padding(12)
-                .background(AppTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 12))
-
-            Button {
-                startDirectEstimate()
-            } label: {
-                Label(estimate == nil ? "估算这餐热量" : "重新识别热量", systemImage: "sparkles")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(canEstimate ? AppTheme.sunshineYellow : AppTheme.elevatedSurface)
-                    .foregroundStyle(canEstimate ? AppTheme.textPrimary : AppTheme.textTertiary)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("记录方式", selection: $manual) {
+                Text("拍照 / 文字").tag(false)
+                Text("手动填写").tag(true)
             }
-            .buttonStyle(LiquidPressButtonStyle())
-            .disabled(!canEstimate)
-        }
-        .glassCard()
-        .disabled(isLoading || saving)
-        .onChange(of: imageData) { _, _ in
-            errorMessage = nil
-        }
-        .onChange(of: descriptionText) { _, _ in
-            errorMessage = nil
+            .pickerStyle(.segmented)
+            .disabled(isLoading || preparingImage || saving || saved)
+
+            if manual {
+                MealDraftEditor(form: $manualForm, saving: saving, onSave: saveMeal)
+                    .disabled(saved)
+            } else {
+                inputCard
+                if let form = Binding($estimate), !isLoading {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ChangedDraftInputNotice(inputChanged: $inputChanged)
+                        Group {
+                            if let draft = form.wrappedValue.edited, !showDetailedEditor {
+                                quickResultCard(form: form, draft: draft)
+                            } else {
+                                Button("返回估算结果") { showDetailedEditor = false }
+                                    .frame(minHeight: 44)
+                                    .disabled(form.wrappedValue.edited == nil)
+                                MealDraftEditor(form: form, saving: saving, onSave: saveMeal)
+                            }
+                        }
+                        .disabled(inputChanged || preparingImage || saving || saved)
+                    }
+                    .id("meal.result")
+                }
+            }
         }
     }
 
-    private func quickResultCard(form: Binding<MealForm>) -> some View {
-        let current = form.wrappedValue
-        let draft = current.edited ?? current.source
+    private var inputCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if isLoading {
+                MealScanningCard(imageData: imageData)
+            } else {
+                Text("拍照或描述这餐").font(.headline)
+                AIPhotoInput(imageData: $imageData, isPreparing: $preparingImage)
+                TextField("例如：牛肉面一碗，汤只喝一半", text: $descriptionText, axis: .vertical)
+                    .lineLimit(2...4)
+                    .accessibilityLabel("饮食描述")
+                    .accessibilityIdentifier("meal.description")
+                    .focused($descriptionFocused)
+                    .padding(12)
+                    .background(AppTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 12))
+            }
+            if let errorMessage, !isLoading {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("未能估算这餐", systemImage: "exclamationmark.circle")
+                        .font(.subheadline.weight(.semibold))
+                    Text(verbatim: errorMessage).font(.footnote)
+                    Text("原输入已保留。可以重新估算，或切换到手动填写。")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .accessibilityIdentifier("meal.estimate.error")
+            }
+            AIRequestButton(
+                title: estimate == nil ? "估算这餐热量" : "重新估算这餐",
+                userText: descriptionText, imageData: imageData, replacesDraft: estimate != nil,
+                beforeReview: { descriptionFocused = false }, cancellationTitle: "取消估算",
+                isLoading: $isLoading, errorMessage: $errorMessage
+            ) { provider in
+                let result = try await provider.estimateMeal(text: descriptionText, imageJPEGData: imageData)
+                try Task.checkCancellation()
+                estimate = MealForm(source: result, targetDate: estimate?.timestamp ?? min(targetDate, Date()))
+                inputChanged = false
+                showDetailedEditor = false
+            }
+            .disabled(preparingImage)
+        }
+        .glassCard()
+        .disabled(saving || saved)
+        .onChange(of: imageData) { _, _ in
+            errorMessage = nil
+            inputChanged = estimate != nil
+        }
+        .onChange(of: descriptionText) { _, _ in
+            errorMessage = nil
+            inputChanged = estimate != nil
+        }
+    }
+
+    private func quickResultCard(form: Binding<MealForm>, draft: MealDraft) -> some View {
         let totalKcal = Int(draft.totalKcal.rounded())
-        let totalProtein = draft.items.reduce(0.0) { $0 + max(0, $1.proteinG ?? 0) }
-        let totalCarbs = draft.items.reduce(0.0) { $0 + max(0, $1.carbsG ?? 0) }
-        let totalFat = draft.items.reduce(0.0) { $0 + max(0, $1.fatG ?? 0) }
 
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("识别结果")
+                    Text("估算结果")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(AppTheme.textSecondary)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -188,11 +194,12 @@ struct MealCaptureSheet: View {
                 .background(AppTheme.elevatedSurface, in: Capsule())
             }
 
-            // Clean 3-column macro summary cards (Protein / Carbs / Fat)
-            HStack(spacing: 10) {
-                macroTile(title: "蛋白质", grams: totalProtein, color: AppTheme.primaryAccent)
-                macroTile(title: "碳水", grams: totalCarbs, color: AppTheme.workingBlue)
-                macroTile(title: "脂肪", grams: totalFat, color: AppTheme.warmupAmber)
+            DatePicker("用餐时间", selection: form.timestamp, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                .font(.subheadline)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { macroTiles(draft) }
+                VStack(spacing: 6) { macroTiles(draft) }
             }
 
             VStack(spacing: 8) {
@@ -217,10 +224,22 @@ struct MealCaptureSheet: View {
                 }
             }
 
+            DraftWarnings(warnings: draft.uncertainties)
+            if !draft.notes.isEmpty { Text(verbatim: draft.notes).font(.footnote) }
+            Text("请核对食物和份量。— 表示这餐的营养素数据不完整。")
+                .font(.footnote)
+                .foregroundStyle(AppTheme.textSecondary)
+
+            Button { showDetailedEditor = true } label: {
+                Label("修改份量和明细", systemImage: "pencil")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+
             Button {
-                saveQuickEstimate(draft: draft, timestamp: current.timestamp)
+                saveMeal(draft, timestamp: form.wrappedValue.timestamp)
             } label: {
-                Text(saving ? "正在记入…" : "一键保存这餐")
+                Text(saving ? "正在保存…" : "保存这餐")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(AppTheme.sunshineYellow)
@@ -229,70 +248,38 @@ struct MealCaptureSheet: View {
             }
             .buttonStyle(LiquidPressButtonStyle())
             .accessibilityIdentifier("meal.save")
-            .disabled(saving || saved)
-
-            HStack {
-                Spacer()
-                Button("需要微调份量或明细？") {
-                    withAnimation { showDetailedEditor = true }
-                }
-                .font(.caption)
-                .foregroundStyle(AppTheme.textSecondary)
-                Spacer()
-            }
         }
         .glassCard(padding: 18)
     }
 
-    private func macroTile(title: String, grams: Double, color: Color) -> some View {
-        VStack(spacing: 4) {
+    @ViewBuilder
+    private func macroTiles(_ draft: MealDraft) -> some View {
+        macroTile(title: "蛋白质", values: draft.items.map(\.proteinG), color: AppTheme.primaryAccent)
+        macroTile(title: "碳水", values: draft.items.map(\.carbsG), color: AppTheme.workingBlue)
+        macroTile(title: "脂肪", values: draft.items.map(\.fatG), color: AppTheme.warmupAmber)
+    }
+
+    private func macroTile(title: String, values: [Double?], color: Color) -> some View {
+        let known = values.compactMap { $0 }
+        let text = known.count == values.count ? "\(Int(known.reduce(0, +).rounded())) g" : "—"
+        return VStack(spacing: 4) {
             Text(title)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(AppTheme.textSecondary)
-            Text(grams > 0 ? "\(Int(grams.rounded())) g" : "--")
+            Text(text)
                 .font(.headline.weight(.bold).monospacedDigit())
                 .foregroundStyle(color)
         }
+        .fixedSize(horizontal: true, vertical: false)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(known.count == values.count ? text : "数据不完整")
     }
 
-    @MainActor
-    private func startDirectEstimate() {
-        guard canEstimate else { return }
-        if config.settings.engineMode == .cloudAPI {
-            config.refreshKeyStatus()
-        }
-        errorMessage = nil
-        showDetailedEditor = false
-
-        do {
-            let provider = try config.makeProvider(cloudForThisRequest: false)
-            isLoading = true
-            let textToSend = descriptionText
-            let photoToSend = imageData
-            requestTask?.cancel()
-            requestTask = Task { @MainActor in
-                defer { isLoading = false }
-                do {
-                    let result = try await provider.estimateMeal(text: textToSend, imageJPEGData: photoToSend)
-                    try Task.checkCancellation()
-                    estimate = MealForm(source: result, targetDate: estimate?.timestamp ?? min(targetDate, Date()))
-                } catch is CancellationError {
-                    return
-                } catch {
-                    if !Task.isCancelled {
-                        errorMessage = error.localizedDescription
-                    }
-                }
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func saveQuickEstimate(draft: MealDraft, timestamp: Date) {
+    private func saveMeal(_ draft: MealDraft, timestamp: Date) {
         guard !saving, !saved else { return }
         saving = true
         do {
@@ -306,13 +293,13 @@ struct MealCaptureSheet: View {
                     try await healthKit.saveDietaryEnergy(mealID: id, kcal: kcal, date: date)
                     dismiss()
                 } catch {
-                    saveNotice = "苹果健康写入失败，本机已保存，无需重复记录。"
+                    saveNotice = "苹果健康写入失败。本机已有这餐，无需重复记录。"
                 }
                 saving = false
             }
         } catch {
             saving = false
-            saveNotice = "保存失败，请重试。\(error.localizedDescription)"
+            saveNotice = "草稿已保留，可以重试。\(error.localizedDescription)"
         }
     }
 }

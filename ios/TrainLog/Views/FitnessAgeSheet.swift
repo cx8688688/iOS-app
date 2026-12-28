@@ -6,6 +6,7 @@ struct FitnessAgeSheet: View {
     @EnvironmentObject private var health: HealthKitService
     @Environment(\.recordDay) private var recordDay
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw == "completed" })
     private var sessions: [WorkoutSession]
     @Binding var profile: BodyProfile
@@ -346,13 +347,18 @@ struct FitnessAgeSheet: View {
                     editing = true
                 },
                 onAskAI: {
-                    withAnimation {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                         scroll.scrollTo("fitness.aiCard", anchor: .center)
                     }
                 }
             )
+            let links = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
+            links { resultLinks(scroll) }
             LifestyleFactors(entry: entry)
+                .id("fitness.factors")
             LifestyleTrend(records: records, end: recordDay)
+                .id("fitness.trend")
             cardio(entry)
             AIQuestionCard(placeholder: "例如，睡眠规律和时长有什么区别？")
                 .id("fitness.aiCard")
@@ -391,6 +397,29 @@ struct FitnessAgeSheet: View {
             }
             .glassCard()
         }
+    }
+
+    @ViewBuilder
+    private func resultLinks(_ scroll: ScrollViewProxy) -> some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                scroll.scrollTo("fitness.factors", anchor: .top)
+            }
+        } label: {
+            Label("查看影响因素", systemImage: "list.bullet")
+                .frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("fitness.jump.factors")
+
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                scroll.scrollTo("fitness.trend", anchor: .top)
+            }
+        } label: {
+            Label("查看周趋势", systemImage: "chart.line.uptrend.xyaxis")
+                .frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("fitness.jump.trend")
     }
 
     private func cardio(_ entry: LifestyleCheck) -> some View {

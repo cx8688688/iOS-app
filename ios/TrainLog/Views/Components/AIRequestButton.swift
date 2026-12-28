@@ -8,6 +8,7 @@ struct AIRequestButton: View {
     var secondRequestText: String?
     var replacesDraft = false
     var beforeReview: () -> Void = {}
+    var cancellationTitle: String? = nil
     @Binding var isLoading: Bool
     @Binding var errorMessage: String?
     let send: @MainActor (AIProvider) async throws -> Void
@@ -26,13 +27,18 @@ struct AIRequestButton: View {
 
     var body: some View {
         Button {
+            if isLoading {
+                request?.cancel()
+                return
+            }
             beforeReview()
             cloudOnce = false
             device = nil
             if config.settings.engineMode == .cloudAPI { config.refreshKeyStatus() }
             reviewing = true
         } label: {
-            Label(isLoading ? "等待 AI 回复…" : title, systemImage: "sparkles")
+            Label(isLoading ? cancellationTitle ?? "等待 AI 回复…" : title,
+                  systemImage: isLoading && cancellationTitle != nil ? "xmark" : "sparkles")
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .padding(.horizontal, 8)
@@ -41,7 +47,8 @@ struct AIRequestButton: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(isLoading || (imageData == nil && userText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        .disabled(isLoading ? cancellationTitle == nil :
+            imageData == nil && userText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         .sheet(isPresented: $reviewing) {
             NavigationStack {
                 Form {

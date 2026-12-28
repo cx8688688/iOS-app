@@ -23,49 +23,21 @@ struct LifestyleResultCard: View {
         Double(entry.delta) / 10.0
     }
 
-    private var statusBadgeText: String {
-        if entry.delta <= -15 { return "状态年轻中" }
-        if entry.delta < 0 { return "稳步向好" }
-        if entry.delta == 0 { return "与档案持平" }
-        return "建议关注恢复"
-    }
-
     private var statusBadgeColor: Color {
         entry.delta <= 0 ? WellbeingStyle.freshGreen : WellbeingStyle.coralOrange
     }
 
-    private var summarySentence: String {
-        let distance = String(format: "%.1f", abs(deltaYears))
-        if entry.delta < 0 {
-            return "你的生活方式参考年龄比档案小 \(distance) 岁，已计入 \(entry.effects.count) 项习惯数据，请继续保持这样的好状态！"
-        } else if entry.delta == 0 {
-            return "你的生活方式参考年龄与档案年龄持平，已计入 \(entry.effects.count) 项习惯数据，可从下方影响因素寻找提升空间。"
-        } else {
-            return "你的生活方式参考年龄比档案高 \(distance) 岁，建议优先查看下方标橙的影响因素，逐步调整作息与运动。"
-        }
-    }
-
     private var pointerFraction: CGFloat {
-        // Maps deltaYears in [-5.0, +5.0] to [0.05, 0.95] along the spectrum bar
         let clamped = max(-5.0, min(5.0, deltaYears))
         return CGFloat((clamped + 5.0) / 10.0)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center) {
-                Text("身体年龄")
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.textPrimary)
-                Spacer()
-                HStack(spacing: 4) {
-                    Image(systemName: entry.delta <= 0 ? "sparkles" : "exclamationmark.circle")
-                        .font(.caption.weight(.semibold))
-                    Text(statusBadgeText)
-                        .font(.subheadline.weight(.semibold))
-                }
-                .foregroundStyle(statusBadgeColor)
-            }
+            Text("生活方式参考年龄")
+                .font(.headline)
+                .foregroundStyle(AppTheme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(entry.label)
@@ -80,13 +52,12 @@ struct LifestyleResultCard: View {
                     Text("档案 \(entry.age) 岁")
                         .font(.caption)
                         .foregroundStyle(AppTheme.textSecondary)
-                    Text(entry.delta == 0 ? "持平" : (entry.delta < 0 ? "年轻 \(String(format: "%.1f", abs(deltaYears))) 岁" : "偏高 \(String(format: "%.1f", abs(deltaYears))) 岁"))
+                    Text(entry.delta == 0 ? "与档案持平" : "较档案 \(String(format: "%+.1f", deltaYears)) 岁")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(AppTheme.textPrimary)
                 }
             }
 
-            // Signature green -> blue -> purple -> coral spectrum bar with triangle pointer
             VStack(spacing: 6) {
                 GeometryReader { geo in
                     let xPos = max(8, min(geo.size.width - 8, geo.size.width * pointerFraction))
@@ -114,43 +85,16 @@ struct LifestyleResultCard: View {
                 .foregroundStyle(AppTheme.textTertiary)
             }
 
-            HStack(alignment: .top, spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [Color(red: 0.78, green: 0.96, blue: 0.88), Color(red: 0.56, green: 0.86, blue: 0.74)],
-                                center: .topLeading,
-                                startRadius: 2,
-                                endRadius: 16
-                            )
-                        )
-                        .frame(width: 24, height: 24)
-                    Image(systemName: entry.delta <= 0 ? "face.smiling" : "heart.text.square")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                }
-                .padding(.top, 2)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(summarySentence)
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 6) {
-                        Text("更新于 \(entry.day.label)")
-                        if let previous, previous.age == entry.age && previous.sex == entry.sex &&
-                            entry.metrics == previous.metrics && previous.heightCm == entry.heightCm {
-                            let shift = entry.delta - previous.delta
-                            Text("·")
-                            Text(shift == 0 ? "与上次持平" : "较上次 \(shift < 0 ? "-" : "+")\(String(format: "%.1f", Double(abs(shift)) / 10)) 岁")
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.textTertiary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("计入 \(entry.effects.count) 项 · 更新于 \(entry.day.label)")
+                if let previous, previous.age == entry.age && previous.sex == entry.sex &&
+                    entry.metrics == previous.metrics && previous.heightCm == entry.heightCm {
+                    let shift = Double(entry.delta - previous.delta) / 10
+                    Text(shift == 0 ? "与上次持平" : "较上次 \(String(format: "%+.1f", shift)) 岁")
                 }
             }
+            .font(.caption)
+            .foregroundStyle(AppTheme.textSecondary)
 
             if onEdit != nil || onAskAI != nil {
                 Divider().overlay(AppTheme.cardBorder)
@@ -161,7 +105,7 @@ struct LifestyleResultCard: View {
                             Text(entry.day == LocalDay(Date()) ? "修改今日数据" : "评估今天数据")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(WellbeingStyle.freshGreen)
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("fitness.edit")
@@ -176,7 +120,7 @@ struct LifestyleResultCard: View {
                             Text("问问 AI")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(WellbeingStyle.freshGreen)
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.plain)
                     }
@@ -201,6 +145,8 @@ struct LifestyleFactors: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("影响因素")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("fitness.factors.heading")
                 .foregroundStyle(AppTheme.textPrimary)
                 .padding(.bottom, 6)
 
@@ -291,6 +237,8 @@ struct LifestyleTrend: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("身体年龄周趋势")
                     .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("fitness.trend.heading")
                     .foregroundStyle(AppTheme.textPrimary)
                 Spacer()
                 if let week = focus, let mean = week.mean {

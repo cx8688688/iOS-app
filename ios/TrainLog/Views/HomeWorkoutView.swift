@@ -328,7 +328,7 @@ struct HomeWorkoutView: View {
                         .clipShape(Capsule())
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 152, alignment: .leading)
             .glassCard(padding: 14)
         }
         .buttonStyle(LiquidPressButtonStyle())
@@ -455,7 +455,7 @@ struct HomeWorkoutView: View {
                     .foregroundStyle(AppTheme.textPrimary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .liquidGlassRounded(cornerRadius: 16)
         }
         .buttonStyle(LiquidPressButtonStyle())

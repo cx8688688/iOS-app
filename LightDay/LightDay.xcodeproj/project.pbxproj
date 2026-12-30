@@ -1,0 +1,658 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0CA14AC74701D63727664BF3 /* MealAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BAF4B66E8DF02AF1835A06 /* MealAPI.swift */; };
+		0DF65D8EE21D578AC7A12648 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B5876422564F9F70EFF85388 /* Assets.xcassets */; };
+		0FEE40E15C1219E2C2627087 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A16B9CC655C65EA12E90157 /* SettingsView.swift */; };
+		100BB19AA3011EE00D285733 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BEE6A6C24564C9A6D21E1B /* TodayView.swift */; };
+		1A1EE73B0DE708639CCF49DD /* LightDayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136FBC6C80D1072E17C221D5 /* LightDayUITests.swift */; };
+		20348D56C60A838B3B44CE0D /* AIPhotoInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34C36BA0ECEBFA20AA5C5922 /* AIPhotoInput.swift */; };
+		20C73C15BBC44707E9913B4A /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A396001380AD0203C63FEDC /* PlanView.swift */; };
+		2227DC71A8A938AB590A465C /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A38F29DB41A7A1095DBE4C4 /* RootView.swift */; };
+		22FF7E9E57E10B3087F43347 /* LightDayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C38D724510C157293181193 /* LightDayApp.swift */; };
+		2D86D5779EA5E76E881868D0 /* AISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED6750B91466E39E06C5291 /* AISettingsView.swift */; };
+		343B44A600F9A64704431C59 /* PlanEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2613E832E1F3C4390F05BFA1 /* PlanEditor.swift */; };
+		3451B5CA02FA1EDA56938CD4 /* Diary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1022A4642AE880153B82467 /* Diary.swift */; };
+		36F2A5589F83F8882B509BCB /* MenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92997A6BF640433DA1DBD47B /* MenuTests.swift */; };
+		38A0A51A1D73244E0AE8C280 /* JournalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C90202098A8FADEB7D8DA42 /* JournalView.swift */; };
+		42A23C2B9EF4DEE1C6831F7A /* CheckInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBB2B2CC7C663E58073FF981 /* CheckInTests.swift */; };
+		4D51B99A8766613F3A63529A /* FoodLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D593415EB478A0CF80ABE78 /* FoodLibrary.swift */; };
+		4F1836C5610497B02A600BCC /* WeightPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C251D80BC7B1725B5308BF /* WeightPlan.swift */; };
+		5B9A36071080691B0C56476B /* MealAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018436565CA531F1EB376726 /* MealAPITests.swift */; };
+		66EB384B2C65505EB6EA988D /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 840543B1D588E4910488441C /* GlassStyle.swift */; };
+		69B022F0C1B6BB41C7E2BED9 /* RecognitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD260ABE33E8DF0214E86641 /* RecognitionTests.swift */; };
+		6A5E581FEC2412F81F080E39 /* KeychainService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF3ECAFB0901802624E8DAF /* KeychainService.swift */; };
+		769D777B57DF504D80F1E1F1 /* CheckIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FB84C84AE1FCA103A84E2E1 /* CheckIn.swift */; };
+		7A74E746B0B2337B12F43B16 /* MenuPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86BAAA68C576A2ED8CB2881E /* MenuPlanner.swift */; };
+		7B48037ECED9BC57D61DAB2F /* CheckInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4725FC97B97A5500FA813818 /* CheckInView.swift */; };
+		888966A4934AF6AA4458B07C /* AppleMealService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87681D3C67BF44A435713C9A /* AppleMealService.swift */; };
+		89C4FD5FD6E5ABACE7282AA8 /* Day.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C5DC8D83FD972BFF66B3B7B /* Day.swift */; };
+		8A8D3FB2528C7D3D8AAA7EA8 /* ActiveEnergy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A78E4D4A28CDA37C062F22F /* ActiveEnergy.swift */; };
+		92411C2888176E4993833972 /* PlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B07283E7479220A9D84BE7D /* PlanTests.swift */; };
+		954BD00D6E70D07C37ED6D69 /* MealRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4FCF1993349B9191BD0C0F /* MealRecognition.swift */; };
+		A8434EFCCD7CDF12C1E1B04D /* Meals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 767A686A2E83969932BF26A6 /* Meals.swift */; };
+		B3C64F7B2AF95476FA6BD347 /* Measurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB08B31C6ED22FBDA55D042 /* Measurements.swift */; };
+		C6B8EDA3F90AD168326977E0 /* AIImagePreparation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 926792D410F0C0FE5A9349A5 /* AIImagePreparation.swift */; };
+		CA75FF4A3529FA37F476CDF5 /* MealEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D17DC0456D68D20CCB08704 /* MealEditor.swift */; };
+		D419A6014D0F11B7586F3C0D /* DiaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09A427AF5F48D5B49F3FE261 /* DiaryTests.swift */; };
+		DC719C9EBD32F1695712633E /* TrendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E59A49F0DC0B2E1B9E227A /* TrendsView.swift */; };
+		EA43EC540001E7640BEBDF46 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FC59F55087D604D59278B147 /* PrivacyInfo.xcprivacy */; };
+		F29317E2EF02805D032753EC /* Trends.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23914385D7794D5291B7C64A /* Trends.swift */; };
+		F819E4F6E7EE8645072FA1B7 /* RecognitionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F76C12952B68BE021B7E8E0 /* RecognitionView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		82832F09C8058BEAD13E348F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B8CD45DE28C7C5A229AAEF4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 24C9A61B2B70FBD99A6EFB8A;
+			remoteInfo = LightDay;
+		};
+		AED7E2CDA36136BBA8FFC1A0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B8CD45DE28C7C5A229AAEF4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 24C9A61B2B70FBD99A6EFB8A;
+			remoteInfo = LightDay;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		018436565CA531F1EB376726 /* MealAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealAPITests.swift; sourceTree = "<group>"; };
+		09A427AF5F48D5B49F3FE261 /* DiaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiaryTests.swift; sourceTree = "<group>"; };
+		136FBC6C80D1072E17C221D5 /* LightDayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightDayUITests.swift; sourceTree = "<group>"; };
+		1A78E4D4A28CDA37C062F22F /* ActiveEnergy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveEnergy.swift; sourceTree = "<group>"; };
+		1C38D724510C157293181193 /* LightDayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightDayApp.swift; sourceTree = "<group>"; };
+		23914385D7794D5291B7C64A /* Trends.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trends.swift; sourceTree = "<group>"; };
+		2613E832E1F3C4390F05BFA1 /* PlanEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanEditor.swift; sourceTree = "<group>"; };
+		2A38F29DB41A7A1095DBE4C4 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		2C5DC8D83FD972BFF66B3B7B /* Day.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Day.swift; sourceTree = "<group>"; };
+		34C36BA0ECEBFA20AA5C5922 /* AIPhotoInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIPhotoInput.swift; sourceTree = "<group>"; };
+		3CB08B31C6ED22FBDA55D042 /* Measurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Measurements.swift; sourceTree = "<group>"; };
+		3D593415EB478A0CF80ABE78 /* FoodLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodLibrary.swift; sourceTree = "<group>"; };
+		43BEE6A6C24564C9A6D21E1B /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		4725FC97B97A5500FA813818 /* CheckInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInView.swift; sourceTree = "<group>"; };
+		4F92499F8405BFD570C81F21 /* LightDay.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LightDay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5B07283E7479220A9D84BE7D /* PlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanTests.swift; sourceTree = "<group>"; };
+		5ED6750B91466E39E06C5291 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
+		71BAF4B66E8DF02AF1835A06 /* MealAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealAPI.swift; sourceTree = "<group>"; };
+		767A686A2E83969932BF26A6 /* Meals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Meals.swift; sourceTree = "<group>"; };
+		7C90202098A8FADEB7D8DA42 /* JournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
+		7F76C12952B68BE021B7E8E0 /* RecognitionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecognitionView.swift; sourceTree = "<group>"; };
+		7FB84C84AE1FCA103A84E2E1 /* CheckIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckIn.swift; sourceTree = "<group>"; };
+		840543B1D588E4910488441C /* GlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassStyle.swift; sourceTree = "<group>"; };
+		86BAAA68C576A2ED8CB2881E /* MenuPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPlanner.swift; sourceTree = "<group>"; };
+		87681D3C67BF44A435713C9A /* AppleMealService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleMealService.swift; sourceTree = "<group>"; };
+		926792D410F0C0FE5A9349A5 /* AIImagePreparation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIImagePreparation.swift; sourceTree = "<group>"; };
+		92997A6BF640433DA1DBD47B /* MenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuTests.swift; sourceTree = "<group>"; };
+		9A16B9CC655C65EA12E90157 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		9A396001380AD0203C63FEDC /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
+		9D17DC0456D68D20CCB08704 /* MealEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealEditor.swift; sourceTree = "<group>"; };
+		A1022A4642AE880153B82467 /* Diary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diary.swift; sourceTree = "<group>"; };
+		A4E59A49F0DC0B2E1B9E227A /* TrendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrendsView.swift; sourceTree = "<group>"; };
+		B0F1595C2A32412A41709BBE /* LightDayUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LightDayUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B5876422564F9F70EFF85388 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BD260ABE33E8DF0214E86641 /* RecognitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecognitionTests.swift; sourceTree = "<group>"; };
+		CBB2B2CC7C663E58073FF981 /* CheckInTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInTests.swift; sourceTree = "<group>"; };
+		DC4FCF1993349B9191BD0C0F /* MealRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealRecognition.swift; sourceTree = "<group>"; };
+		DCF3ECAFB0901802624E8DAF /* KeychainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainService.swift; sourceTree = "<group>"; };
+		EF40764F0F6BABC53072F151 /* LightDayTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LightDayTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F3C251D80BC7B1725B5308BF /* WeightPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightPlan.swift; sourceTree = "<group>"; };
+		FC59F55087D604D59278B147 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		13FB3EE64F4D4B4D4262C242 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				7FB84C84AE1FCA103A84E2E1 /* CheckIn.swift */,
+				2C5DC8D83FD972BFF66B3B7B /* Day.swift */,
+				A1022A4642AE880153B82467 /* Diary.swift */,
+				3D593415EB478A0CF80ABE78 /* FoodLibrary.swift */,
+				71BAF4B66E8DF02AF1835A06 /* MealAPI.swift */,
+				DC4FCF1993349B9191BD0C0F /* MealRecognition.swift */,
+				767A686A2E83969932BF26A6 /* Meals.swift */,
+				23914385D7794D5291B7C64A /* Trends.swift */,
+				F3C251D80BC7B1725B5308BF /* WeightPlan.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		39123F539818A761619C8D3B /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				136FBC6C80D1072E17C221D5 /* LightDayUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		893DE460B72379D0E069E366 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				1A78E4D4A28CDA37C062F22F /* ActiveEnergy.swift */,
+				926792D410F0C0FE5A9349A5 /* AIImagePreparation.swift */,
+				34C36BA0ECEBFA20AA5C5922 /* AIPhotoInput.swift */,
+				5ED6750B91466E39E06C5291 /* AISettingsView.swift */,
+				87681D3C67BF44A435713C9A /* AppleMealService.swift */,
+				B5876422564F9F70EFF85388 /* Assets.xcassets */,
+				4725FC97B97A5500FA813818 /* CheckInView.swift */,
+				840543B1D588E4910488441C /* GlassStyle.swift */,
+				7C90202098A8FADEB7D8DA42 /* JournalView.swift */,
+				DCF3ECAFB0901802624E8DAF /* KeychainService.swift */,
+				1C38D724510C157293181193 /* LightDayApp.swift */,
+				9D17DC0456D68D20CCB08704 /* MealEditor.swift */,
+				3CB08B31C6ED22FBDA55D042 /* Measurements.swift */,
+				86BAAA68C576A2ED8CB2881E /* MenuPlanner.swift */,
+				2613E832E1F3C4390F05BFA1 /* PlanEditor.swift */,
+				9A396001380AD0203C63FEDC /* PlanView.swift */,
+				FC59F55087D604D59278B147 /* PrivacyInfo.xcprivacy */,
+				7F76C12952B68BE021B7E8E0 /* RecognitionView.swift */,
+				2A38F29DB41A7A1095DBE4C4 /* RootView.swift */,
+				9A16B9CC655C65EA12E90157 /* SettingsView.swift */,
+				43BEE6A6C24564C9A6D21E1B /* TodayView.swift */,
+				A4E59A49F0DC0B2E1B9E227A /* TrendsView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		8C8017377E8FD6EABD83DD00 = {
+			isa = PBXGroup;
+			children = (
+				893DE460B72379D0E069E366 /* App */,
+				13FB3EE64F4D4B4D4262C242 /* Core */,
+				A528BE4C063850A2B5D3E8CB /* Tests */,
+				39123F539818A761619C8D3B /* UITests */,
+				A13E2D581172573E05D589E6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A13E2D581172573E05D589E6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4F92499F8405BFD570C81F21 /* LightDay.app */,
+				EF40764F0F6BABC53072F151 /* LightDayTests.xctest */,
+				B0F1595C2A32412A41709BBE /* LightDayUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A528BE4C063850A2B5D3E8CB /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				CBB2B2CC7C663E58073FF981 /* CheckInTests.swift */,
+				09A427AF5F48D5B49F3FE261 /* DiaryTests.swift */,
+				018436565CA531F1EB376726 /* MealAPITests.swift */,
+				92997A6BF640433DA1DBD47B /* MenuTests.swift */,
+				5B07283E7479220A9D84BE7D /* PlanTests.swift */,
+				BD260ABE33E8DF0214E86641 /* RecognitionTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		24C9A61B2B70FBD99A6EFB8A /* LightDay */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DC4F224E05E0F20A2ED34455 /* Build configuration list for PBXNativeTarget "LightDay" */;
+			buildPhases = (
+				FDCB54B247BF636E670C90AD /* Sources */,
+				1809C9B2DDF1911B45EF1A8B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LightDay;
+			packageProductDependencies = (
+			);
+			productName = LightDay;
+			productReference = 4F92499F8405BFD570C81F21 /* LightDay.app */;
+			productType = "com.apple.product-type.application";
+		};
+		36B9B35EDC7189E95DA878E2 /* LightDayTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4E8AE825E2AA43EED8573BEE /* Build configuration list for PBXNativeTarget "LightDayTests" */;
+			buildPhases = (
+				B22CCDB2D1426F3CDB9B02C9 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EE840E3D5D41C2EAE7EAFAC5 /* PBXTargetDependency */,
+			);
+			name = LightDayTests;
+			packageProductDependencies = (
+			);
+			productName = LightDayTests;
+			productReference = EF40764F0F6BABC53072F151 /* LightDayTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		736BF57C33B23C54C7239595 /* LightDayUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E9A29D68274B473AE94B7861 /* Build configuration list for PBXNativeTarget "LightDayUITests" */;
+			buildPhases = (
+				18B8FB94FA1481ED03B3794B /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DFBAE44B2F1DDB8AE022AC84 /* PBXTargetDependency */,
+			);
+			name = LightDayUITests;
+			packageProductDependencies = (
+			);
+			productName = LightDayUITests;
+			productReference = B0F1595C2A32412A41709BBE /* LightDayUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4B8CD45DE28C7C5A229AAEF4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					736BF57C33B23C54C7239595 = {
+						TestTargetID = 24C9A61B2B70FBD99A6EFB8A;
+					};
+				};
+			};
+			buildConfigurationList = B3C9CB72C9B6B77F3CE65979 /* Build configuration list for PBXProject "LightDay" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 8C8017377E8FD6EABD83DD00;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A13E2D581172573E05D589E6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				24C9A61B2B70FBD99A6EFB8A /* LightDay */,
+				36B9B35EDC7189E95DA878E2 /* LightDayTests */,
+				736BF57C33B23C54C7239595 /* LightDayUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1809C9B2DDF1911B45EF1A8B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0DF65D8EE21D578AC7A12648 /* Assets.xcassets in Resources */,
+				EA43EC540001E7640BEBDF46 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		18B8FB94FA1481ED03B3794B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A1EE73B0DE708639CCF49DD /* LightDayUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B22CCDB2D1426F3CDB9B02C9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				42A23C2B9EF4DEE1C6831F7A /* CheckInTests.swift in Sources */,
+				D419A6014D0F11B7586F3C0D /* DiaryTests.swift in Sources */,
+				5B9A36071080691B0C56476B /* MealAPITests.swift in Sources */,
+				36F2A5589F83F8882B509BCB /* MenuTests.swift in Sources */,
+				92411C2888176E4993833972 /* PlanTests.swift in Sources */,
+				69B022F0C1B6BB41C7E2BED9 /* RecognitionTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FDCB54B247BF636E670C90AD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C6B8EDA3F90AD168326977E0 /* AIImagePreparation.swift in Sources */,
+				20348D56C60A838B3B44CE0D /* AIPhotoInput.swift in Sources */,
+				2D86D5779EA5E76E881868D0 /* AISettingsView.swift in Sources */,
+				8A8D3FB2528C7D3D8AAA7EA8 /* ActiveEnergy.swift in Sources */,
+				888966A4934AF6AA4458B07C /* AppleMealService.swift in Sources */,
+				769D777B57DF504D80F1E1F1 /* CheckIn.swift in Sources */,
+				7B48037ECED9BC57D61DAB2F /* CheckInView.swift in Sources */,
+				89C4FD5FD6E5ABACE7282AA8 /* Day.swift in Sources */,
+				3451B5CA02FA1EDA56938CD4 /* Diary.swift in Sources */,
+				4D51B99A8766613F3A63529A /* FoodLibrary.swift in Sources */,
+				66EB384B2C65505EB6EA988D /* GlassStyle.swift in Sources */,
+				38A0A51A1D73244E0AE8C280 /* JournalView.swift in Sources */,
+				6A5E581FEC2412F81F080E39 /* KeychainService.swift in Sources */,
+				22FF7E9E57E10B3087F43347 /* LightDayApp.swift in Sources */,
+				0CA14AC74701D63727664BF3 /* MealAPI.swift in Sources */,
+				CA75FF4A3529FA37F476CDF5 /* MealEditor.swift in Sources */,
+				954BD00D6E70D07C37ED6D69 /* MealRecognition.swift in Sources */,
+				A8434EFCCD7CDF12C1E1B04D /* Meals.swift in Sources */,
+				B3C64F7B2AF95476FA6BD347 /* Measurements.swift in Sources */,
+				7A74E746B0B2337B12F43B16 /* MenuPlanner.swift in Sources */,
+				343B44A600F9A64704431C59 /* PlanEditor.swift in Sources */,
+				20C73C15BBC44707E9913B4A /* PlanView.swift in Sources */,
+				F819E4F6E7EE8645072FA1B7 /* RecognitionView.swift in Sources */,
+				2227DC71A8A938AB590A465C /* RootView.swift in Sources */,
+				0FEE40E15C1219E2C2627087 /* SettingsView.swift in Sources */,
+				100BB19AA3011EE00D285733 /* TodayView.swift in Sources */,
+				F29317E2EF02805D032753EC /* Trends.swift in Sources */,
+				DC719C9EBD32F1695712633E /* TrendsView.swift in Sources */,
+				4F1836C5610497B02A600BCC /* WeightPlan.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DFBAE44B2F1DDB8AE022AC84 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 24C9A61B2B70FBD99A6EFB8A /* LightDay */;
+			targetProxy = 82832F09C8058BEAD13E348F /* PBXContainerItemProxy */;
+		};
+		EE840E3D5D41C2EAE7EAFAC5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 24C9A61B2B70FBD99A6EFB8A /* LightDay */;
+			targetProxy = AED7E2CDA36136BBA8FFC1A0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		066684850B92061D1D45C2C6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		07664D4F3E522BDC72321F7F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/LightDay.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_CFBundleDisplayName = Poise;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCameraUsageDescription = "仅在你选择拍照记餐时使用相机。照片在本机缩小，确认后才发送给你选定的识别服务。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "在你选择连接后，读取所选日期的活动能量，在本机核对每日参考热量。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Poise 仅读取你授权的活动能量来核对每日热量，不会向“健康”写入数据。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.chenghao.lightday;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		4980AC493E88B14BC21E10BF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.chenghao.LightDayUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LightDay;
+			};
+			name = Release;
+		};
+		7DD3654146908088315E9C72 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.chenghao.LightDayTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LightDay.app/LightDay";
+			};
+			name = Release;
+		};
+		B0265C1CCB24D1146CDE0589 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/LightDay.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_CFBundleDisplayName = Poise;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSCameraUsageDescription = "仅在你选择拍照记餐时使用相机。照片在本机缩小，确认后才发送给你选定的识别服务。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "在你选择连接后，读取所选日期的活动能量，在本机核对每日参考热量。";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Poise 仅读取你授权的活动能量来核对每日热量，不会向“健康”写入数据。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.chenghao.lightday;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F529396AF02C0C4B49697BB9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.chenghao.LightDayUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = LightDay;
+			};
+			name = Debug;
+		};
+		FA82CBFE7E75FB39AF00CFC8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.chenghao.LightDayTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LightDay.app/LightDay";
+			};
+			name = Debug;
+		};
+		FE16CFEE36897896EC5BDD04 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4E8AE825E2AA43EED8573BEE /* Build configuration list for PBXNativeTarget "LightDayTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA82CBFE7E75FB39AF00CFC8 /* Debug */,
+				7DD3654146908088315E9C72 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B3C9CB72C9B6B77F3CE65979 /* Build configuration list for PBXProject "LightDay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				066684850B92061D1D45C2C6 /* Debug */,
+				FE16CFEE36897896EC5BDD04 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DC4F224E05E0F20A2ED34455 /* Build configuration list for PBXNativeTarget "LightDay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07664D4F3E522BDC72321F7F /* Debug */,
+				B0265C1CCB24D1146CDE0589 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E9A29D68274B473AE94B7861 /* Build configuration list for PBXNativeTarget "LightDayUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F529396AF02C0C4B49697BB9 /* Debug */,
+				4980AC493E88B14BC21E10BF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 4B8CD45DE28C7C5A229AAEF4 /* Project object */;
+}

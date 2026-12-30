@@ -42,6 +42,13 @@ jobs:
           brew install xcodegen
           xcodegen generate --spec project.yml
 
+      - name: Upload generated Xcode project
+        uses: actions/upload-artifact@v4
+        with:
+          name: LightDay-xcodeproj
+          path: LightDay/LightDay.xcodeproj
+          retention-days: 3
+
       - name: Run the isolated Swift package tests
         timeout-minutes: 8
         run: |

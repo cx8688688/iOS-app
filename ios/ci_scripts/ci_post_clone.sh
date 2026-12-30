@@ -1,13 +1,14 @@
 #!/bin/sh
-set -e
+set -eu
 
-echo "Running Xcode Cloud ci_post_clone.sh..."
+echo "=== Vigor Xcode Cloud ci_post_clone ==="
+xcodebuild -version || true
 
 if ! command -v xcodegen >/dev/null 2>&1; then
   echo "Installing xcodegen via Homebrew..."
-  brew install xcodegen
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
 fi
 
 cd "$CI_PRIMARY_REPOSITORY_PATH/ios"
 xcodegen generate
-echo "Generated TrainLog.xcodeproj successfully."
+echo "Generated TrainLog.xcodeproj from project.yml successfully."

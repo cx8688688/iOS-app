@@ -35,7 +35,7 @@ def choose_device(devices, compact=False):
     return max(choices)
 
 
-def verify_bundle(app, platform, architectures, *, expected_profile=None):
+def verify_bundle(app, platform, architectures, *, expected_profile=None, allow_profile=False):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     expected = {
         "CFBundleIdentifier": "com.chenghao.shicheng",
@@ -45,6 +45,7 @@ def verify_bundle(app, platform, architectures, *, expected_profile=None):
         "DTPlatformName": platform,
         "UIDeviceFamily": [1],
         "MinimumOSVersion": "17.0",
+        "ITSAppUsesNonExemptEncryption": False,
     }
     for key, value in expected.items():
         if info.get(key) != value:
@@ -76,7 +77,10 @@ def verify_bundle(app, platform, architectures, *, expected_profile=None):
             raise ValueError("Unexpected embedded extension")
     embedded = app / "embedded.mobileprovision"
     if expected_profile is None:
-        if embedded.exists():
+        if allow_profile:
+            if platform != "iphoneos" or not embedded.is_file() or not embedded.stat().st_size:
+                raise ValueError("Signed app has a missing provisioning profile")
+        elif embedded.exists():
             raise ValueError("Unexpected provisioning profile")
     elif (platform != "iphoneos" or not expected_profile or not embedded.is_file()
           or embedded.read_bytes() != expected_profile):
@@ -149,6 +153,7 @@ def main():
     bundle = commands.add_parser("audit")
     bundle.add_argument("platform", choices=["iphonesimulator", "iphoneos"])
     bundle.add_argument("app", type=Path)
+    bundle.add_argument("--allow-profile", action="store_true")
     shots = commands.add_parser("shots")
     shots.add_argument("folder", type=Path)
     shots.add_argument("destination", type=Path)
@@ -159,7 +164,7 @@ def main():
         print(udid)
     elif args.command == "audit":
         archs = subprocess.check_output(["xcrun", "lipo", "-archs", str(args.app / "ShiCheng")], text=True).split()
-        print(json.dumps(verify_bundle(args.app, args.platform, archs), ensure_ascii=False))
+        print(json.dumps(verify_bundle(args.app, args.platform, archs, allow_profile=args.allow_profile), ensure_ascii=False))
     else:
         count = collect_shots(args.folder, args.destination)
         summary = json.loads((args.destination / "summary.json").read_text(encoding="utf-8"))

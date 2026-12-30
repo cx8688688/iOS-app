@@ -21,11 +21,12 @@ targets:
       - path: Core
         excludes: [README.md]
       - path: App
-        excludes: [README.md]
+        excludes: [README.md, Info.plist]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.chenghao.shicheng
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: 拾城
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

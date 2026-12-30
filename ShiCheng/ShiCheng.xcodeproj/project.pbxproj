@@ -489,6 +489,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "拾城";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "仅在你点“显示我的位置”后，在漫游地图上显示当前位置。位置不会写入打卡、手记或分享卡片。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -692,6 +693,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "拾城";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "仅在你点“显示我的位置”后，在漫游地图上显示当前位置。位置不会写入打卡、手记或分享卡片。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

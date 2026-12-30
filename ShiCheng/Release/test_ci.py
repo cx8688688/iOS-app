@@ -82,7 +82,8 @@ class BundleTests(unittest.TestCase):
         self.info = dict(CFBundleIdentifier="com.chenghao.shicheng", CFBundleDisplayName="拾城",
                          CFBundleExecutable="ShiCheng", CFBundlePackageType="APPL", DTPlatformName="iphoneos",
                          UIDeviceFamily=[1], MinimumOSVersion="17.0", CFBundleVersion="3",
-                         CFBundleShortVersionString="0.3.0", NSLocationWhenInUseUsageDescription="查看位置")
+                         CFBundleShortVersionString="0.3.0", NSLocationWhenInUseUsageDescription="查看位置",
+                         ITSAppUsesNonExemptEncryption=False)
         self.save()
 
     def save(self):
@@ -97,6 +98,7 @@ class BundleTests(unittest.TestCase):
     def test_permission_and_identity_regressions(self):
         for field, bad in [("CFBundleIdentifier", "wrong.app"), ("DTPlatformName", "iphonesimulator"),
                            ("UIDeviceFamily", [1, 2]), ("NSLocationWhenInUseUsageDescription", ""),
+                           ("ITSAppUsesNonExemptEncryption", True),
                            ("NSHealthShareUsageDescription", "unexpected"), ("UIBackgroundModes", ["location"])]:
             with self.subTest(field=field):
                 valid = self.info.copy()
@@ -123,6 +125,8 @@ class BundleTests(unittest.TestCase):
         profile.write_bytes(b"issued")
         signed = verify_bundle(self.app, "iphoneos", ["arm64"], expected_profile=b"issued")
         self.assertEqual(signed["bundle"], self.info["CFBundleIdentifier"])
+        cloud = verify_bundle(self.app, "iphoneos", ["arm64"], allow_profile=True)
+        self.assertEqual(cloud["bundle"], self.info["CFBundleIdentifier"])
         with self.assertRaisesRegex(ValueError, "profile"):
             verify_bundle(self.app, "iphoneos", ["arm64"])
         self.info["DTPlatformName"] = "iphonesimulator"

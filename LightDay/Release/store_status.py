@@ -63,7 +63,7 @@ def check_before_upload(bundle, build, key, key_id, issuer):
     return path, bearer
 
 
-def report(status, attempts=16):
+def report(status, attempts=2):
     for attempt in range(attempts):
         if attempt:
             time.sleep(20)

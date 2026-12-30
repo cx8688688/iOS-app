@@ -1,6 +1,12 @@
 name: Poise iOS tests
 
 on:
+  workflow_dispatch:
+    inputs:
+      run_ui_tests:
+        description: "Run full UI tests (slower, ~20 min)"
+        type: boolean
+        default: true
   push:
     branches: [codex/lightday-ios]
     paths:
@@ -84,12 +90,19 @@ jobs:
               raise SystemExit("Missing UserDefaults reason")
           PY
 
-      - name: Run the unit and UI tests
+      - name: Run the unit tests (or full UI tests on manual dispatch)
         run: |
-          xcodebuild test-without-building -project LightDay.xcodeproj -scheme LightDay \
-            -configuration Debug -destination "platform=iOS Simulator,id=$SIM_ID" \
-            -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/Poise" \
-            -resultBundlePath "$RUNNER_TEMP/PoiseTests.xcresult" CODE_SIGNING_ALLOWED=NO
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.run_ui_tests }}" = "true" ]; then
+            xcodebuild test-without-building -project LightDay.xcodeproj -scheme LightDay \
+              -configuration Debug -destination "platform=iOS Simulator,id=$SIM_ID" \
+              -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/Poise" \
+              -resultBundlePath "$RUNNER_TEMP/PoiseTests.xcresult" CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild test-without-building -project LightDay.xcodeproj -scheme LightDay \
+              -configuration Debug -destination "platform=iOS Simulator,id=$SIM_ID" \
+              -only-testing:LightDayTests -derivedDataPath "$RUNNER_TEMP/Poise" \
+              -resultBundlePath "$RUNNER_TEMP/PoiseTests.xcresult" CODE_SIGNING_ALLOWED=NO
+          fi
 
       - name: Summarize the test results
         if: always()

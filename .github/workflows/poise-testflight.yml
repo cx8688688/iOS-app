@@ -24,8 +24,8 @@ defaults:
 jobs:
   verify:
     if: github.repository == 'cx8688688/iOS-app' && github.ref == 'refs/heads/codex/lightday-ios'
-    runs-on: xcode-27
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       mode: ${{ steps.request.outputs.mode }}
     steps:
@@ -43,6 +43,20 @@ jobs:
           mode=$(python3 -B Release/testflight.py mode)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "Poise release mode is $mode"
+
+  unsigned:
+    needs: verify
+    if: >-
+      github.repository == 'cx8688688/iOS-app' &&
+      github.ref == 'refs/heads/codex/lightday-ios' &&
+      needs.verify.outputs.mode == 'verify'
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
       - name: Generate the Poise project
         run: |

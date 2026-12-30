@@ -24,14 +24,11 @@ struct ProfileView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         VStack(spacing: 8) {
-                            Circle()
-                                .fill(AppTheme.sunshineYellow.opacity(0.28))
+                            Image(systemName: "figure.strengthtraining.traditional")
+                                .font(.title)
+                                .foregroundStyle(AppTheme.textPrimary)
                                 .frame(width: 72, height: 72)
-                                .overlay(
-                                    Image(systemName: "figure.strengthtraining.traditional")
-                                        .font(.title)
-                                        .foregroundStyle(AppTheme.textPrimary)
-                                )
+                                .liquidGlassCapsule(tint: AppTheme.sunshineYellow.opacity(0.45))
 
                             Text("我的训练空间")
                                 .font(.title3.weight(.bold))
@@ -43,6 +40,7 @@ struct ProfileView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
+                        .staggeredEntrance(0)
 
                         VStack(spacing: 0) {
                             settingsRow(icon: "person.text.rectangle", iconColor: AppTheme.workingBlue, title: "身体档案与热量目标", trailing: profile.showsCalorieTarget ? profile.dietGoal.displayName : "设置") {
@@ -54,6 +52,7 @@ struct ProfileView: View {
                             }
                         }
                         .glassCard(padding: 6)
+                        .staggeredEntrance(1)
 
                         VStack(spacing: 0) {
                             settingsRow(
@@ -77,6 +76,7 @@ struct ProfileView: View {
                             }
                         }
                         .glassCard(padding: 6)
+                        .staggeredEntrance(2)
 
                         if showSyncFeedback {
                             Text(watchSync.syncStatus)
@@ -114,6 +114,7 @@ struct ProfileView: View {
                             }
                         }
                         .glassCard(padding: 6)
+                        .staggeredEntrance(3)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)

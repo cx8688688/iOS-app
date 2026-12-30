@@ -70,9 +70,13 @@ private struct LaunchSplashOverlay: View {
     let onFinish: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var logoScale: CGFloat = 0.76
+    @State private var logoScale: CGFloat = 0.68
     @State private var logoOpacity: Double = 0
-    @State private var haloScale: CGFloat = 0.65
+    @State private var haloScale: CGFloat = 0.55
+    @State private var ringScale: CGFloat = 0.78
+    @State private var ringOpacity: Double = 0
+    @State private var titleOffset: CGFloat = 14
+    @State private var titleOpacity: Double = 0
     @State private var dismissing = false
 
     var body: some View {
@@ -80,40 +84,64 @@ private struct LaunchSplashOverlay: View {
             AppTheme.background
 
             Circle()
-                .fill(AppTheme.sunshineYellow.opacity(0.28))
-                .frame(width: 220, height: 220)
-                .blur(radius: 55)
+                .fill(AppTheme.sunshineYellow.opacity(0.32))
+                .frame(width: 240, height: 240)
+                .blur(radius: 56)
                 .scaleEffect(haloScale)
+
+            Circle()
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.85), AppTheme.sunshineYellow.opacity(0.35), Color.clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 2
+                )
+                .frame(width: 144, height: 144)
+                .scaleEffect(ringScale)
+                .opacity(ringOpacity)
 
             VStack(spacing: 14) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color(red: 0.98, green: 0.84, blue: 0.24), AppTheme.sunshineYellow],
+                                colors: [Color(red: 0.99, green: 0.86, blue: 0.26), AppTheme.sunshineYellow],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .frame(width: 88, height: 88)
+                        .frame(width: 92, height: 92)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                .stroke(Color.white.opacity(0.85), lineWidth: 1.5)
+                            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                                .stroke(Color.white.opacity(0.92), lineWidth: 1.5)
                         )
-                        .shadow(color: AppTheme.sunshineYellow.opacity(0.35), radius: 18, x: 0, y: 10)
+                        .shadow(color: AppTheme.sunshineYellow.opacity(0.38), radius: 22, x: 0, y: 12)
 
                     Image(systemName: "dumbbell.fill")
-                        .font(.system(size: 36, weight: .bold))
+                        .font(.system(size: 38, weight: .bold))
                         .foregroundStyle(AppTheme.textPrimary)
                         .rotationEffect(.degrees(-24))
                 }
+                .scaleEffect(logoScale)
+                .opacity(logoOpacity)
 
-                Text("Vigor")
-                    .font(.system(size: 30, weight: .black, design: .rounded))
-                    .foregroundStyle(AppTheme.textPrimary)
+                VStack(spacing: 4) {
+                    Text("Vigor")
+                        .font(.system(size: 34, weight: .black, design: .rounded))
+                        .foregroundStyle(AppTheme.textPrimary)
+
+                    Text("轻盈记录 · 科学训练")
+                        .font(.caption.weight(.semibold))
+                        .tracking(2.5)
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .offset(y: titleOffset)
+                .opacity(titleOpacity)
             }
-            .scaleEffect(dismissing ? 1.08 : logoScale)
-            .opacity(dismissing ? 0 : logoOpacity)
+            .scaleEffect(dismissing ? 1.09 : 1.0)
+            .opacity(dismissing ? 0 : 1)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -122,12 +150,24 @@ private struct LaunchSplashOverlay: View {
                 logoScale = 1
                 logoOpacity = 1
                 haloScale = 1
+                ringScale = 1
+                ringOpacity = 0.6
+                titleOffset = 0
+                titleOpacity = 1
                 scheduleDismissIfReady()
             } else {
-                withAnimation(.spring(response: 0.48, dampingFraction: 0.72)) {
+                withAnimation(.spring(response: 0.56, dampingFraction: 0.68)) {
                     logoScale = 1.0
                     logoOpacity = 1.0
-                    haloScale = 1.15
+                    haloScale = 1.18
+                }
+                withAnimation(.easeOut(duration: 0.72).delay(0.10)) {
+                    ringScale = 1.32
+                    ringOpacity = 0.75
+                }
+                withAnimation(.spring(response: 0.52, dampingFraction: 0.80).delay(0.16)) {
+                    titleOffset = 0
+                    titleOpacity = 1.0
                 }
                 scheduleDismissIfReady()
             }
@@ -141,12 +181,14 @@ private struct LaunchSplashOverlay: View {
 
     private func scheduleDismissIfReady() {
         guard isReady, !dismissing else { return }
-        let holdDelay: TimeInterval = reduceMotion ? 0.12 : 0.58
+        let holdDelay: TimeInterval = reduceMotion ? 0.14 : 1.05
         DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay) {
-            withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.28)) {
+            withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.34)) {
                 dismissing = true
+                haloScale = 1.35
+                ringOpacity = 0
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.14 : 0.30)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.14 : 0.36)) {
                 onFinish()
             }
         }

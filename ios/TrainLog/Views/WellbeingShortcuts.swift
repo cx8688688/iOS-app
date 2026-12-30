@@ -115,11 +115,15 @@ struct WellbeingShortcuts: View {
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(background)
-                    .shadow(color: Color.black.opacity(0.045), radius: 10, x: 0, y: 4)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .stroke(Color.white.opacity(0.9), lineWidth: 1)
+                    )
+                    .shadow(color: Color.black.opacity(0.048), radius: 14, x: 0, y: 6)
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("wellbeing.\(page.rawValue)")
     }

@@ -254,14 +254,13 @@ struct HomeWorkoutView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .frame(maxWidth: .infinity, minHeight: 146, alignment: .top)
-                .background(.ultraThinMaterial)
-                .background(Color.white.opacity(0.84))
+                .background(AppTheme.cardSurface)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(Color.white.opacity(0.9), lineWidth: 1.1)
+                        .stroke(Color.white.opacity(0.95), lineWidth: 1.0)
                 )
-                .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 6)
+                .shadow(color: Color.black.opacity(0.048), radius: 14, x: 0, y: 6)
 
                 // Metallic silver calendar binding rings
                 HStack(spacing: 52) {
@@ -309,6 +308,7 @@ struct HomeWorkoutView: View {
                 Text("\(Int(hasTarget ? abs(budget.remainingKcal) : budget.consumedKcal))")
                     .font(.system(size: 42, weight: .black, design: .rounded).monospacedDigit())
                     .foregroundStyle(hasTarget && budget.isOverBudget ? AppTheme.failureRed : AppTheme.textPrimary)
+                    .contentTransition(.numericText())
                     .minimumScaleFactor(0.72)
                     .lineLimit(1)
 
@@ -328,7 +328,7 @@ struct HomeWorkoutView: View {
                         .clipShape(Capsule())
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 152, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
             .glassCard(padding: 14)
         }
         .buttonStyle(LiquidPressButtonStyle())
@@ -455,9 +455,8 @@ struct HomeWorkoutView: View {
                     .foregroundStyle(AppTheme.textPrimary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(AppTheme.elevatedSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.vertical, 12)
+            .liquidGlassRounded(cornerRadius: 16)
         }
         .buttonStyle(LiquidPressButtonStyle())
     }
@@ -488,11 +487,10 @@ struct HomeWorkoutView: View {
                     .foregroundStyle(AppTheme.textPrimary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
-                    .background(AppTheme.sunshineYellow)
-                    .clipShape(Capsule())
+                    .liquidGlassCapsule(tint: AppTheme.sunshineYellow)
             }
             .glassCard(padding: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
     }
 }

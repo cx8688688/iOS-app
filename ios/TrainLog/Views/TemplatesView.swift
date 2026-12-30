@@ -42,21 +42,26 @@ struct TemplatesView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         weeklyBannerCard
+                            .staggeredEntrance(0)
                         if let plan = currentPlan {
                             planDetails(plan)
+                                .staggeredEntrance(1)
                         }
 
                         if templates.isEmpty {
                             emptyTemplatesCard
+                                .staggeredEntrance(1)
                         } else {
                             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                                 ForEach(templates) { template in
                                     editorialTemplateCard(template)
                                 }
                             }
+                            .staggeredEntrance(1)
                         }
 
                         scienceEvidenceSection
+                            .staggeredEntrance(2)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -219,12 +224,11 @@ struct TemplatesView: View {
                     Label(currentPlan == nil ? "AI 排一周" : "重排周计划", systemImage: "sparkles")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(AppTheme.textPrimary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.white.opacity(0.65))
-                        .clipShape(Capsule())
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .liquidGlassCapsule(tint: .white.opacity(0.6))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LiquidPressButtonStyle())
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -420,21 +424,29 @@ struct TemplatesView: View {
                 .multilineTextAlignment(.center)
 
             HStack(spacing: 10) {
-                Button("AI 排一周") { showAIWeeklyPlan = true }
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(AppTheme.sunshineYellow)
-                    .clipShape(Capsule())
+                Button {
+                    showAIWeeklyPlan = true
+                } label: {
+                    Text("AI 排一周")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .liquidGlassCapsule(tint: AppTheme.sunshineYellow)
+                }
+                .buttonStyle(LiquidPressButtonStyle())
 
-                Button("8 套场景模板库") { showTemplateLibrary = true }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(AppTheme.elevatedSurface)
-                    .clipShape(Capsule())
+                Button {
+                    showTemplateLibrary = true
+                } label: {
+                    Text("8 套场景模板库")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .liquidGlassCapsule()
+                }
+                .buttonStyle(LiquidPressButtonStyle())
             }
         }
         .frame(maxWidth: .infinity)

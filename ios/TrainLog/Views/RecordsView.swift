@@ -41,21 +41,27 @@ struct RecordsView: View {
                             dietSummaryCard(day.budget, count: day.meals.count)
                             weightCard
                         }
+                        .staggeredEntrance(0)
 
                         weeklyBarsCard(week)
+                            .staggeredEntrance(1)
 
                         todayReadinessCard(assessment)
+                            .staggeredEntrance(2)
 
                         Picker("明细切换", selection: $selectedSection) {
                             Text("训练历史 (\(completedSessions.count))").tag(0)
                             Text("今日饮食 (\(day.meals.count))").tag(1)
                         }
                         .pickerStyle(.segmented)
+                        .staggeredEntrance(3)
 
                         if selectedSection == 0 {
                             trainingHistoryList
+                                .staggeredEntrance(4)
                         } else {
                             todayMealsList(day.meals)
+                                .staggeredEntrance(4)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -101,15 +107,15 @@ struct RecordsView: View {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(AppTheme.warmupAmber)
-                        .frame(width: 26, height: 26)
-                        .background(AppTheme.elevatedSurface)
-                        .clipShape(Circle())
+                        .frame(width: 28, height: 28)
+                        .liquidGlassCapsule()
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text("\(Int(budget.consumedKcal))")
                         .font(.title2.weight(.black).monospacedDigit())
                         .foregroundStyle(AppTheme.textPrimary)
+                        .contentTransition(.numericText())
                     Text(profile.showsCalorieTarget ? "/ \(Int(budget.recommendedMaxKcal))" : "kcal")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(AppTheme.warmupAmber)
@@ -120,14 +126,16 @@ struct RecordsView: View {
                         .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.warmupAmber)
                 }
 
+                Spacer(minLength: 4)
+
                 Text(profile.showsCalorieTarget ? "\(budget.consumedRatio.formatted(.percent.precision(.fractionLength(0...1)))) · 今日 \(count) 餐" : "今日 \(count) 餐")
                     .font(.caption2)
                     .foregroundStyle(AppTheme.textSecondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
             .glassCard(padding: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
     }
 
     private var weightCard: some View {
@@ -145,15 +153,15 @@ struct RecordsView: View {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(AppTheme.primaryAccent)
-                        .frame(width: 26, height: 26)
-                        .background(AppTheme.elevatedSurface)
-                        .clipShape(Circle())
+                        .frame(width: 28, height: 28)
+                        .liquidGlassCapsule()
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(profile.hasProfile ? String(format: "%.1f", profile.weightKg) : "—")
                         .font(.title2.weight(.black).monospacedDigit())
                         .foregroundStyle(AppTheme.textPrimary)
+                        .contentTransition(.numericText())
                     Text("kg")
                         .font(.caption)
                         .foregroundStyle(AppTheme.textSecondary)
@@ -163,18 +171,21 @@ struct RecordsView: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(AppTheme.primaryAccent)
 
+                Spacer(minLength: 4)
+
                 Text("轻点更新体重")
                     .font(.caption2)
                     .foregroundStyle(AppTheme.textTertiary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
             .glassCard(padding: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
     }
 
     private func weeklyBarsCard(_ weekSummary: WeeklyTrainingSummary) -> some View {
         let maxMinutes = max(30, weekSummary.dailyMinutes.values.max() ?? 30)
+        let today = Weekday.from(date: recordDay)
         return HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("训练记录")
@@ -185,6 +196,7 @@ struct RecordsView: View {
                     Text("\(weekSummary.weeklySessionCount)")
                         .font(.system(size: 32, weight: .black, design: .rounded).monospacedDigit())
                         .foregroundStyle(AppTheme.textPrimary)
+                        .contentTransition(.numericText())
                     Text("次 本周")
                         .font(.caption)
                         .foregroundStyle(AppTheme.textSecondary)
@@ -197,16 +209,22 @@ struct RecordsView: View {
 
             Spacer()
 
-            HStack(alignment: .bottom, spacing: 7) {
+            HStack(alignment: .bottom, spacing: 8) {
                 ForEach(Weekday.allCases) { day in
                     let mins = weekSummary.dailyMinutes[day] ?? 0
-                    let barHeight = mins > 0 ? max(14, CGFloat(mins) / CGFloat(maxMinutes) * 58) : 8
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(mins > 0 ? AppTheme.sunshineYellow : AppTheme.elevatedSurface)
-                        .frame(width: 9, height: barHeight)
+                    let isToday = day == today
+                    let barHeight = mins > 0 ? max(16, CGFloat(mins) / CGFloat(maxMinutes) * 52) : 10
+                    VStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                            .fill(mins > 0 ? AppTheme.sunshineYellow : (isToday ? Color.black.opacity(0.16) : Color.black.opacity(0.08)))
+                            .frame(width: 10, height: barHeight)
+                        Text(day.shortLabel)
+                            .font(.system(size: 9, weight: isToday ? .bold : .medium))
+                            .foregroundStyle(isToday ? AppTheme.textPrimary : AppTheme.textTertiary)
+                    }
                 }
             }
-            .frame(height: 62, alignment: .bottom)
+            .frame(height: 70, alignment: .bottom)
         }
         .glassCard()
     }
@@ -239,7 +257,7 @@ struct RecordsView: View {
             }
             .glassCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidPressButtonStyle())
     }
 
     private var trainingHistoryList: some View {

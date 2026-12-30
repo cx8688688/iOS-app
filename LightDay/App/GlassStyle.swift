@@ -15,10 +15,22 @@ struct Daylight: View {
         let dark = scheme == .dark
         ZStack {
             Color(uiColor: .systemGroupedBackground)
-            LinearGradient(colors: [Palette.sun.opacity(dark ? 0.12 : 0.23), .clear, Palette.sky.opacity(0.045)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [Color.white.opacity(dark ? 0.03 : 0.9), .clear],
-                           center: .topTrailing, startRadius: 0, endRadius: 500)
+            LinearGradient(
+                colors: [
+                    Palette.sun.opacity(dark ? 0.14 : 0.24),
+                    Color.clear,
+                    Palette.sky.opacity(dark ? 0.08 : 0.05)
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            RadialGradient(
+                colors: [Color.white.opacity(dark ? 0.045 : 0.92), .clear],
+                center: .topTrailing, startRadius: 0, endRadius: 520
+            )
+            RadialGradient(
+                colors: [Palette.mint.opacity(dark ? 0.05 : 0.04), .clear],
+                center: .bottomLeading, startRadius: 0, endRadius: 420
+            )
         }
         .ignoresSafeArea()
     }
@@ -32,6 +44,12 @@ private struct Surface: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
         let tint = Color(uiColor: .secondarySystemGroupedBackground)
+        let border = LinearGradient(
+            colors: scheme == .light
+                ? [.white.opacity(0.95), .white.opacity(0.35)]
+                : [.white.opacity(0.18), .white.opacity(0.05)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -39,11 +57,11 @@ private struct Surface: ViewModifier {
                 if opaque { shape.fill(tint) }
                 else {
                     shape.fill(.thinMaterial)
-                        .overlay(shape.fill(tint.opacity(scheme == .light ? 0.82 : 0.58)))
+                        .overlay(shape.fill(tint.opacity(scheme == .light ? 0.80 : 0.56)))
                 }
             }
-            .overlay(shape.strokeBorder(.white.opacity(scheme == .light ? 0.92 : 0.12), lineWidth: 1))
-            .shadow(color: .black.opacity(0.045), radius: 12, y: 6)
+            .overlay(shape.strokeBorder(border, lineWidth: 1))
+            .shadow(color: .black.opacity(scheme == .light ? 0.055 : 0.22), radius: 14, y: 7)
     }
 }
 
@@ -107,12 +125,38 @@ extension View {
 
 struct SunnyButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
+        let shape = Capsule()
+        let fill = LinearGradient(
+            colors: enabled
+                ? [Color(red: 1, green: 0.87, blue: 0.28), Palette.sun]
+                : [Color.gray.opacity(0.28), Color.gray.opacity(0.24)],
+            startPoint: .top, endPoint: .bottom
+        )
         configuration.label.font(.headline)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .foregroundStyle(Palette.ink)
-            .background(enabled ? Palette.sun : Color.gray.opacity(0.28), in: Capsule())
-            .opacity(configuration.isPressed || !enabled ? 0.65 : 1)
+            .foregroundStyle(enabled ? Palette.ink : Color.secondary)
+            .background(fill, in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(enabled ? 0.45 : 0), lineWidth: 1))
+            .shadow(color: enabled ? Palette.sun.opacity(configuration.isPressed ? 0.12 : 0.28) : .clear,
+                    radius: configuration.isPressed ? 4 : 10, y: configuration.isPressed ? 2 : 5)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+struct PoisePressStyle: ButtonStyle {
+    var scale: CGFloat = 0.975
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: configuration.isPressed)
     }
 }
 
@@ -156,9 +200,9 @@ struct Meter: View {
         GeometryReader { bounds in
             Capsule().fill(track)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(color)
+                    Capsule().fill(color.gradient)
                         .frame(width: max(0, bounds.size.width) * CGFloat(min(1, max(0, ratio))))
-                        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: ratio)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: ratio)
                 }
         }
         .frame(height: height)

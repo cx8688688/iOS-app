@@ -33,7 +33,7 @@ struct CheckInTiles: View {
                 }
                 .card(14)
             }
-            .buttonStyle(.plain).accessibilityIdentifier("mood.open")
+            .buttonStyle(PoisePressStyle()).accessibilityIdentifier("mood.open")
             .accessibilityLabel("\(day.label)心情")
             .accessibilityValue(mood?.rawValue ?? "未记录")
 
@@ -45,7 +45,7 @@ struct CheckInTiles: View {
                 }
                 .card(14)
             }
-            .buttonStyle(.plain).accessibilityIdentifier("body.open")
+            .buttonStyle(PoisePressStyle()).accessibilityIdentifier("body.open")
             .accessibilityLabel("\(day.label)身体评估")
             .accessibilityValue(body?.cardio.map { "心肺体能，" + $0.comparison.label } ?? summary(body))
         }
@@ -82,6 +82,7 @@ struct MoodEditor: View {
     let day: Day
     @State private var removing = false
     @State private var problem: String?
+    @State private var pickedCount = 0
 
     var body: some View {
         let current = model.diary.mood(day)
@@ -100,9 +101,16 @@ struct MoodEditor: View {
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 84)
                                 .foregroundStyle(current == mood ? Palette.ink : .primary)
-                                .background(current == mood ? Palette.sun : Palette.input, in: RoundedRectangle(cornerRadius: 20))
+                                .background(
+                                    current == mood
+                                        ? AnyShapeStyle(LinearGradient(colors: [Color(red: 1, green: 0.87, blue: 0.28), Palette.sun],
+                                                                       startPoint: .top, endPoint: .bottom))
+                                        : AnyShapeStyle(Palette.input),
+                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                )
+                                .shadow(color: current == mood ? Palette.sun.opacity(0.28) : .clear, radius: 8, y: 4)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PoisePressStyle(scale: 0.94))
                             .accessibilityLabel(mood.rawValue)
                             .accessibilityAddTraits(current == mood ? .isSelected : [])
                             .accessibilityIdentifier("mood." + mood.rawValue)
@@ -125,12 +133,14 @@ struct MoodEditor: View {
                 Button("取消", role: .cancel) {}
             }
             .savingError($problem)
+            .sensoryFeedback(.impact(weight: .light), trigger: pickedCount)
         }
         .presentationDetents(type >= .xxLarge ? [.large] : [.medium, .large])
         .disabled(model.isSaving).interactiveDismissDisabled(model.isSaving)
     }
 
     private func save(_ mood: Mood?) {
+        pickedCount += 1
         model.save(report: $problem, edit: { $0.setMood(mood, on: day) }) { dismiss() }
     }
 }
@@ -228,6 +238,8 @@ struct BodyCheckEditor: View {
                 Button("取消", role: .cancel) {}
             } message: { Text("这天的心情和其他日记会保留。") }
             .savingError($problem)
+            .sensoryFeedback(.selection, trigger: energy)
+            .sensoryFeedback(.selection, trigger: recovery)
         }
         .disabled(model.isSaving).interactiveDismissDisabled(model.isSaving)
     }
@@ -247,7 +259,7 @@ struct BodyCheckEditor: View {
                             .foregroundStyle(selected ? Palette.ink : .primary)
                             .background(selected ? Palette.sun : Palette.input, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PoisePressStyle(scale: 0.96))
                     .accessibilityLabel(title + "，" + item.rawValue)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("body." + item.rawValue)

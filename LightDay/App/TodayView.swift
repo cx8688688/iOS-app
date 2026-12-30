@@ -38,6 +38,7 @@ struct TodayView: View {
 struct CalorieCard: View {
     @EnvironmentObject private var model: LightDayModel
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let nutrients: Nutrients
     let reference: EnergyReference?
     let state: PlanState
@@ -66,8 +67,10 @@ struct CalorieCard: View {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(verbatim: String(reference == nil ? nutrients.kcal : abs(remaining)))
                             .font(.system(size: 57, weight: .bold, design: .rounded))
+                            .monospacedDigit()
                             .tracking(-1.8).lineLimit(1).minimumScaleFactor(0.5)
                             .contentTransition(.numericText())
+                            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: nutrients.kcal)
                             .accessibilityIdentifier("energy.amount")
                         Text("千卡").font(.caption.weight(.medium)).fixedSize()
                     }
@@ -113,6 +116,7 @@ struct CalorieCard: View {
 struct HomePlan: View {
     @EnvironmentObject private var model: LightDayModel
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let progress = PlanProgress(model.diary, on: model.today)
@@ -135,10 +139,10 @@ struct HomePlan: View {
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay(shape.strokeBorder(.white.opacity(0.74)))
-            .shadow(color: Palette.sun.opacity(0.15), radius: 13, y: 6)
+            .shadow(color: Palette.sun.opacity(0.18), radius: 14, y: 7)
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PoisePressStyle())
         .accessibilityLabel(accessibleSummary(progress))
         .accessibilityIdentifier(progress == nil ? "plan.start" : "plan.overview")
         .accessibilityHint(progress == nil ? "填写目标与复盘周期" : "查看当前计划详情和调整计划")
@@ -188,6 +192,8 @@ struct HomePlan: View {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(progress.plan.goalKg.oneDecimal)
                         .font(.system(size: 43, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                         .lineLimit(1).minimumScaleFactor(0.65)
                     Text("kg").font(.subheadline.bold())
                 }
@@ -207,8 +213,10 @@ struct HomePlan: View {
                     Circle().trim(from: 0, to: CGFloat(progress.fraction))
                         .stroke(Palette.ink, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                         .rotationEffect(.degrees(-90))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.55), value: progress.fraction)
                     VStack(spacing: 1) {
                         Text("\(progress.percent)%").font(.system(size: 23, weight: .bold, design: .rounded))
+                            .monospacedDigit()
                             .contentTransition(.numericText())
                         Text("计划进度").font(.system(size: 11, weight: .medium))
                     }
@@ -243,6 +251,8 @@ struct MacroLine: View {
             }
             Text(verbatim: value.map { "\(partial ? "≥" : "")\($0.compact) g" } ?? "—")
                 .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
                 .lineLimit(1).minimumScaleFactor(0.65)
         }
         .frame(maxWidth: .infinity)
@@ -263,6 +273,8 @@ private struct WeightTile: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: current?.kg.oneDecimal ?? "—")
                         .font(.system(.title, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text("kg").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -298,7 +310,7 @@ private struct WeightTile: View {
             }
             .card(14)
         }
-        .buttonStyle(.plain).accessibilityIdentifier("weight.open")
+        .buttonStyle(PoisePressStyle()).accessibilityIdentifier("weight.open")
     }
 
     private func detail(_ current: WeighIn?, change: Double?) -> String {
@@ -328,6 +340,7 @@ private struct TileHeading: View {
 private struct WaterTile: View {
     let day: Day
     @EnvironmentObject private var model: LightDayModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("lightday.waterReference") private var target = 0
 
     var body: some View {
@@ -338,6 +351,8 @@ private struct WaterTile: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: String(water))
                         .font(.system(.title, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text("ml").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -348,6 +363,7 @@ private struct WaterTile: View {
                             .overlay(alignment: .bottom) {
                                 Capsule().fill(Palette.sky.gradient)
                                     .frame(height: 27 * min(1, max(0, CGFloat(filled) - CGFloat(i))))
+                                    .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: water)
                             }
                     }
                 }
@@ -358,6 +374,6 @@ private struct WaterTile: View {
             }
             .card(14)
         }
-        .buttonStyle(.plain).accessibilityIdentifier("water.open")
+        .buttonStyle(PoisePressStyle()).accessibilityIdentifier("water.open")
     }
 }

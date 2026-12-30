@@ -8,10 +8,15 @@ private enum Metric: String, CaseIterable {
 
 struct TrendsView: View {
     @EnvironmentObject private var model: LightDayModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var range = 30
     @State private var metric = Metric.weight
     @State private var selection: Date?
     @State private var showAll = false
+
+    private var selectedDay: Day? {
+        selection.map { Day($0) }
+    }
 
     var body: some View {
         let stats = Trends(model.diary, through: model.today, count: range)
@@ -26,7 +31,11 @@ struct TrendsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(measurement(stats).0).font(.footnote).foregroundStyle(.secondary)
                     Text(verbatim: measurement(stats).1)
-                        .font(.system(.title, design: .rounded, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
+                        .font(.system(.title, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selectedDay)
+                        .lineLimit(1).minimumScaleFactor(0.65)
                 }
                 Spacer()
                 Picker("选择指标", selection: $metric) {
@@ -81,6 +90,9 @@ struct TrendsView: View {
             }
         }
         .card()
+        .sensoryFeedback(.selection, trigger: selectedDay)
+        .sensoryFeedback(.selection, trigger: range)
+        .sensoryFeedback(.selection, trigger: metric)
         summary(stats)
         history(stats)
     }
@@ -106,6 +118,11 @@ struct TrendsView: View {
         return Chart {
             ForEach(stats.weightDays) { point in
                 if let kg = point.kg {
+                    AreaMark(x: .value("日期", point.day.date),
+                             yStart: .value("基线", low - padding), yEnd: .value("公斤", kg))
+                        .foregroundStyle(LinearGradient(colors: [Palette.mint.opacity(0.24), .clear],
+                                                        startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
                     LineMark(x: .value("日期", point.day.date), y: .value("公斤", kg))
                         .foregroundStyle(Palette.mint)
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))

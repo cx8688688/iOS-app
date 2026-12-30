@@ -28,15 +28,21 @@ struct JournalView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("已摄入 · \(meals.count) 条记录").font(.subheadline).foregroundStyle(.secondary)
-                    Text("\(String(nutrients.kcal)) 千卡").font(.system(.title, design: .rounded, weight: .bold))
+                    Text("\(String(nutrients.kcal)) 千卡")
+                        .font(.system(.title, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                 }
                 Spacer()
                 Button { model.openMeal(ai: true) } label: {
                     Label("智能记餐", systemImage: "sparkles")
                         .font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44)
-                        .foregroundStyle(Palette.ink).background(Palette.sun, in: Capsule())
+                        .foregroundStyle(Palette.ink)
+                        .background(LinearGradient(colors: [Color(red: 1, green: 0.87, blue: 0.28), Palette.sun],
+                                                   startPoint: .top, endPoint: .bottom), in: Capsule())
+                        .shadow(color: Palette.sun.opacity(0.24), radius: 8, y: 4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PoisePressStyle(scale: 0.95))
             }
             Divider()
             MacroLine(nutrients: nutrients)
@@ -118,9 +124,9 @@ struct MealList: View {
                         }
                         .font(.footnote)
                         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Palette.mint.opacity(0.11), in: RoundedRectangle(cornerRadius: 14))
+                        .background(Palette.mint.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain).padding(.bottom, 10)
+                    .buttonStyle(PoisePressStyle(scale: 0.985)).padding(.bottom, 10)
                     .accessibilityIdentifier("menu.use.\(type.rawValue)")
                 } else if entries.isEmpty, let previous = model.diary.previousMeal(type, before: model.day) {
                     Button {
@@ -135,9 +141,9 @@ struct MealList: View {
                         }
                         .font(.footnote)
                         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Palette.input, in: RoundedRectangle(cornerRadius: 14))
+                        .background(Palette.input, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain).padding(.bottom, 10)
+                    .buttonStyle(PoisePressStyle(scale: 0.985)).padding(.bottom, 10)
                     .accessibilityLabel("沿用上次\(type.title)，\(previous.summary)")
                     .accessibilityHint("只复制食物与份量，核对后保存")
                     .accessibilityIdentifier("meal.repeat.\(type.rawValue)")
@@ -157,9 +163,9 @@ struct MealList: View {
                             }
                             .multilineTextAlignment(.leading)
                             .padding(12).frame(maxWidth: .infinity, minHeight: 48)
-                            .background(Palette.input, in: RoundedRectangle(cornerRadius: 14))
+                            .background(Palette.input, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
-                        .buttonStyle(.plain).padding(.bottom, 10)
+                        .buttonStyle(PoisePressStyle(scale: 0.985)).padding(.bottom, 10)
                     }
                 }
             }

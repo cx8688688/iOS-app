@@ -81,7 +81,7 @@ struct RootView: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .liquid(interactive: true)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PoisePressStyle(scale: 0.95))
                 .accessibilityLabel("智能记餐，拍照或输入文字")
                 .accessibilityIdentifier("home.recognize")
             } else if model.tab == .journal {
@@ -184,11 +184,12 @@ struct RootView: View {
                     .frame(width: 60, height: 60)
                     .liquid(Palette.sun, interactive: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PoisePressStyle(scale: 0.92))
             .accessibilityLabel("快速记录")
             .accessibilityIdentifier("quick.add")
         }
         .sensoryFeedback(.selection, trigger: model.tab)
+        .sensoryFeedback(.impact(weight: .light), trigger: showingActions)
         .frame(maxWidth: 520)
         .padding(.horizontal, 18)
         .padding(.vertical, 8)

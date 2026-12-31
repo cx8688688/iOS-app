@@ -44,7 +44,7 @@ struct RootTabView: View {
                 }
             )
             .tabItem {
-                Label("主页", systemImage: "house.fill")
+                Label("主页", systemImage: "house")
             }
             .tag(0)
 
@@ -52,19 +52,19 @@ struct RootTabView: View {
                 activeSession = session
             })
             .tabItem {
-                Label("计划", systemImage: "list.clipboard.fill")
+                Label("计划", systemImage: "list.clipboard")
             }
             .tag(1)
 
             RecordsView()
                 .tabItem {
-                    Label("记录", systemImage: "chart.bar.fill")
+                    Label("记录", systemImage: "chart.bar")
                 }
                 .tag(2)
 
             ProfileView()
                 .tabItem {
-                    Label("自己", systemImage: "person.crop.circle.fill")
+                    Label("自己", systemImage: "person.crop.circle")
                 }
                 .tag(3)
         }

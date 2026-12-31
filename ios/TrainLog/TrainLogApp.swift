@@ -84,43 +84,44 @@ private struct LaunchSplashOverlay: View {
             AppTheme.background
 
             Circle()
-                .fill(AppTheme.sunshineYellow.opacity(0.32))
-                .frame(width: 240, height: 240)
-                .blur(radius: 56)
+                .fill(AppTheme.sunshineYellow.opacity(0.18))
+                .frame(width: 220, height: 220)
+                .blur(radius: 64)
                 .scaleEffect(haloScale)
 
             Circle()
                 .stroke(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.85), AppTheme.sunshineYellow.opacity(0.35), Color.clear],
+                        colors: [Color.black.opacity(0.08), AppTheme.sunshineYellow.opacity(0.32), Color.clear],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 2
+                    lineWidth: 1.5
                 )
-                .frame(width: 144, height: 144)
+                .frame(width: 138, height: 138)
                 .scaleEffect(ringScale)
                 .opacity(ringOpacity)
 
             VStack(spacing: 14) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color(red: 0.99, green: 0.86, blue: 0.26), AppTheme.sunshineYellow],
+                                colors: [Color(red: 1.0, green: 0.86, blue: 0.24), AppTheme.sunshineYellow],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .frame(width: 92, height: 92)
+                        .frame(width: 88, height: 88)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                                .stroke(Color.white.opacity(0.92), lineWidth: 1.5)
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .stroke(Color.white.opacity(0.9), lineWidth: 1.25)
                         )
-                        .shadow(color: AppTheme.sunshineYellow.opacity(0.38), radius: 22, x: 0, y: 12)
+                        .shadow(color: AppTheme.sunshineYellow.opacity(0.30), radius: 20, x: 0, y: 10)
+                        .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 3)
 
                     Image(systemName: "dumbbell.fill")
-                        .font(.system(size: 38, weight: .bold))
+                        .font(.system(size: 36, weight: .bold))
                         .foregroundStyle(AppTheme.textPrimary)
                         .rotationEffect(.degrees(-24))
                 }
@@ -128,13 +129,14 @@ private struct LaunchSplashOverlay: View {
                 .opacity(logoOpacity)
 
                 VStack(spacing: 4) {
-                    Text("Vigor")
-                        .font(.system(size: 34, weight: .black, design: .rounded))
+                    Text("VIGOR")
+                        .font(AppTheme.editorialHeadline(size: 36))
+                        .tracking(2.0)
                         .foregroundStyle(AppTheme.textPrimary)
 
                     Text("轻盈记录 · 科学训练")
-                        .font(.caption.weight(.semibold))
-                        .tracking(2.5)
+                        .font(.caption.weight(.medium))
+                        .tracking(2.8)
                         .foregroundStyle(AppTheme.textSecondary)
                 }
                 .offset(y: titleOffset)

@@ -22,31 +22,42 @@ struct ProfileView: View {
                 AppTheme.background
 
                 ScrollView {
-                    VStack(spacing: 16) {
-                        VStack(spacing: 8) {
-                            Image(systemName: "figure.strengthtraining.traditional")
-                                .font(.title)
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .frame(width: 72, height: 72)
-                                .liquidGlassCapsule(tint: AppTheme.sunshineYellow.opacity(0.45))
+                    VStack(spacing: 14) {
+                        VStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(AppTheme.cardSurface)
+                                    .frame(width: 72, height: 72)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.black.opacity(0.06), lineWidth: 0.75)
+                                    )
+                                    .shadow(color: Color.black.opacity(0.055), radius: 14, x: 0, y: 5)
 
-                            Text("我的训练空间")
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(AppTheme.textPrimary)
+                                Image(systemName: "figure.strengthtraining.traditional")
+                                    .font(.system(size: 28, weight: .semibold))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                            }
 
-                            Text(profile.hasProfile ? "\(profile.sex.displayName) · \(Int(profile.heightCm))cm · \(String(format: "%.1f", profile.weightKg))kg" : "请先填写身体档案")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.textSecondary)
+                            VStack(spacing: 4) {
+                                Text("我的训练空间")
+                                    .font(.system(size: 19, weight: .black))
+                                    .foregroundStyle(AppTheme.textPrimary)
+
+                                Text(profile.hasProfile ? "\(profile.sex.displayName) · \(Int(profile.heightCm)) cm · \(String(format: "%.1f", profile.weightKg)) kg" : "请先填写身体档案")
+                                    .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(AppTheme.textSecondary)
+                            }
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 8)
+                        .padding(.vertical, 8)
                         .staggeredEntrance(0)
 
                         VStack(spacing: 0) {
                             settingsRow(icon: "person.text.rectangle", iconColor: AppTheme.workingBlue, title: "身体档案与热量目标", trailing: profile.showsCalorieTarget ? profile.dietGoal.displayName : "设置") {
                                 showBodyProfile = true
                             }
-                            Divider().padding(.leading, 48)
+                            Divider().opacity(0.45).padding(.leading, 54)
                             settingsRow(icon: "flame.fill", iconColor: AppTheme.warmupAmber, title: "减肥专属方案向导", trailing: "定制练吃") {
                                 showWeightLossSheet = true
                             }
@@ -65,7 +76,7 @@ struct ProfileView: View {
                                 watchSync.syncTemplates(templates)
                                 showSyncFeedback = true
                             }
-                            Divider().padding(.leading, 48)
+                            Divider().opacity(0.45).padding(.leading, 54)
                             settingsRow(
                                 icon: "airpodspro",
                                 iconColor: AppTheme.textPrimary,
@@ -95,7 +106,7 @@ struct ProfileView: View {
                                 showAISettings = true
                             }
                             .accessibilityIdentifier("profile.ai")
-                            Divider().padding(.leading, 48)
+                            Divider().opacity(0.45).padding(.leading, 54)
                             settingsRow(
                                 icon: "heart.fill",
                                 iconColor: AppTheme.failureRed,
@@ -117,7 +128,7 @@ struct ProfileView: View {
                         .staggeredEntrance(3)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 10)
                 }
             }
             .navigationTitle("自己")
@@ -151,26 +162,28 @@ struct ProfileView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.body)
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(iconColor)
-                    .frame(width: 28)
+                    .frame(width: 30, height: 30)
+                    .background(iconColor.opacity(0.11))
+                    .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
 
                 Text(title)
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: 14.5, weight: .semibold))
                     .foregroundStyle(AppTheme.textPrimary)
 
                 Spacer()
 
                 Text(trailing)
-                    .font(.caption.weight(.medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(trailingColor)
 
                 Image(systemName: "chevron.right")
-                    .font(.caption2)
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(AppTheme.textTertiary)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 13)
+            .padding(.vertical, 12)
         }
         .buttonStyle(.plain)
     }

@@ -4,15 +4,14 @@ enum WellbeingStyle {
     static let violet = Color(red: 0.44, green: 0.34, blue: 0.78)
     static let lavender = Color(red: 0.94, green: 0.93, blue: 1.0)
     static let teal = Color(red: 0.16, green: 0.62, blue: 0.46)
-    static let freshGreen = Color(red: 0.24, green: 0.73, blue: 0.51)
+    static let freshGreen = Color(red: 0.18, green: 0.69, blue: 0.44)
     static let coralOrange = Color(red: 0.92, green: 0.45, blue: 0.34)
     static let mint = Color(red: 0.87, green: 0.97, blue: 0.93)
 
     static let pageGradient = LinearGradient(
         colors: [
-            Color(red: 0.87, green: 0.96, blue: 0.92),
-            Color(red: 0.95, green: 0.985, blue: 0.97),
-            Color(red: 0.97, green: 0.985, blue: 0.98)
+            Color(red: 0.955, green: 0.960, blue: 0.968),
+            Color(red: 0.945, green: 0.950, blue: 0.960)
         ],
         startPoint: .top,
         endPoint: .bottom
@@ -61,7 +60,8 @@ struct WellbeingShortcuts: View {
                     .mind, title: "心理状态", icon: "face.smiling.fill",
                     action: checked ? "今日已记录" : "今天感觉如何？",
                     caption: checked ? "查看近期趋势" : "心情 · 压力 · 精力",
-                    ink: WellbeingStyle.violet, background: WellbeingStyle.lavender
+                    ink: WellbeingStyle.violet,
+                    showSpectrum: false
                 )
                 tile(
                     .fitness, title: "身体年龄", icon: "figure.run",
@@ -70,7 +70,7 @@ struct WellbeingShortcuts: View {
                         let d = Double(abs($0.delta)) / 10.0
                         return $0.delta == 0 ? "与档案持平" : ($0.delta < 0 ? "年轻 \(String(format: "%.1f", d)) 岁" : "偏高 \(String(format: "%.1f", d)) 岁")
                     } ?? "睡眠 · 活动 · 心肺",
-                    ink: WellbeingStyle.freshGreen, background: Color.white,
+                    ink: WellbeingStyle.freshGreen,
                     showSpectrum: entry != nil
                 )
             }
@@ -86,41 +86,51 @@ struct WellbeingShortcuts: View {
 
     private func tile(
         _ page: Destination, title: String, icon: String, action: String, caption: String,
-        ink: Color, background: Color, showSpectrum: Bool = false
+        ink: Color, showSpectrum: Bool
     ) -> some View {
         Button {
             destination = page
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Image(systemName: icon).font(.headline)
-                    Text(title).font(.subheadline.bold())
+                    Image(systemName: icon)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ink)
+                        .frame(width: 22, height: 22)
+                        .background(ink.opacity(0.12))
+                        .clipShape(Circle())
+                    Text(title)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppTheme.textPrimary)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption2.bold())
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AppTheme.textTertiary)
                 }
-                .foregroundStyle(ink)
-                Text(action).font(.title3.weight(.bold).monospacedDigit()).padding(.top, 3)
+
+                Text(action)
+                    .font(.system(size: 17, weight: .bold).monospacedDigit())
                     .foregroundStyle(AppTheme.textPrimary)
-                Text(caption).font(.caption).foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.top, 4)
+
+                Text(caption)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(1)
+
                 if showSpectrum {
                     Capsule()
                         .fill(WellbeingStyle.spectrumGradient)
-                        .frame(height: 5)
+                        .frame(height: 4)
                         .padding(.top, 2)
                 }
             }
             .multilineTextAlignment(.leading)
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(background)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .stroke(Color.white.opacity(0.9), lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.048), radius: 14, x: 0, y: 6)
-            )
+            .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
+            .glassCard(padding: 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(LiquidPressButtonStyle())

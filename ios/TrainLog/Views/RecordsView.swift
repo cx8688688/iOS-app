@@ -20,6 +20,7 @@ struct RecordsView: View {
     @State private var showAssessmentSheet = false
     @State private var showWeightEditor = false
     @State private var weightInputText = ""
+    @Namespace private var segmentNamespace
 
     var body: some View {
         let week = MuscleRecoveryEngine.summarizeCurrentWeek(sessions: completedSessions)
@@ -36,7 +37,7 @@ struct RecordsView: View {
                 AppTheme.background
 
                 ScrollView {
-                    VStack(spacing: 14) {
+                    VStack(spacing: 12) {
                         HStack(spacing: 12) {
                             dietSummaryCard(day.budget, count: day.meals.count)
                             weightCard
@@ -49,11 +50,10 @@ struct RecordsView: View {
                         todayReadinessCard(assessment)
                             .staggeredEntrance(2)
 
-                        Picker("明细切换", selection: $selectedSection) {
-                            Text("训练历史 (\(completedSessions.count))").tag(0)
-                            Text("今日饮食 (\(day.meals.count))").tag(1)
-                        }
-                        .pickerStyle(.segmented)
+                        segmentSwitcher(
+                            historyCount: completedSessions.count,
+                            mealCount: day.meals.count
+                        )
                         .staggeredEntrance(3)
 
                         if selectedSection == 0 {
@@ -65,7 +65,7 @@ struct RecordsView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 10)
                 }
             }
             .navigationTitle("记录")
@@ -98,42 +98,68 @@ struct RecordsView: View {
         Button {
             showDietFullSheet = true
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Label("今日饮食", systemImage: "flame.fill")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.warmupAmber)
+                    HStack(spacing: 5) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(AppTheme.warmupAmber)
+                        Text("今日饮食")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
                     Spacer()
-                    Image(systemName: "plus")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.warmupAmber)
-                        .frame(width: 28, height: 28)
-                        .liquidGlassCapsule()
+                    floatingPlusBadge(tint: AppTheme.warmupAmber)
                 }
 
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Spacer(minLength: 6)
+
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(Int(budget.consumedKcal))")
-                        .font(.title2.weight(.black).monospacedDigit())
+                        .font(AppTheme.displayNumber(size: 34))
+                        .tracking(-0.8)
                         .foregroundStyle(AppTheme.textPrimary)
                         .contentTransition(.numericText())
                     Text(profile.showsCalorieTarget ? "/ \(Int(budget.recommendedMaxKcal))" : "kcal")
-                        .font(.caption2.monospacedDigit())
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(AppTheme.warmupAmber)
+                        .lineLimit(1)
                 }
 
                 if profile.showsCalorieTarget {
-                    ProgressView(value: budget.progressFraction)
-                        .tint(budget.isOverBudget ? AppTheme.failureRed : AppTheme.warmupAmber)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.black.opacity(0.065))
+                                .frame(height: 6)
+                            let frac = CGFloat(min(1.0, max(0.0, budget.progressFraction)))
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: budget.isOverBudget
+                                            ? [AppTheme.failureRed, AppTheme.warmupAmber]
+                                            : [AppTheme.warmupAmber, AppTheme.sunshineYellow],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(6, geo.size.width * frac), height: 6)
+                        }
+                    }
+                    .frame(height: 6)
+                    .padding(.top, 8)
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 Text(profile.showsCalorieTarget ? "\(budget.consumedRatio.formatted(.percent.precision(.fractionLength(0...1)))) · 今日 \(count) 餐" : "今日 \(count) 餐")
-                    .font(.caption2)
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(AppTheme.textSecondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
-            .glassCard(padding: 14)
+            .padding(15)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .glassCard(padding: 0)
+            .frame(height: 134)
         }
         .buttonStyle(LiquidPressButtonStyle())
     }
@@ -144,43 +170,61 @@ struct RecordsView: View {
             weightInputText = String(format: "%.1f", profile.weightKg)
             showWeightEditor = true
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text("体重记录")
-                        .font(.caption.weight(.bold))
+                        .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(AppTheme.textPrimary)
                     Spacer()
-                    Image(systemName: "plus")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.primaryAccent)
-                        .frame(width: 28, height: 28)
-                        .liquidGlassCapsule()
+                    floatingPlusBadge(tint: AppTheme.primaryAccent)
                 }
+
+                Spacer(minLength: 6)
 
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(profile.hasProfile ? String(format: "%.1f", profile.weightKg) : "—")
-                        .font(.title2.weight(.black).monospacedDigit())
+                        .font(AppTheme.displayNumber(size: 34))
+                        .tracking(-0.8)
                         .foregroundStyle(AppTheme.textPrimary)
                         .contentTransition(.numericText())
                     Text("kg")
-                        .font(.caption)
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(AppTheme.textSecondary)
                 }
 
-                Text(profile.showsCalorieTarget ? "模式：\(profile.dietGoal.displayName)" : (profile.hasProfile ? "当前档案" : "填写身体档案"))
-                    .font(.caption2.weight(.semibold))
+                Text(profile.showsCalorieTarget ? "模式 · \(profile.dietGoal.displayName)" : (profile.hasProfile ? "当前档案" : "填写身体档案"))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(AppTheme.primaryAccent)
+                    .padding(.top, 5)
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 Text("轻点更新体重")
-                    .font(.caption2)
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(AppTheme.textTertiary)
             }
-            .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
-            .glassCard(padding: 14)
+            .padding(15)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .glassCard(padding: 0)
+            .frame(height: 134)
         }
         .buttonStyle(LiquidPressButtonStyle())
+    }
+
+    private func floatingPlusBadge(tint: Color) -> some View {
+        Image(systemName: "plus")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(tint)
+            .frame(width: 28, height: 28)
+            .background(
+                Circle()
+                    .fill(Color.white)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.black.opacity(0.06), lineWidth: 0.75)
+                    )
+                    .shadow(color: Color.black.opacity(0.06), radius: 5, x: 0, y: 2)
+            )
     }
 
     private func weeklyBarsCard(_ weekSummary: WeeklyTrainingSummary) -> some View {
@@ -189,85 +233,168 @@ struct RecordsView: View {
         return HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("训练记录")
-                    .font(.subheadline.weight(.bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(AppTheme.textPrimary)
 
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(weekSummary.weeklySessionCount)")
-                        .font(.system(size: 32, weight: .black, design: .rounded).monospacedDigit())
+                        .font(AppTheme.displayNumber(size: 40))
+                        .tracking(-1.0)
                         .foregroundStyle(AppTheme.textPrimary)
                         .contentTransition(.numericText())
                     Text("次 本周")
-                        .font(.caption)
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(AppTheme.textSecondary)
                 }
 
-                Text("本周共 \(weekSummary.weeklyTotalMinutes) 分钟")
-                    .font(.caption2.monospacedDigit())
+                Text("近 7 天共 \(weekSummary.weeklyTotalMinutes) 分钟")
+                    .font(.system(size: 11.5).monospacedDigit())
                     .foregroundStyle(AppTheme.textSecondary)
             }
 
             Spacer()
 
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 7) {
                 ForEach(Weekday.allCases) { day in
                     let mins = weekSummary.dailyMinutes[day] ?? 0
                     let isToday = day == today
-                    let barHeight = mins > 0 ? max(16, CGFloat(mins) / CGFloat(maxMinutes) * 52) : 10
-                    VStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                            .fill(mins > 0 ? AppTheme.sunshineYellow : (isToday ? Color.black.opacity(0.16) : Color.black.opacity(0.08)))
-                            .frame(width: 10, height: barHeight)
-                        Text(day.shortLabel)
-                            .font(.system(size: 9, weight: isToday ? .bold : .medium))
-                            .foregroundStyle(isToday ? AppTheme.textPrimary : AppTheme.textTertiary)
+                    let barHeight = mins > 0 ? max(18, CGFloat(mins) / CGFloat(maxMinutes) * 60) : 10
+                    VStack(spacing: 4) {
+                        Capsule()
+                            .fill(
+                                mins > 0
+                                    ? AnyShapeStyle(
+                                        LinearGradient(
+                                            colors: [Color(red: 1.0, green: 0.87, blue: 0.24), AppTheme.sunshineYellow],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    : AnyShapeStyle(isToday ? Color.black.opacity(0.18) : Color.black.opacity(0.08))
+                            )
+                            .frame(width: 11, height: barHeight)
+
+                        Circle()
+                            .fill(isToday ? AppTheme.textPrimary.opacity(0.55) : Color.clear)
+                            .frame(width: 3.5, height: 3.5)
                     }
                 }
             }
             .frame(height: 70, alignment: .bottom)
         }
-        .glassCard()
+        .glassCard(padding: 18)
     }
 
     private func todayReadinessCard(_ assessment: PersonalAssessment) -> some View {
-        Button {
+        let sleepHours = healthKit.snapshot.lastNightSleepHours
+        return Button {
             showAssessmentSheet = true
         } label: {
-            HStack {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("今日状态")
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(AppTheme.textSecondary)
                     Text(assessment.level.rawValue)
-                        .font(.title3.weight(.black))
+                        .font(.system(size: 22, weight: .black))
                         .foregroundStyle(AppTheme.textPrimary)
-                    if let sleep = healthKit.snapshot.lastNightSleepHours {
+                    if let sleep = sleepHours {
                         Text("昨晚睡了 \(String(format: "%.1f", sleep)) 小时")
-                            .font(.caption2)
+                            .font(.system(size: 12))
                             .foregroundStyle(AppTheme.textSecondary)
                     } else {
                         Text("轻点查看数据与权限")
-                            .font(.caption2)
+                            .font(.system(size: 12))
                             .foregroundStyle(AppTheme.textSecondary)
                     }
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(AppTheme.textTertiary)
+
+                Spacer(minLength: 8)
+
+                sleepPatternMatrix(sleepHours: sleepHours)
             }
-            .glassCard()
+            .glassCard(padding: 18)
         }
         .buttonStyle(LiquidPressButtonStyle())
+    }
+
+    private func sleepPatternMatrix(sleepHours: Double?) -> some View {
+        let hasSleep = sleepHours != nil
+        let scale = CGFloat(min(1.15, max(0.75, (sleepHours ?? 7.5) / 8.0)))
+        let violet = Color(red: 0.42, green: 0.36, blue: 0.90)
+        let sky = Color(red: 0.27, green: 0.72, blue: 0.96)
+        let teal = Color(red: 0.17, green: 0.77, blue: 0.65)
+
+        return VStack(alignment: .trailing, spacing: 7) {
+            HStack(spacing: 4.5) {
+                Capsule().fill(violet).frame(width: 9, height: 8)
+                Capsule().fill(violet).frame(width: 15 * scale, height: 8)
+                Circle().fill(violet).frame(width: 8, height: 8)
+                Capsule().fill(violet).frame(width: 24 * scale, height: 8)
+                Capsule().fill(violet).frame(width: 12, height: 8)
+            }
+            HStack(spacing: 4.5) {
+                Capsule().fill(sky).frame(width: 18 * scale, height: 8)
+                Capsule().fill(sky).frame(width: 12, height: 8)
+                Capsule().fill(sky).frame(width: 26 * scale, height: 8)
+                Circle().fill(sky).frame(width: 8, height: 8)
+                Capsule().fill(sky).frame(width: 14, height: 8)
+            }
+            HStack(spacing: 4.5) {
+                Capsule().fill(teal).frame(width: 14 * scale, height: 8)
+                Circle().fill(teal).frame(width: 8, height: 8)
+                Capsule().fill(teal).frame(width: 11, height: 8)
+            }
+            .padding(.trailing, 34)
+        }
+        .opacity(hasSleep ? 0.92 : 0.30)
+    }
+
+    private func segmentSwitcher(historyCount: Int, mealCount: Int) -> some View {
+        let items: [(Int, String)] = [
+            (0, "训练历史 (\(historyCount))"),
+            (1, "今日饮食 (\(mealCount))")
+        ]
+        return HStack(spacing: 4) {
+            ForEach(items, id: \.0) { tag, title in
+                let active = selectedSection == tag
+                Button {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
+                        selectedSection = tag
+                    }
+                } label: {
+                    Text(title)
+                        .font(.system(size: 13, weight: active ? .bold : .medium))
+                        .foregroundStyle(active ? AppTheme.textPrimary : AppTheme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background {
+                            if active {
+                                Capsule()
+                                    .fill(Color.white)
+                                    .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 2)
+                                    .matchedGeometryEffect(id: "recordsSegment", in: segmentNamespace)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(
+            Capsule()
+                .fill(Color.black.opacity(0.048))
+        )
     }
 
     private var trainingHistoryList: some View {
         VStack(spacing: 10) {
             if completedSessions.isEmpty {
                 Text("暂无训练历史，完成一次训练后将展示在这里。")
-                    .font(.caption)
+                    .font(.system(size: 12.5))
                     .foregroundStyle(AppTheme.textSecondary)
                     .frame(maxWidth: .infinity)
-                    .glassCard()
+                    .glassCard(padding: 18)
             } else {
                 ForEach(completedSessions) { session in
                     let stats = WorkoutEngine.calculateStats(for: session)
@@ -277,18 +404,18 @@ struct RecordsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(session.title)
-                                    .font(.subheadline.weight(.bold))
+                                    .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(AppTheme.textPrimary)
                                 Text("\(session.startedAt.formatted(date: .abbreviated, time: .shortened)) · 正式 \(stats.completedWorkingSets) 组 · 热身 \(stats.completedWarmupSets) 组")
-                                    .font(.caption2.monospacedDigit())
+                                    .font(.system(size: 11.5).monospacedDigit())
                                     .foregroundStyle(AppTheme.textSecondary)
                             }
                             Spacer()
                             Text(Formatters.volume(stats.workingVolumeKg))
-                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .font(.system(size: 14, weight: .bold).monospacedDigit())
                                 .foregroundStyle(AppTheme.primaryAccent)
                         }
-                        .glassCard(padding: 14)
+                        .glassCard(padding: 15)
                     }
                     .buttonStyle(.plain)
                 }
@@ -302,39 +429,39 @@ struct RecordsView: View {
                 showDietFullSheet = true
             } label: {
                 Label("打开完整饮食热量与 AI 识热量", systemImage: "sparkles")
-                    .font(.subheadline.weight(.bold))
+                    .font(.system(size: 13.5, weight: .bold))
                     .foregroundStyle(AppTheme.textPrimary)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 13)
                     .background(AppTheme.sunshineYellow)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LiquidPressButtonStyle())
 
             if todayMeals.isEmpty {
                 Text("今日尚未记录饮食。")
-                    .font(.caption)
+                    .font(.system(size: 12.5))
                     .foregroundStyle(AppTheme.textSecondary)
                     .frame(maxWidth: .infinity)
-                    .glassCard()
+                    .glassCard(padding: 18)
             } else {
                 ForEach(todayMeals) { meal in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(meal.mealType.displayName)
-                                .font(.caption.weight(.bold))
+                                .font(.system(size: 11.5, weight: .bold))
                                 .foregroundStyle(AppTheme.workingBlue)
                             Text(meal.sortedItems.map(\.name).joined(separator: "、"))
-                                .font(.subheadline)
+                                .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .lineLimit(1)
                         }
                         Spacer()
                         Text("\(Int(meal.totalKcal.rounded())) kcal")
-                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .font(.system(size: 14, weight: .bold).monospacedDigit())
                             .foregroundStyle(AppTheme.warmupAmber)
                     }
-                    .glassCard(padding: 14)
+                    .glassCard(padding: 15)
                 }
             }
         }

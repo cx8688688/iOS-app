@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-截至 2026-12-28，[native/ios-app](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 的 `ccc49f2` 已作为 TestFlight 内部版本 `1.0.0 (28)` 通过 Apple 处理，待在手机上覆盖更新并验收。按[研发计划](plan.md)保留个人 AI 配置，试用后再评估商业化投入。
+截至 2026-12-31，[native/ios-app](https://github.com/cx8688688/iOS-app/tree/native/ios-app) 已接入 **Apple Xcode Cloud** 并完成 Build 29 首轮真机看图诊断；本轮已完成全站视觉语言重做（极简浅灰画布、凝缩超粗体数字排版、外框锐角便签与打孔叠页台历微工艺、OLED 深黑发光恢复槽、轻量化悬浮快捷条与统一纯白身心卡、计划页内嵌周历槽与微缩引导卡、记录页黄色频谱柱/蓝紫睡眠点阵图/自定义悬浮分段器、线框-实心底栏图标），待推送触发 **Build 30** 并在 iPhone 真机验收。按[研发计划](plan.md)保留个人 AI 配置，试用后再评估商业化投入。
 
 ## 第 25 号已实现的功能
 
@@ -49,3 +49,37 @@
 - [ ] 按[真机验收清单](testflight-setup.md#五真机验收清单)核对餐食和训练保存、手表完练回传及重复记录。持续试用时核对 AI 周计划、拍照估算、本机健康分析、锁屏和 AirPods 播报，优先修复丢记录、重复记录和数据误发问题。
 
 [启动和复测命令](../ios/README.md) · [文档索引](README.md)
+
+<!-- VIGOR-HANDOFF-BEGIN PH-20261231-vigor-01 -->
+## 项目交接区（PH-20261231-vigor-01）
+
+- **交接编号**：`PH-20261231-vigor-01`
+- **源任务编号**：`03e56455-bdaf-4881-b62d-7f3cd578890d`
+- **工作目录**：`h:\document\IOSAPP`
+- **分支与提交**：`native/ios-app` @ `2b172b9`（已推送至 `origin/native/ios-app`）；未跟踪目录 `ShiCheng/` 严禁改动或暂存；未跟踪 `docs/xcode-cloud-guide.md` 暂未入库。
+- **接手任务编号**：`70dff01c-c304-4b5f-a16c-f10dc34675da`
+- **交接状态**：已接手
+
+### 目标与范围
+- 当前阶段：**先在真机 iPhone 上打磨 Vigor 手机端视觉质感、动效与交互至满意，再进入 Apple Watch 与 AirPods 真机联调**。
+- 关键参考文件：`docs/progress.md`、`ios/project.yml`、`ios/ci_scripts/ci_post_clone.sh`、`ios/TrainLog/Theme/AppTheme.swift`、`ios/TrainLog/TrainLogApp.swift`、`ios/TrainLog/Views/HomeWorkoutView.swift`、`ios/TrainLog/Views/WellbeingShortcuts.swift`、`ios/TrainLog/Views/RecordsView.swift`、`ios/TrainLog/Views/TemplatesView.swift`、`ios/TrainLog/Views/ProfileView.swift`、`ios/TrainLogUITests/PreviewScreenshotUITests.swift`。
+
+### 有效决定与限制
+- **构建分发通道（用户已确认）**：已接入 **Apple Xcode Cloud** 替代原先三 App 共用单台 `xcode-27` Mac 排队慢流程。App Store Connect 中 `TrainLog`（`com.chenghao.trainlog`）已配置：Next Build Number = `29`，分支变更 `native/ios-app`（仅限 `ios/` 目录变更触发、勾选自动取消旧构建），操作 `归档 - iOS`（Scheme `TrainLog`，TestFlight 仅限内部测试），后续操作自动分发给内部测试组 `test`。
+- **工程生成约定**：`ios/TrainLog.xcodeproj` 为引导工程，`ios/ci_scripts/ci_post_clone.sh`（`100755`，`.gitattributes` 强制 LF）会在 Xcode Cloud 拉码后自动执行 `xcodegen generate`。
+- **本机推送限制**：当前 Windows 环境代理 `http://127.0.0.1:55987` 会导致 Agent 终端 `git push` 报 SSL 证书错，后续推送需请用户在自己正常联网的 PowerShell 执行 `git push origin native/ios-app`。
+- **UI 回归红线**：`PreviewScreenshotUITests.swift` 强校验首页 `wellbeing.mind` / `wellbeing.fitness` 必须在底栏上方完整可见（`calorieHeroCard` 须保持 `minHeight: 152` + `.glassCard(padding: 14)` = `180pt` 与 `muscleRecoveryDarkCard` 等高）。
+
+### 当前进展与待验证项
+- [x] `b3f7dd8`：升级纯白通透卡片、iOS 26 原生 `.glassEffect` Liquid Glass 胶囊/按钮、延长冷启动动画（~1.05s+0.34s）、四页阶梯进场与弹性按压、修复「记录」页双卡等高与 7 天柱状图空柱可见度。
+- [x] `e6f5ddc`：修复首页高度回归并优化 GitHub CI 提速。
+- [x] `2b172b9`：补齐 Xcode Cloud 引导工程与 LF 约束；Xcode Cloud 首次编译（Build 1，Xcode 27.3）48 秒绿灯通过。
+- [x] Xcode Cloud **Build 29**（2026-12-31 13:58 启动）：绿灯归档完成（0 错误、4 警告），已完成手机真机截图与竞品视觉差距诊断。
+- [x] 全站视觉质感重做：移除彩虹背景光晕改为极简浅灰画布，全面引入凝缩超粗体数字排版；重做首页四张等高英雄卡（外框锐角便签+胶带、打孔虚线叠页台历、大留白热量卡、深黑 OLED 发光恢复槽）、去套娃悬浮快捷条与纯白身心卡；重做计划页内嵌周历槽/金属拉丝大字卡/微缩空态引导卡；重做记录页定制渐变进度条/黄色胶囊频谱柱/蓝紫睡眠点阵图与自定义悬浮分段器；升级底栏图标与个人页图标徽章。
+- [ ] **待验证**：推送触发 Xcode Cloud **Build 30**（与 GitHub Actions 双端 UI 回归），在 iPhone TestFlight 覆盖更新后真机验收整体高级感与交互。
+
+### 接续第一步
+1. 向用户确认 Xcode Cloud **Build 29** 是否成功推到手机 TestFlight 并已安装体验；
+2. 若 Build 29 归档有报错，直接按日志定位修复并请用户 `git push origin native/ios-app` 触发 Build 30；
+3. 若 Build 29 已装机，按用户真机反馈继续逐项打磨手机端体验，手机端满意后再转入 Apple Watch 与 AirPods 真机联调。
+<!-- VIGOR-HANDOFF-END PH-20261231-vigor-01 -->

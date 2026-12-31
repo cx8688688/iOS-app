@@ -127,10 +127,19 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(signed["bundle"], self.info["CFBundleIdentifier"])
         cloud = verify_bundle(self.app, "iphoneos", ["arm64"], allow_profile=True)
         self.assertEqual(cloud["bundle"], self.info["CFBundleIdentifier"])
+        profile.unlink()
+        cloud_archive = verify_bundle(self.app, "iphoneos", ["arm64"], allow_profile=True)
+        self.assertEqual(cloud_archive["bundle"], self.info["CFBundleIdentifier"])
+        profile.write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "profile"):
+            verify_bundle(self.app, "iphoneos", ["arm64"], allow_profile=True)
+        profile.write_bytes(b"issued")
         with self.assertRaisesRegex(ValueError, "profile"):
             verify_bundle(self.app, "iphoneos", ["arm64"])
         self.info["DTPlatformName"] = "iphonesimulator"
         self.save()
+        with self.assertRaisesRegex(ValueError, "profile"):
+            verify_bundle(self.app, "iphonesimulator", ["arm64"], allow_profile=True)
         with self.assertRaisesRegex(ValueError, "profile"):
             verify_bundle(self.app, "iphonesimulator", ["arm64"], expected_profile=b"issued")
 

@@ -78,12 +78,16 @@ def verify_bundle(app, platform, architectures, *, expected_profile=None, allow_
     embedded = app / "embedded.mobileprovision"
     if expected_profile is None:
         if allow_profile:
-            if platform != "iphoneos" or not embedded.is_file() or not embedded.stat().st_size:
-                raise ValueError("Signed app has a missing provisioning profile")
-        elif embedded.exists():
+            if platform != "iphoneos":
+                raise ValueError("Unexpected provisioning profile")
+            if (embedded.exists() or embedded.is_symlink()) and (
+                embedded.is_symlink() or not embedded.is_file() or not embedded.stat().st_size
+            ):
+                raise ValueError("Signed app has an invalid provisioning profile")
+        elif embedded.exists() or embedded.is_symlink():
             raise ValueError("Unexpected provisioning profile")
-    elif (platform != "iphoneos" or not expected_profile or not embedded.is_file()
-          or embedded.read_bytes() != expected_profile):
+    elif (platform != "iphoneos" or not expected_profile or embedded.is_symlink()
+          or not embedded.is_file() or embedded.read_bytes() != expected_profile):
         raise ValueError("Signed app has a missing or mismatched provisioning profile")
     source = Path(__file__).resolve().parents[1]
     privacy = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())

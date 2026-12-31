@@ -79,6 +79,16 @@ struct Meal: Identifiable, Codable, Equatable {
         }
         return result
     }
+
+    func asMenuEntry(weekday: Int) -> MenuEntry {
+        var copy = repeated(on: day)
+        copy.minute = minute
+        copy.note = note
+        copy.sourceText = sourceText
+        copy.uncertainties = uncertainties
+        copy.menuID = nil
+        return MenuEntry(weekday: weekday, recipe: copy)
+    }
 }
 
 struct MenuEntry: Codable, Identifiable, Equatable {

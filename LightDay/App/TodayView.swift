@@ -14,11 +14,12 @@ struct TodayView: View {
         let ref = diary.reference(day, activeKcal: health.value(on: day))
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 14))
         CheckInTiles(day: day)
-        CalorieCard(nutrients: Nutrients(meals), reference: ref, state: diary.planState(day))
+        CalorieCard(day: day, nutrients: Nutrients(meals), reference: ref, state: diary.planState(day))
         layout {
             WeightTile(day: day)
             WaterTile(day: day)
         }
+        .fixedSize(horizontal: false, vertical: !textSize.isAccessibilitySize)
 
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "三餐与加餐") {
@@ -39,6 +40,7 @@ struct CalorieCard: View {
     @EnvironmentObject private var model: LightDayModel
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let day: Day
     let nutrients: Nutrients
     let reference: EnergyReference?
     let state: PlanState
@@ -47,6 +49,20 @@ struct CalorieCard: View {
     private var title: String {
         if reference == nil { return "已记录热量" }
         return remaining >= 0 ? "剩余热量" : "超出参考"
+    }
+
+    private var nextMeal: MealType { model.diary.nextMealType(on: day) }
+
+    private var reuseDraft: (title: String, icon: String, isMenu: Bool, meal: Meal)? {
+        let entries = model.diary.entries(day).filter { $0.type == nextMeal }
+        guard entries.isEmpty else { return nil }
+        if day == model.today, let entry = model.diary.menuEntry(nextMeal, weekday: day.weekday) {
+            return ("按餐单", "calendar", true, entry.draft(on: day))
+        }
+        if let prev = model.diary.previousMeal(nextMeal, before: day) {
+            return ("同上次", "clock.arrow.circlepath", false, prev.repeated(on: day))
+        }
+        return nil
     }
 
     var body: some View {
@@ -106,10 +122,63 @@ struct CalorieCard: View {
                 .padding(.vertical, 13)
                 .background(Palette.input.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, -8)
+            quickBar
+                .padding(.horizontal, -8)
                 .padding(.bottom, -8)
         }
         .card(20)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    @ViewBuilder private var quickBar: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            Button { model.openMeal(type: nextMeal, ai: true) } label: {
+                Label("智能记\(nextMeal.title)", systemImage: "sparkles")
+                    .font(.footnote.bold())
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(
+                        LinearGradient(colors: [Color(red: 1, green: 0.87, blue: 0.28), Palette.sun],
+                                       startPoint: .top, endPoint: .bottom),
+                        in: Capsule()
+                    )
+            }
+            .buttonStyle(PoisePressStyle(scale: 0.96))
+            .accessibilityIdentifier("today.quick.ai")
+
+            Button { model.openMeal(type: nextMeal) } label: {
+                Label("记\(nextMeal.title)", systemImage: "plus")
+                    .font(.footnote.bold())
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(Palette.input, in: Capsule())
+            }
+            .buttonStyle(PoisePressStyle(scale: 0.96))
+            .accessibilityIdentifier("today.quick.meal")
+
+            if let reuse = reuseDraft {
+                Button { model.editor = .meal(reuse.meal, ai: false) } label: {
+                    Label(reuse.title, systemImage: reuse.icon)
+                        .font(.footnote.bold())
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(reuse.isMenu ? Palette.mint : .primary)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: type.isAccessibilitySize ? .infinity : nil, minHeight: 40)
+                        .background(
+                            reuse.isMenu ? Palette.mint.opacity(0.13) : Palette.input,
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(PoisePressStyle(scale: 0.96))
+                .accessibilityLabel("\(reuse.title)，\(nextMeal.title)")
+                .accessibilityIdentifier("today.quick.reuse")
+            }
+        }
     }
 }
 
@@ -307,7 +376,9 @@ private struct WeightTile: View {
                 }
                 Text(detail(current, change: trends.weightChange)).font(.caption.weight(.medium))
                     .foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
             }
+            .frame(maxHeight: .infinity, alignment: .top)
             .card(14)
         }
         .buttonStyle(PoisePressStyle()).accessibilityIdentifier("weight.open")
@@ -342,38 +413,74 @@ private struct WaterTile: View {
     @EnvironmentObject private var model: LightDayModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("lightday.waterReference") private var target = 0
+    @State private var quickCount = 0
 
     var body: some View {
         let water = model.diary.water(day)
-        Button { model.editor = .water(day) } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                TileHeading(title: "饮水", icon: "drop.fill", tint: Palette.sky)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(verbatim: String(water))
-                        .font(.system(.title, design: .rounded, weight: .bold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    Text("ml").font(.footnote).foregroundStyle(.secondary)
-                }
-                HStack(spacing: 4) {
-                    let filled = target > 0 ? min(8, Double(water) * 8 / Double(target)) : min(8, Double(water) / 250)
-                    ForEach(0..<8, id: \.self) { i in
-                        Capsule().fill(Palette.sky.opacity(0.12))
-                            .overlay(alignment: .bottom) {
-                                Capsule().fill(Palette.sky.gradient)
-                                    .frame(height: 27 * min(1, max(0, CGFloat(filled) - CGFloat(i))))
-                                    .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: water)
-                            }
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Button { model.editor = .water(day) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "drop.fill").foregroundStyle(Palette.sky)
+                        Text("饮水").font(.subheadline.bold())
                     }
+                    .contentShape(Rectangle())
                 }
-                .frame(height: 27).frame(height: 32)
-                .accessibilityHidden(true)
-                Text(target > 0 ? "目标 \(String(target)) ml" : "每格 250 ml")
-                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+                Spacer(minLength: 0)
+                Button {
+                    quickCount += 1
+                    model.quickDrink(250, on: day)
+                } label: {
+                    Text("+250")
+                        .font(.caption2.bold().monospacedDigit())
+                        .foregroundStyle(Palette.sky)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 25)
+                        .background(Palette.sky.opacity(0.14), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PoisePressStyle(scale: 0.9))
+                .disabled(model.isSaving)
+                .accessibilityLabel("快速记录 250 毫升饮水")
+                .accessibilityIdentifier("water.quick.250")
             }
-            .card(14)
+            Button { model.editor = .water(day) } label: {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(verbatim: String(water))
+                            .font(.system(.title, design: .rounded, weight: .bold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        Text("ml").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 4) {
+                        let filled = target > 0 ? min(8, Double(water) * 8 / Double(target)) : min(8, Double(water) / 250)
+                        ForEach(0..<8, id: \.self) { i in
+                            Capsule().fill(Palette.sky.opacity(0.12))
+                                .overlay(alignment: .bottom) {
+                                    Capsule().fill(Palette.sky.gradient)
+                                        .frame(height: 27 * min(1, max(0, CGFloat(filled) - CGFloat(i))))
+                                        .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: water)
+                                }
+                        }
+                    }
+                    .frame(height: 27).frame(height: 32)
+                    .accessibilityHidden(true)
+                    Text(target > 0 ? "目标 \(String(target)) ml" : "每格 250 ml")
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PoisePressStyle())
+            .accessibilityLabel("饮水，\(water) 毫升")
+            .accessibilityIdentifier("water.open")
         }
-        .buttonStyle(PoisePressStyle()).accessibilityIdentifier("water.open")
+        .frame(maxHeight: .infinity, alignment: .top)
+        .card(14)
+        .sensoryFeedback(.impact(weight: .light), trigger: quickCount)
     }
 }

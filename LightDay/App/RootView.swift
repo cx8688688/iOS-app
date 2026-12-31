@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selector
     @State private var showingActions = false
+    @State private var quickDrinkCount = 0
 
     private var contextDay: Day {
         model.tab == .today || model.tab == .journal ? model.day : model.today
@@ -54,12 +55,29 @@ struct RootView: View {
             }
         }
         .confirmationDialog("记录 \(contextDay.label)", isPresented: $showingActions, titleVisibility: .visible) {
-            Button("记一餐") { model.openMeal() }
-            Button("智能记餐 · 照片或文字") { model.openMeal(ai: true) }
+            let nextMeal = model.diary.nextMealType(on: contextDay)
+            let nextUnlogged = !model.diary.entries(contextDay).contains { $0.type == nextMeal }
+            Button("智能记餐 · \(nextMeal.title)（照片或文字）") { model.openMeal(type: nextMeal, ai: true) }
+            Button("手动记\(nextMeal.title)") { model.openMeal(type: nextMeal) }
+            if contextDay == model.today, nextUnlogged,
+               let entry = model.diary.menuEntry(nextMeal, weekday: contextDay.weekday) {
+                Button("按餐单记\(nextMeal.title) · \(Int(entry.recipe.kcal.rounded())) 千卡") {
+                    model.editor = .meal(entry.draft(on: contextDay), ai: false)
+                }
+            } else if nextUnlogged, let prev = model.diary.previousMeal(nextMeal, before: contextDay) {
+                Button("同上次\(nextMeal.title) · \(Int(prev.kcal.rounded())) 千卡") {
+                    model.editor = .meal(prev.repeated(on: contextDay), ai: false)
+                }
+            }
+            Button("快速喝一杯 · +250 ml") {
+                quickDrinkCount += 1
+                model.quickDrink(250, on: contextDay)
+            }
+            Button("记饮水（自定义）") { model.editor = .water(contextDay) }
             Button("记体重") { model.editor = .weight(contextDay) }
-            Button("记饮水") { model.editor = .water(contextDay) }
             Button("取消", role: .cancel) {}
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: quickDrinkCount)
         .savingError($model.actionError)
         .task(id: "\(model.day.iso)-\(model.refreshToken)") { await health.refresh(day: model.day) }
         .environmentObject(health)

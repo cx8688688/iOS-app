@@ -42,6 +42,16 @@ struct Diary: Equatable, Codable {
         menu?.removeAll { $0.id == id }
     }
 
+    mutating func copyMenu(from sourceWeekday: Int, to targetWeekdays: [Int]) {
+        let sourceEntries = weeklyMenu.filter { $0.weekday == sourceWeekday }
+        guard !sourceEntries.isEmpty else { return }
+        for target in targetWeekdays where (0...6).contains(target) && target != sourceWeekday {
+            for entry in sourceEntries {
+                scheduleMeal(entry.recipe.asMenuEntry(weekday: target))
+            }
+        }
+    }
+
     func entries(_ day: Day) -> [Meal] {
         meals.filter { $0.day == day }.sorted { $0.minute < $1.minute }
     }
@@ -50,6 +60,18 @@ struct Diary: Equatable, Codable {
         meals.lazy.filter { $0.type == type && $0.day < day }.max {
             ($0.day, $0.minute) < ($1.day, $1.minute)
         }
+    }
+
+    func nextMealType(on day: Day, now: Date = Date()) -> MealType {
+        let logged = Set(entries(day).map(\.type))
+        if day == Day(now) {
+            let suggested = MealType.suggested(at: now)
+            if !logged.contains(suggested) { return suggested }
+        }
+        for type in [MealType.breakfast, .lunch, .dinner] where !logged.contains(type) {
+            return type
+        }
+        return .snack
     }
 
     func weight(_ day: Day) -> Double? {

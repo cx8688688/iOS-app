@@ -74,4 +74,28 @@ final class MenuTests: XCTestCase {
         XCTAssertTrue(copy.weeklyMenu.isEmpty)
         try copy.validated()
     }
+
+    func testCopyMenuToWorkdaysCreatesIndependentValidEntries() throws {
+        let file = DiaryFile(url: nil)
+        let source = recipe(weekday: 0)
+        let copied = try file.saving(Diary()) {
+            $0.scheduleMeal(source)
+            $0.copyMenu(from: 0, to: [0, 1, 2, 3, 4])
+        }
+        XCTAssertEqual(copied.weeklyMenu.count, 5)
+        XCTAssertEqual(Set(copied.weeklyMenu.map(\.id)).count, 5)
+        XCTAssertEqual(copied.menuEntry(.breakfast, weekday: 0)?.id, source.id)
+        for weekday in 1...4 {
+            let entry = try XCTUnwrap(copied.menuEntry(.breakfast, weekday: weekday))
+            XCTAssertNotEqual(entry.id, source.id)
+            XCTAssertNil(entry.recipe.menuID)
+            XCTAssertEqual(entry.recipe.kcal, source.recipe.kcal)
+        }
+        let logged = source.draft(on: day)
+        let fromLogged = logged.asMenuEntry(weekday: 5)
+        XCTAssertNil(fromLogged.recipe.menuID)
+        XCTAssertNotEqual(fromLogged.id, logged.id)
+        let updated = try file.saving(copied) { $0.scheduleMeal(fromLogged) }
+        XCTAssertEqual(updated.menuEntry(.breakfast, weekday: 5)?.recipe.kcal, logged.kcal)
+    }
 }

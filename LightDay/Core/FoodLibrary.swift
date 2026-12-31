@@ -48,7 +48,15 @@ struct Ingredient: Identifiable {
         Ingredient("草莓", 32, 1, 0.2, 7.1),
         Ingredient("橙子", 48, 0.8, 0.2, 11.1),
         Ingredient("腰果", 615, 24, 50.9, 20.4),
-        Ingredient("花生仁（生）", 574, 24.8, 44.3, 21.7)
+        Ingredient("花生仁（生）", 574, 24.8, 44.3, 21.7),
+        Ingredient("鸡胸肉", 118, 24.6, 1.9, 0.6),
+        Ingredient("燕麦片", 377, 15, 6.7, 66.9),
+        Ingredient("全麦面包", 246, 8.5, 2, 48),
+        Ingredient("豆浆", 31, 3, 1.6, 1.2),
+        Ingredient("西兰花", 36, 4.1, 0.6, 4.3),
+        Ingredient("黄瓜", 16, 0.8, 0.2, 2.9),
+        Ingredient("三文鱼", 139, 17.2, 7.8, 0),
+        Ingredient("蓝莓", 57, 0.7, 0.3, 14.5)
     ]
 }
 
@@ -73,7 +81,17 @@ extension MealEstimate {
             switch raw {
             case "米饭", "熟米饭", "白米饭", "米饭(熟)": name = "米饭（熟）"
             case "番茄": name = "西红柿"
-            case "烤瘦牛肉": name = "牛肉（烤、瘦）"
+            case "烤瘦牛肉", "瘦牛肉", "牛肉": name = "牛肉（烤、瘦）"
+            case "鸡胸", "鸡胸脯肉": name = "鸡胸肉"
+            case "牛奶", "纯牛奶", "鲜牛奶": name = "全脂鲜牛奶"
+            case "燕麦", "即食燕麦": name = "燕麦片"
+            case "全麦吐司": name = "全麦面包"
+            case "原味豆浆", "无糖豆浆": name = "豆浆"
+            case "豆腐": name = "南豆腐"
+            case "玉米": name = "鲜玉米"
+            case "青菜": name = "小白菜"
+            case "花生", "花生仁": name = "花生仁（生）"
+            case "鲑鱼": name = "三文鱼"
             default: name = raw
             }
             guard let item = Ingredient.library.first(where: { $0.name == name })?.food(grams: grams) else {
@@ -108,8 +126,19 @@ struct FoodRow: Identifiable, Equatable {
         fat = food.fat?.compact ?? ""
     }
 
+    static let scaleFactors: [Double] = [0.5, 0.75, 1, 1.5, 2]
+
+    var currentScale: Double? {
+        guard let original, let current = kcal.decimal else { return nil }
+        let base = original.portion.isEmpty ? "原份量" : original.portion
+        return Self.scaleFactors.first { factor in
+            let expectedPortion = factor == 1 ? original.portion : "\(base) × \(factor.compact)"
+            return abs(current - original.kcal * factor) < 0.05 && portion == expectedPortion
+        }
+    }
+
     mutating func scale(_ factor: Double) {
-        guard let original, [0.5, 1, 1.5, 2].contains(factor) else { return }
+        guard let original, Self.scaleFactors.contains(factor) else { return }
         let base = original.portion.isEmpty ? "原份量" : original.portion
         portion = factor == 1 ? original.portion : "\(base) × \(factor.compact)"
         kcal = (original.kcal * factor).compact

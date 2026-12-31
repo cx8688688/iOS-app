@@ -88,7 +88,18 @@ struct RecognitionView: View {
                         HStack {
                             Text("吃了什么？").font(.headline)
                             Spacer()
-                            if description.isEmpty && photo == nil && !cloud {
+                            if !description.isEmpty {
+                                Button {
+                                    description = ""
+                                } label: {
+                                    Label("清空", systemImage: "xmark.circle.fill")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .frame(minHeight: 36)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("ai.clear")
+                            } else if photo == nil && !cloud {
                                 Button("填入示例") {
                                     description = MealEstimate.gramExample
                                 }
@@ -204,6 +215,16 @@ struct RecognitionView: View {
                 Divider()
                 LabeledContent("合计", value: "\(Int(library.foods.reduce(0) { $0 + $1.kcal }.rounded())) 千卡")
                     .font(.subheadline.bold().monospacedDigit())
+                let macros = Nutrients([Meal(day: Day(), minute: 0, type: .lunch, foods: library.foods)])
+                let macroText = [
+                    macros.amount(\.protein).map { "蛋白 \($0.compact)g" },
+                    macros.amount(\.carbs).map { "碳水 \($0.compact)g" },
+                    macros.amount(\.fat).map { "脂肪 \($0.compact)g" }
+                ].compactMap { $0 }.joined(separator: " · ")
+                if !macroText.isEmpty {
+                    Text(verbatim: macroText)
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
                 Text("按可食重量换算，另加的油和调味料需单独记录。")
                     .font(.footnote).foregroundStyle(.secondary)
             }

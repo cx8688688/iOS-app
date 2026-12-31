@@ -86,6 +86,9 @@ final class RecognitionTests: XCTestCase {
         XCTAssertEqual(result.foods.compactMap { FoodRow($0).food }, result.foods)
         let reverse = try XCTUnwrap(MealEstimate.fromLibrary(" 150G 熟米饭 + 50 克鸡蛋\n番茄 115.5g "))
         XCTAssertEqual(reverse.foods.map(\.kcal), [174, 69.5, 26.6])
+        let fitness = try XCTUnwrap(MealEstimate.fromLibrary("鸡胸肉 150 克，牛奶 250g，燕麦 40 克"))
+        XCTAssertEqual(fitness.foods.map(\.name), ["鸡胸肉", "全脂鲜牛奶", "燕麦片"])
+        XCTAssertEqual(fitness.foods.map(\.kcal), [177, 162.5, 150.8])
         for ingredient in Ingredient.library {
             let match = try XCTUnwrap(MealEstimate.fromLibrary(ingredient.name + "100克"), ingredient.name)
             XCTAssertEqual(match.foods.first?.kcal, ingredient.kcal)

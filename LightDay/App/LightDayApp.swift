@@ -169,7 +169,12 @@ final class LightDayModel: ObservableObject {
 
     func openMeal(type: MealType? = nil, ai: Bool = false) {
         let selected = tab == .today || tab == .journal ? day : today
-        editor = .meal(.new(day: selected, type: type), ai: ai)
+        let resolved = type ?? diary.nextMealType(on: selected)
+        editor = .meal(.new(day: selected, type: resolved), ai: ai)
+    }
+
+    func quickDrink(_ ml: Int = 250, on day: Day) {
+        save(edit: { $0.log(Drink(day: day, ml: ml)) })
     }
 
     func toggle(_ habit: Habit, day: Day) {

@@ -157,16 +157,43 @@ final class DiaryTests: XCTestCase {
     func testScaleResetsFromOriginalRetainsUnknownsAndIdentity() {
         let original = Food(name: "鸡蛋", portion: "一份", kcal: 139, protein: 13.1, fat: 8.6)
         var row = FoodRow(original)
+        XCTAssertEqual(row.currentScale, 1)
         row.scale(2)
         XCTAssertEqual(row.food?.kcal, 278)
+        XCTAssertEqual(row.currentScale, 2)
+        row.scale(0.75)
+        XCTAssertEqual(row.food?.kcal, 104.25)
+        XCTAssertEqual(row.currentScale, 0.75)
         row.scale(0.5)
         XCTAssertEqual(row.food?.kcal, 69.5)
         XCTAssertEqual(row.food?.protein, 6.55)
         XCTAssertNil(row.food?.carbs)
         row.scale(10)
         XCTAssertEqual(row.food?.kcal, 69.5)
+        row.kcal = "80"
+        XCTAssertNil(row.currentScale)
         row.scale(1)
         XCTAssertEqual(row.food, original)
+        XCTAssertEqual(row.currentScale, 1)
+    }
+
+    func testNextMealTypePrioritizesUnloggedSuggestedAndMainMeals() throws {
+        var diary = Diary()
+        let formatter = DateFormatter()
+        formatter.calendar = Day.calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        let noon = try XCTUnwrap(formatter.date(from: "2026-12-31 12:30"))
+        let day = Day(noon)
+        let yesterday = day.adding(-1)
+        XCTAssertEqual(diary.nextMealType(on: day, now: noon), .lunch)
+        XCTAssertEqual(diary.nextMealType(on: yesterday, now: noon), .breakfast)
+        diary.set(Meal(day: day, minute: 750, type: .lunch, foods: [Food(name: "米饭", portion: "100克", kcal: 116)]))
+        XCTAssertEqual(diary.nextMealType(on: day, now: noon), .breakfast)
+        diary.set(Meal(day: day, minute: 480, type: .breakfast, foods: [Food(name: "鸡蛋", portion: "1个", kcal: 70)]))
+        XCTAssertEqual(diary.nextMealType(on: day, now: noon), .dinner)
+        diary.set(Meal(day: day, minute: 1080, type: .dinner, foods: [Food(name: "鸡胸肉", portion: "150克", kcal: 177)]))
+        XCTAssertEqual(diary.nextMealType(on: day, now: noon), .snack)
     }
 
     func testAtomicSaveRollbackAndReadBack() throws {

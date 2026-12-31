@@ -94,20 +94,34 @@ struct MealEditor: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { if changed { discard = true } else { dismiss() } }
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("完成") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 4) {
+                VStack(spacing: 6) {
                     if rows.contains(where: { $0.food == nil }) {
                         Text("每项都需填写名称与千卡数。").font(.caption).foregroundStyle(.secondary)
                     } else if edited == nil {
                         Text("请核对总热量和备注长度。").font(.caption).foregroundStyle(.red)
+                    } else if let edited, let macroSummary = macroCaption(for: edited) {
+                        Text(verbatim: macroSummary)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                     Button {
                         if let result = edited { commit(result) }
                     } label: {
                         HStack {
                             Text(editingMenu ? "保存到每周餐单" : (existing ? "保存修改" : "确认保存这餐"))
-                            if let edited { Text("·  \(String(Int(edited.kcal.rounded()))) 千卡") }
+                            if let edited {
+                                Text("·  \(String(Int(edited.kcal.rounded()))) 千卡")
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText())
+                            }
                         }
                     }
                     .disabled(edited == nil || finished)
@@ -122,8 +136,9 @@ struct MealEditor: View {
                 RecognitionView(available: 40 - rows.filter { !$0.empty }.count,
                                 destination: editingMenu ? title : "\(draft.day == model.today ? "今天" : draft.day.fullLabel) · \(draft.type.title)") { estimate, text in
                     guard append(estimate.foods) else { return }
-                    draft.sourceText = text
-                    draft.uncertainties = estimate.warnings
+                    let combinedSource = [draft.sourceText.trimmed, text.trimmed].filter { !$0.isEmpty }.joined(separator: "；")
+                    draft.sourceText = String(combinedSource.prefix(2_000))
+                    draft.uncertainties = Array((draft.uncertainties + estimate.warnings).prefix(40))
                 }
             }
             .alert(editingMenu ? "从每周餐单移除？" : "删除这餐？", isPresented: $confirmDelete) {
@@ -165,18 +180,16 @@ struct MealEditor: View {
                 }
                 .accessibilityIdentifier("library.open")
                 .disabled(rows.count >= 40)
-                if !existing && draft.sourceText.isEmpty && draft.uncertainties.isEmpty {
-                    Button { showingAI = true } label: {
-                        Label("智能记餐", systemImage: "sparkles")
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Palette.sun, in: Capsule()).foregroundStyle(Palette.ink)
-                    }
-                    .accessibilityLabel("照片或文字估算")
-                    .accessibilityIdentifier("meal.recognize")
-                    .disabled(rows.count >= 40)
+                Button { showingAI = true } label: {
+                    Label("智能记餐", systemImage: "sparkles")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Palette.sun, in: Capsule()).foregroundStyle(Palette.ink)
                 }
+                .accessibilityLabel("照片或文字估算")
+                .accessibilityIdentifier("meal.recognize")
+                .disabled(rows.count >= 40)
             }
-            .buttonStyle(.plain).font(.subheadline.bold())
+            .buttonStyle(PoisePressStyle(scale: 0.97)).font(.subheadline.bold())
         }
         .card(14)
     }
@@ -197,6 +210,15 @@ struct MealEditor: View {
         .font(.footnote)
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.sun.opacity(0.18), in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func macroCaption(for meal: Meal) -> String? {
+        let n = Nutrients([meal])
+        var parts: [String] = []
+        if let p = n.amount(\.protein) { parts.append("蛋白 \(p.compact)g") }
+        if let c = n.amount(\.carbs) { parts.append("碳水 \(c.compact)g") }
+        if let f = n.amount(\.fat) { parts.append("脂肪 \(f.compact)g") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func append(_ foods: [Food]) -> Bool {
@@ -233,6 +255,7 @@ private struct FoodRowEditor: View {
     @Binding var row: FoodRow
     let removable: Bool
     let remove: (UUID) -> Void
+    @State private var scaleFeedback = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -252,18 +275,29 @@ private struct FoodRowEditor: View {
                     .frame(maxWidth: 95).accessibilityLabel("热量，千卡").accessibilityIdentifier("food.kcal")
                 Text("千卡").font(.footnote)
             }
-            if let original = row.original {
-                Menu {
-                    ForEach([0.5, 1.0, 1.5, 2.0], id: \.self) { factor in
-                        Button("原份量 × \(factor.compact) · \((original.kcal * factor).compact) 千卡") {
-                            row.scale(factor)
+            if row.original != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("按原份量微调").font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        ForEach(FoodRow.scaleFactors, id: \.self) { factor in
+                            let active = row.currentScale == factor
+                            Button {
+                                scaleFeedback += 1
+                                row.scale(factor)
+                            } label: {
+                                Text("×\(factor.compact)")
+                                    .font(.caption.bold().monospacedDigit())
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                                    .foregroundStyle(active ? Palette.ink : .primary)
+                                    .background(active ? Palette.sun : Palette.input, in: Capsule())
+                            }
+                            .buttonStyle(PoisePressStyle(scale: 0.94))
+                            .accessibilityLabel("原份量乘以 \(factor.compact)")
+                            .accessibilityAddTraits(active ? .isSelected : [])
                         }
                     }
-                } label: {
-                    Label("按原份量换算", systemImage: "scalemass").font(.subheadline)
-                        .frame(minHeight: 44)
                 }
-                .accessibilityHint("按打开时的份量重算这项食物的热量和营养素，替换手填数值。")
+                .sensoryFeedback(.selection, trigger: scaleFeedback)
             }
             DisclosureGroup("营养素（克，可选）") {
                 ViewThatFits(in: .horizontal) {
@@ -303,7 +337,13 @@ struct LibraryPicker: View {
     @State private var search = ""
     @State private var ingredient: Ingredient?
     @State private var selected: Food?
+    @State private var keepBrowsing = false
+    @State private var addedCount = 0
+    @State private var addedFeedback = 0
+    @State private var gramFeedback = 0
     @State private var grams = "100"
+
+    private static let gramPresets = [50, 100, 150, 200, 250]
 
     private var recent: [Food] {
         var names = Set<String>()
@@ -359,19 +399,46 @@ struct LibraryPicker: View {
                 }
                 .font(.footnote)
             }
-            .navigationTitle("常用食物").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(addedCount > 0 ? "常用食物 · 已加 \(addedCount) 项" : "常用食物")
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "搜索食物")
-            .toolbar { SheetHeader() }
+            .toolbar {
+                SheetHeader(title: addedCount > 0 ? "完成" : "关闭")
+            }
+            .sensoryFeedback(.success, trigger: addedFeedback)
             .sheet(item: $ingredient, onDismiss: {
                 if let selected {
                     choose([selected])
                     self.selected = nil
-                    dismiss()
+                    if keepBrowsing {
+                        keepBrowsing = false
+                        addedCount += 1
+                        addedFeedback += 1
+                    } else {
+                        dismiss()
+                    }
                 }
             }) { item in
                 NavigationStack {
                     Form {
                         Section("可食重量") {
+                            HStack(spacing: 6) {
+                                ForEach(Self.gramPresets, id: \.self) { preset in
+                                    let active = Int(grams.trimmed) == preset
+                                    Button {
+                                        gramFeedback += 1
+                                        grams = String(preset)
+                                    } label: {
+                                        Text("\(preset)g")
+                                            .font(.caption.bold().monospacedDigit())
+                                            .frame(maxWidth: .infinity, minHeight: 36)
+                                            .foregroundStyle(active ? Palette.ink : .primary)
+                                            .background(active ? Palette.sun : Palette.input, in: Capsule())
+                                    }
+                                    .buttonStyle(PoisePressStyle(scale: 0.94))
+                                    .accessibilityLabel("\(preset) 克")
+                                }
+                            }
                             HStack {
                                 TextField("克", text: $grams).keyboardType(.decimalPad)
                                     .accessibilityLabel("食物克数").accessibilityIdentifier("food.grams")
@@ -379,11 +446,31 @@ struct LibraryPicker: View {
                             }
                             if let food = item.food(grams: grams.decimal ?? 0) {
                                 LabeledContent("本次估算", value: "\(food.kcal.compact) 千卡")
+                                    .monospacedDigit()
+                                let details = [
+                                    food.protein.map { "蛋白 \($0.compact)g" },
+                                    food.carbs.map { "碳水 \($0.compact)g" },
+                                    food.fat.map { "脂肪 \($0.compact)g" }
+                                ].compactMap { $0 }.joined(separator: " · ")
+                                if !details.isEmpty {
+                                    Text(verbatim: details)
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
                                 Button("加入这餐") {
+                                    keepBrowsing = false
                                     selected = food
                                     ingredient = nil
                                 }
                                 .buttonStyle(SunnyButton()).accessibilityIdentifier("library.add")
+                                Button("加入并继续选") {
+                                    keepBrowsing = true
+                                    selected = food
+                                    ingredient = nil
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .font(.subheadline.weight(.semibold))
+                                .accessibilityIdentifier("library.add.more")
                             } else {
                                 Text("请检查克数，支持 1 至 3000 克，单项不超过 10000 千卡。")
                             }
@@ -391,6 +478,7 @@ struct LibraryPicker: View {
                     }
                     .navigationTitle(item.name).navigationBarTitleDisplayMode(.inline)
                     .toolbar { SheetHeader(title: "返回") }
+                    .sensoryFeedback(.selection, trigger: gramFeedback)
                 }
                 .presentationDetents([.medium, .large])
             }

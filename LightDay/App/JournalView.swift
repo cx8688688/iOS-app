@@ -69,13 +69,16 @@ struct MealList: View {
     @EnvironmentObject private var model: LightDayModel
     let meals: [Meal]
     let compact: Bool
+    @State private var savedMenuFeedback = 0
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(MealType.allCases) { type in
                 let entries = meals.filter { $0.type == type }
+                let menuEntry = model.day == model.today ? model.diary.menuEntry(type, weekday: model.day.weekday) : nil
+                let previousMeal = model.diary.previousMeal(type, before: model.day)
                 if type != .breakfast { Divider().padding(.leading, 54) }
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     Button {
                         if entries.isEmpty { model.openMeal(type: type) }
                         else if entries.count == 1, let meal = entries.first { model.editor = .meal(meal, ai: false) }
@@ -102,6 +105,35 @@ struct MealList: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("meal.\(type.rawValue)")
+                    .contextMenu {
+                        Button { model.openMeal(type: type, ai: true) } label: {
+                            Label("智能记\(type.title)", systemImage: "sparkles")
+                        }
+                        Button { model.openMeal(type: type) } label: {
+                            Label("手动记\(type.title)", systemImage: "plus")
+                        }
+                        if entries.isEmpty, let entry = menuEntry {
+                            Button { model.editor = .meal(entry.draft(on: model.day), ai: false) } label: {
+                                Label("按餐单记\(type.title)", systemImage: "calendar")
+                            }
+                        } else if entries.isEmpty, let prev = previousMeal {
+                            Button { model.editor = .meal(prev.repeated(on: model.day), ai: false) } label: {
+                                Label("同上次\(type.title)", systemImage: "clock.arrow.circlepath")
+                            }
+                        }
+                    }
+                    if !compact {
+                        Button { model.openMeal(type: type, ai: true) } label: {
+                            Image(systemName: "sparkles").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .frame(width: 31, height: 31)
+                                .background(Palette.sun.opacity(0.92), in: Circle())
+                                .frame(width: 40, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(PoisePressStyle(scale: 0.92))
+                        .accessibilityLabel("智能记录\(type.title)")
+                        .accessibilityIdentifier("meal.ai.\(type.rawValue)")
+                    }
                     Button { model.openMeal(type: type) } label: {
                         Image(systemName: "plus").font(.body.weight(.semibold))
                             .frame(width: 31, height: 31)
@@ -111,16 +143,17 @@ struct MealList: View {
                     .accessibilityLabel("添加\(type.title)").accessibilityIdentifier("meal.add.\(type.rawValue)")
                     .buttonStyle(.plain)
                 }
-                if model.day == model.today, entries.isEmpty,
-                   let entry = model.diary.menuEntry(type, weekday: model.day.weekday) {
+                if entries.isEmpty, let entry = menuEntry {
                     Button {
                         model.editor = .meal(entry.draft(on: model.day), ai: false)
                     } label: {
-                        HStack {
-                            Image(systemName: "calendar")
+                        HStack(spacing: 6) {
+                            Image(systemName: "calendar").foregroundStyle(Palette.mint)
                             Text(verbatim: entry.recipe.summary).lineLimit(1)
-                            Spacer()
-                            Text("按餐单记").fontWeight(.semibold).fixedSize()
+                            Spacer(minLength: 4)
+                            Text("\(Int(entry.recipe.kcal.rounded())) 千卡")
+                                .foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                            Text("按餐单记").fontWeight(.semibold).foregroundStyle(Palette.mint).fixedSize()
                         }
                         .font(.footnote)
                         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
@@ -128,15 +161,17 @@ struct MealList: View {
                     }
                     .buttonStyle(PoisePressStyle(scale: 0.985)).padding(.bottom, 10)
                     .accessibilityIdentifier("menu.use.\(type.rawValue)")
-                } else if entries.isEmpty, let previous = model.diary.previousMeal(type, before: model.day) {
+                } else if entries.isEmpty, let previous = previousMeal {
                     Button {
                         model.editor = .meal(previous.repeated(on: model.day), ai: false)
                     } label: {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
                             Text(verbatim: previous.summary).lineLimit(1)
-                            Spacer(minLength: 0)
-                            Text("同上次").fontWeight(.semibold)
+                            Spacer(minLength: 4)
+                            Text("\(Int(previous.kcal.rounded())) 千卡")
+                                .foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                            Text("同上次").fontWeight(.semibold).fixedSize()
                             Image(systemName: "chevron.right").font(.caption2)
                         }
                         .font(.footnote)
@@ -166,11 +201,27 @@ struct MealList: View {
                             .background(Palette.input, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(PoisePressStyle(scale: 0.985)).padding(.bottom, 10)
+                        .contextMenu {
+                            Button {
+                                model.editor = .meal(meal.repeated(on: model.today), ai: false)
+                            } label: {
+                                Label(meal.day == model.today ? "再记一份" : "复用到今天", systemImage: "doc.on.doc")
+                            }
+                            Button {
+                                let weekday = meal.day.weekday
+                                model.save(edit: { $0.scheduleMeal(meal.asMenuEntry(weekday: weekday)) }) {
+                                    savedMenuFeedback += 1
+                                }
+                            } label: {
+                                Label("设为每周\(Day.weekdayNames[meal.day.weekday])\(meal.type.title)餐单", systemImage: "calendar.badge.plus")
+                            }
+                        }
                     }
                 }
             }
         }
         .padding(.horizontal, 15).padding(.vertical, 5).card(0)
+        .sensoryFeedback(.success, trigger: savedMenuFeedback)
     }
 
     private func caption(_ entries: [Meal]) -> String {
